@@ -49,6 +49,8 @@ def validate(info):
         pins = value['NSPinnedLeafIdentities']
         if any(set(p) != {'SPKI-SHA256-BASE64'} for p in pins): raise ValueError('invalid pin entry')
         decoded = {base64.b64decode(p['SPKI-SHA256-BASE64'],validate=True) for p in pins}
+        if any(base64.b64encode(base64.b64decode(p['SPKI-SHA256-BASE64'])).decode() != p['SPKI-SHA256-BASE64'] for p in pins):
+            raise ValueError('canonical base64 required')
         if len(decoded) < 2 or any(len(p)!=32 for p in decoded): raise ValueError('active and distinct backup required')
     revoke = {p['SPKI-SHA256-BASE64'] for p in domains[host]['NSPinnedLeafIdentities']}
     if any(revoke.intersection(p['SPKI-SHA256-BASE64'] for p in v['NSPinnedLeafIdentities']) for n,v in domains.items() if n!=host):

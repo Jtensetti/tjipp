@@ -28,12 +28,14 @@ final class WalletHTTP {
 
     deinit { session.invalidateAndCancel() }
 
-    func send(_ request: URLRequest, limit: Int) async throws -> (Data, Int) {
+    func send(_ request: URLRequest, limit: Int, revocation: Bool = false) async throws -> (Data, Int) {
         guard let url = request.url, url.scheme == "https", request.httpMethod == "POST", limit > 0 else {
             throw WalletError.rejected
         }
         #if !targetEnvironment(simulator) || !DEBUG
-        guard let host = url.host?.lowercased(), Self.hasReleasePins(for: host) else { throw WalletError.configuration }
+        let authority = try RevocationProof.endpoint
+        guard let host = url.host?.lowercased(), Self.hasReleasePins(for: host),
+              revocation ? url == authority : host != authority.host?.lowercased() else { throw WalletError.configuration }
         #endif
         try Task.checkCancellation()
         let (stream, response) = try await session.bytes(for: request)

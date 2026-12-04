@@ -187,7 +187,7 @@ import Security
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
                 request.httpBody = try JSONSerialization.data(withJSONObject: ["credential": credential.id, "token": proof.token, "confirm": true])
-                let (data, status) = try await WalletHTTP().send(request, limit: 4096)
+                let (data, status) = try await WalletHTTP().send(request, limit: 4096, revocation: true)
                 try Task.checkCancellation(); guard generation == epoch else { return }
                 guard status == 200, let receipt = try JSONSerialization.jsonObject(with: data) as? [String: String],
                       receipt["credential"] == credential.id, receipt["state"] == "REVOKED" else { throw WalletError.unavailable }
