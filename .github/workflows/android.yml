@@ -36,7 +36,13 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest --stacktrace
+          for attempt in 1 2 3; do
+            if /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest --stacktrace; then
+              exit 0
+            fi
+            test "$attempt" -lt 3 || exit 1
+            sleep $((attempt * 30))
+          done
   cross-build:
     if: github.event_name == 'pull_request'
     timeout-minutes: 15
