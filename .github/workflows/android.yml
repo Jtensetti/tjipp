@@ -23,7 +23,13 @@ jobs:
           curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
           echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
           unzip -q /tmp/g.zip -d /tmp
-          /tmp/gradle-8.11.1/bin/gradle --no-daemon assembleDebug assembleRelease
+          for attempt in 1 2 3; do
+            if /tmp/gradle-8.11.1/bin/gradle --no-daemon assembleDebug assembleRelease; then
+              break
+            fi
+            test "$attempt" -lt 3 || exit 1
+            sleep $((attempt * 30))
+          done
           bash reproducible.sh /tmp/gradle-8.11.1/bin/gradle
           bash signing-test.sh build/outputs/apk/release/*-unsigned.apk
           bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
