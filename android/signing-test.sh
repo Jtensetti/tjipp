@@ -36,7 +36,7 @@ sign() {
 certificate_digest() {
     report=$("$apksigner" verify --print-certs "$1" 2>&1)
     digest=$(printf '%s\n' "$report" \
-        | sed -n 's/^[[:space:]]*Signer #1 certificate SHA-256 digest:[[:space:]]*//p' \
+        | sed -n 's/^.*Signer[^:]*: certificate SHA-256 digest:[[:space:]]*//p' \
         | head -n 1)
     if test -z "$digest"; then
         printf '%s\n' "$report" >&2
