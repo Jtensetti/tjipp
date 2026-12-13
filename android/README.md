@@ -20,6 +20,14 @@ byte-identiska resultat och samma certifikatdigest. En APK signerad med en
 andra syntetisk nyckel måste avvisas. Nycklarna raderas när testet avslutas;
 provet använder eller ersätter aldrig en distributionsnyckel.
 
+
+`bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk`
+kontrollerar den faktiska release-APK:n före distribution. Provet kräver
+förhandsvisningspaketet och avsedd API-nivå, förbjuder debuggläge,
+nätverksbehörighet och klartexttrafik samt avvisar inbäddade klasser från
+Google Play Services och Firebase. Det verifierar inte en framtida
+distributionsnyckel eller publicerar APK-filen.
+
 Välj Öppna Tjipp och Legitimera mig. Godkänn eller avvisa inloggningen och återvänd till Legitimera för att prova underskrift med demokoden 628419. Kontrollera historiken under Aktivitet. Spärren gäller bara demonstrationen och återställs när demon startas om.
 
 Paketet se.folkidentitet.tjipp.preview saknar nätverksbehörighet. Det kan inte registrera en enhet, utfärda en legitimation eller producera en giltig underskrift. MRZ-tolkningen testas separat och är inte ansluten till kameran.
