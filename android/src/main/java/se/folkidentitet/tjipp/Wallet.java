@@ -192,7 +192,34 @@ public final class Wallet extends Activity {
         action("Avvisa",false,()->{demo.decide(r,false,"");render(2);});
     }
     private void reset() { demo=new Demo(); render(0); }
+    private DeviceCheck check;
+
+    private void testDevice() {
+        new AlertDialog.Builder(this).setTitle("Din telefon")
+            .setMessage(DeviceCheck.capabilities(this)
+                + "\n\nProva en tillfällig nyckel med biometri. Testet kräver inget pass och ingen nätanslutning.")
+            .setNegativeButton("Stäng",null)
+            .setPositiveButton("Testa nyckelskydd",(dialog,which)->{
+                if (check!=null) return;
+                check = new DeviceCheck(this, report->{
+                    if (check==null || isFinishing() || isDestroyed()) return;
+                    check=null;
+                    new AlertDialog.Builder(this).setTitle("Lokalt test")
+                        .setMessage(report).setPositiveButton("Stäng",null).show();
+                });
+                check.start();
+            }).show();
+    }
+
+    @Override protected void onStop() {
+        if (check!=null) { check.cancel(); check=null; }
+        demo.locked=true;
+        render(0);
+        super.onStop();
+    }
+
     private void settings() {
+        action("Kontrollera telefonen",false,this::testDevice);
         action("Lås Tjipp",true,()->{demo.locked=true;render(0);});
         action("Färgtema",false,()->new AlertDialog.Builder(this).setTitle("Färgtema")
             .setItems(NAMES,(dialog,i)->{

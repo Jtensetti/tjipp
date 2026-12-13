@@ -30,3 +30,34 @@ jobs:
           path: android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+  smoke:
+    needs: preview
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 35]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install preview on stock Android
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ matrix.api }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n Tjipp-Demo -D /tmp/preview
+          image="system-images;android-$API;default;x86_64"
+          sdkmanager "$image" emulator
+          echo no | avdmanager create avd --name test --package "$image" --device pixel_2
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/emu.log 2>&1 &
+          trap 'tail -40 /tmp/emu.log; adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb install /tmp/preview/*.apk
+          python3 android/smoke.py

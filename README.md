@@ -35,5 +35,5 @@ och presentation från appen återstår. Ett källbygge är inte en publicerad a
 
 För anslutande tjänster, se [Folk-idP](https://github.com/Jtensetti/Folk-idP).
 Projektets egen kod är fri under [Apache-2.0](LICENSE). Licensen ger ingen rätt att agera som Folkidentitet eller använda dess produktionsnycklar.
-Ändringar kräver tillstånd. Produktionsåtkomst, support och priser regleras separat.
+Du får ändra och distribuera koden enligt licensvillkoren. Produktionsåtkomst, support och priser regleras separat.
 [Tredjepartskomponenter](THIRD_PARTY.md) behåller sina egna licenser.

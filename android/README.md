@@ -9,3 +9,16 @@ Lokal demonstration med påhittade uppgifter. Bygg med Java 17, Android SDK 35 o
 Välj Öppna Tjipp och Legitimera mig. Godkänn eller avvisa inloggningen och återvänd till Legitimera för att prova underskrift med demokoden 628419. Kontrollera historiken under Aktivitet. Spärren gäller bara demonstrationen och återställs när demon startas om.
 
 Paketet se.folkidentitet.tjipp.preview saknar nätverksbehörighet. Det kan inte registrera en enhet, utfärda en legitimation eller producera en giltig underskrift. MRZ-tolkningen testas separat och är inte ansluten till kameran.
+
+## Telefonkontroll
+
+Öppna Inställningar → Kontrollera telefonen. Appen frågar Android om
+skärmlås, NFC, kameror och StrongBox. Biometritestet skapar en tillfällig
+P-256-nyckel i Android Keystore och signerar en slumpmässig engångsutmaning.
+Appen begär radering av testnyckeln även vid avbrott och före nästa försök.
+Uppgifterna lämnar aldrig telefonen. Testet ger ingen åtkomst till utfärdande.
+En lokal kontroll kan inte ersätta serverns validering av en attestkedja.
+
+Kör `python3 smoke.py` med en ansluten testemulator och installerad debug-APK.
+Testet kontrollerar navigation, avvisning, telefoninformation och lås vid
+bakgrundsläge. NFC, biometrisk signering och passläsning kräver fysiska prov.
