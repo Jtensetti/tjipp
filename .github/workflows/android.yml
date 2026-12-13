@@ -143,3 +143,26 @@ jobs:
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
           adb install /tmp/preview/*.apk
           python3 android/smoke.py
+  registration-lab:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: android/lab
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test unconfigured and synthetic private lab builds
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          gradle=/tmp/gradle-8.11.1/bin/gradle
+          "$gradle" assembleDebug testDebugUnitTest lintDebug
+          "$gradle" assembleRelease testDebugUnitTest lintDebug \
+            -PlabHost=lab.example.test -PlabPort=8765 \
+            -PlabSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+            -PlabBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

@@ -1,0 +1,106 @@
+package se.folkidentitet.tjipp;
+
+import java.util.Arrays;
+import java.util.Base64;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.Assert.*;
+
+public class EnrollmentTest {
+    private static final String SESSION="s".repeat(43), RECEIPT="b".repeat(64);
+    private static final byte[] KEY={8,7,6};
+    private final Enrollment flow=new Enrollment();
+
+    private JSONObject bound() throws Exception { return new JSONObject().put("id",SESSION); }
+
+    private void attest() throws Exception {
+        assertEquals("a".repeat(43),flow.start(bound().put("challenge","a".repeat(43))));
+        JSONObject proof=flow.proof(KEY,new byte[][]{{3},{4}},new byte[]{5});
+        assertEquals("android",proof.get("platform"));
+        assertEquals(Enrollment.b64(KEY),proof.get("devicePublicKey"));
+        assertEquals(2,proof.getJSONArray("certificateChain").length());
+        assertFalse(proof.has("keyId"));
+    }
+
+    private void choice() throws Exception {
+        attest();
+        byte[] raw=flow.choice(bound().put("nonce","n".repeat(43)),RECEIPT,new JSONObject());
+        JSONObject request=flow.signed(raw,new byte[]{9});
+        assertEquals(request.get("assertion"),request.get("deviceProof"));
+        assertArrayEquals(raw,Base64.getDecoder().decode(request.getString("payload")));
+    }
+
+    private void relay() throws Exception {
+        choice();
+        flow.accepted(bound().put("receipt",RECEIPT).put("nonce","d".repeat(43)),RECEIPT);
+        JSONObject files=new JSONObject();
+        for (String field:new String[]{"dg1","dg2","dg14","sod"}) files.put(field,"YQ==");
+        JSONObject document=flow.signed(flow.document(files),new byte[]{6});
+        assertFalse(document.has("deviceProof"));
+        JSONObject body=new JSONObject(new String(Base64.getDecoder().decode(document.getString("payload")),UTF_8));
+        assertEquals("d".repeat(43),body.get("nonce"));
+        assertEquals(Enrollment.b64(KEY),body.get("devicePublicKey"));
+        flow.chip(bound().put("type","command").put("sequence",0).put("chipToken","t".repeat(43)));
+        assertEquals(SESSION,flow.cancel().get("id"));
+    }
+
+    private JSONObject verified() throws Exception {
+        return bound().put("type","verified").put("nonce","p".repeat(43)).put("frameCount",3)
+            .put("poses",new JSONArray().put("left").put("right").put("front"));
+    }
+
+    private JSONObject result() throws Exception {
+        relay();
+        assertEquals("left",flow.capture(verified()).get(0));
+        JSONObject request=flow.signed(flow.frames(Arrays.asList(new byte[]{1},new byte[]{2},new byte[]{3})),new byte[]{7});
+        assertFalse(request.has("deviceProof"));
+        return new JSONObject().put("checksPassed",true).put("androidKeyAttestation",true)
+            .put("passiveAuthentication",true).put("chipAuthentication","SERVER_VERIFIED_CA")
+            .put("poseCheck","PASSED").put("issuanceEnabled",false)
+            .put("credential",new JSONObject().put("id",LabKeyFormat.id(KEY)).put("state","PENDING_REVIEW"));
+    }
+
+    @Test public void acceptsOnlyPendingAndStopsOnce() throws Exception {
+        JSONObject valid=result();
+        flow.finish(valid);
+        assertNull(flow.cancel());
+        assertThrows(IllegalArgumentException.class,()->flow.finish(valid));
+    }
+    @Test public void rejectsActiveCredential() throws Exception {
+        JSONObject active=result();
+        active.getJSONObject("credential").put("state","ACTIVE");
+        assertThrows(IllegalArgumentException.class,()->flow.finish(active));
+    }
+    @Test public void rejectsOtherKey() throws Exception {
+        JSONObject wrong=result();
+        wrong.getJSONObject("credential").put("id",RECEIPT);
+        assertThrows(IllegalArgumentException.class,()->flow.finish(wrong));
+    }
+    @Test public void rejectsMissingAndroidCheck() throws Exception {
+        JSONObject wrong=result().put("androidKeyAttestation","true").put("appAttest",true);
+        assertThrows(IllegalArgumentException.class,()->flow.finish(wrong));
+    }
+    @Test public void rejectsSessionReceiptOrNonceMismatch() throws Exception {
+        choice();
+        JSONObject ok=bound().put("nonce","d".repeat(43)).put("receipt",RECEIPT);
+        assertThrows(IllegalArgumentException.class,()->flow.accepted(ok,"c".repeat(64)));
+        assertThrows(IllegalArgumentException.class,()->flow.accepted(ok.put("id","q".repeat(43)),RECEIPT));
+        assertThrows(IllegalArgumentException.class,()->flow.accepted(ok.put("id",SESSION).put("nonce","n".repeat(43)),RECEIPT));
+        assertThrows(IllegalArgumentException.class,()->flow.document(new JSONObject()));
+    }
+    @Test public void rejectsPoseRepeatsAndSessionSwap() throws Exception {
+        relay();
+        assertThrows(IllegalArgumentException.class,()->flow.capture(verified().put("id","x".repeat(43))));
+        assertThrows(IllegalArgumentException.class,()->flow.capture(verified()
+            .put("poses",new JSONArray().put("left").put("left").put("right"))));
+        assertThrows(IllegalArgumentException.class,()->flow.capture(verified().put("nonce","n".repeat(43))));
+    }
+    @Test public void cannotPairDefaultBuild() {
+        if (BuildConfig.LAB_HOST.equals("unconfigured.invalid"))
+            assertThrows(IllegalArgumentException.class,()->new LabApi("x".repeat(43)));
+        assertThrows(IllegalArgumentException.class,()->new LabApi("x".repeat(42)));
+        assertThrows(IllegalArgumentException.class,()->new LabApi("x".repeat(43)+"\n"));
+    }
+}

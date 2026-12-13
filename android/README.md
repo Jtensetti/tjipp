@@ -1,5 +1,7 @@
 # Tjipp för Android
 
+För registrering med privat testserver finns ett separat [Androidlabb](lab/README.md).
+
 Lokal demonstration med påhittade uppgifter. Bygg med Java 17 (Java 21 för Robolectric), Android SDK 35 och Gradle 8.11.1 i denna katalog.
 
     bash test.sh
