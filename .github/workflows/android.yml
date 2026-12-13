@@ -9,6 +9,9 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  TJIPP_CI_MIRROR: 'true'
+  JAVA_TOOL_OPTIONS: '-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/'
 jobs:
   preview:
     runs-on: ubuntu-24.04
