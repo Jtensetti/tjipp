@@ -19,12 +19,16 @@ import static org.junit.Assert.*;
 @Config(sdk={28,31,35,36})
 public class WalletFlowTest {
     private static TextView find(View v, String prefix) {
-        if (v instanceof TextView && ((TextView)v).getText().toString().startsWith(prefix))
+        return find(v,prefix,false);
+    }
+
+    private static TextView find(View v, String prefix, boolean clickable) {
+        if ((!clickable || v.isClickable()) && v instanceof TextView && ((TextView)v).getText().toString().startsWith(prefix))
             return (TextView)v;
         if (v instanceof ViewGroup) {
             ViewGroup group=(ViewGroup)v;
             for (int i=0;i<group.getChildCount();i++) {
-                TextView match=find(group.getChildAt(i),prefix);
+                TextView match=find(group.getChildAt(i),prefix,clickable);
                 if (match!=null) return match;
             }
         }
@@ -32,7 +36,7 @@ public class WalletFlowTest {
     }
 
     private static void tap(View root,String prefix) {
-        TextView view=find(root,prefix);
+        TextView view=find(root,prefix,true);
         assertNotNull(prefix,view);
         assertTrue(prefix,view.performClick());
     }
