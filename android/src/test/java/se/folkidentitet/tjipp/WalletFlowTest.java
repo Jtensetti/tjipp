@@ -1,5 +1,9 @@
 package se.folkidentitet.tjipp;
 
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.widget.EditText;
+import org.robolectric.shadows.ShadowAlertDialog;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -48,6 +52,67 @@ public class WalletFlowTest {
             controller.pause().stop().restart().start().resume();
             assertNotNull(find(root,"Öppna Tjipp"));
             assertNull(find(root,"ALEX LIND"));
+        }
+    }
+
+    @Test public void revocationSurvivesRecreationAndClosesSettings() {
+        try (ActivityController<Wallet> controller=Robolectric.buildActivity(Wallet.class).setup()) {
+            View root=controller.get().getWindow().getDecorView();
+            tap(root,"Öppna Tjipp");
+            tap(root,"Inställningar");
+            tap(root,"Spärra demo-ID");
+            AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();
+            confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            assertNotNull(find(root,"Spärrat"));
+            tap(root,"Inställningar");
+            tap(root,"Färgtema");
+            AlertDialog colors=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(colors.isShowing());
+            controller.recreate();
+            assertFalse(colors.isShowing());
+            root=controller.get().getWindow().getDecorView();
+            tap(root,"Öppna Tjipp");
+            assertNotNull(find(root,"Spärrat"));
+            assertNull(find(root,"Legitimera mig"));
+            tap(root,"Aktivitet");
+            assertNotNull(find(root,"Demo-ID spärrat"));
+        }
+    }
+
+    private static EditText input(View view) {
+        if (view instanceof EditText) return (EditText)view;
+        if (view instanceof ViewGroup group) {
+            for (int i=0;i<group.getChildCount();i++) {
+                EditText field=input(group.getChildAt(i));
+                if (field!=null) return field;
+            }
+        }
+        return null;
+    }
+
+    @Test public void rotationPreservesRequestButDropsCode() {
+        try (ActivityController<Wallet> controller=Robolectric.buildActivity(Wallet.class).setup()) {
+            View root=controller.get().getWindow().getDecorView();
+            tap(root,"Öppna Tjipp");
+            tap(root,"Legitimera mig");
+            tap(root,"Logga in");
+            tap(root,"Legitimera");
+            input(root).setText("123456");
+            tap(root,"Skriv under med säkerhetskod");
+            assertNotNull(input(root).getError());
+            controller.recreate();
+            root=controller.get().getWindow().getDecorView();
+            assertNull(input(root));
+            tap(root,"Öppna Tjipp");
+            tap(root,"Legitimera mig");
+            assertEquals("",input(root).getText().toString());
+            input(root).setText("628419");
+            tap(root,"Skriv under med säkerhetskod");
+            assertNotNull(find(root,"Exempelbostäder · Godkänd"));
+            assertNotNull(find(root,"Exempelkommun · Godkänd"));
+            tap(root,"Legitimera");
+            assertNotNull(find(root,"Inga väntande"));
         }
     }
 }

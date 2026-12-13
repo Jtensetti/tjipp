@@ -17,6 +17,14 @@ public final class Wallet extends Activity {
     private Demo demo = new Demo();
     private int paper, surface, ink, accent, page;
     private LinearLayout body;
+    private AlertDialog dialog;
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("revoked",demo.revoked);
+        out.putString("request",demo.pending==null ? null : demo.pending.name());
+        out.putStringArrayList("history",new java.util.ArrayList<>(demo.history));
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -27,6 +35,12 @@ public final class Wallet extends Activity {
         surface = night ? 0xff202623 : 0xfffffdf8;
         ink = night ? 0xfff5f4eb : 0xff10343b;
         accent = getPreferences(0).getInt("color", COLORS[0]);
+        if (state!=null && state.containsKey("request")) {
+            demo.revoked=state.getBoolean("revoked");
+            String request=state.getString("request");
+            demo.pending=request==null || demo.revoked ? null : Demo.Request.valueOf(request);
+            demo.history.addAll(state.getStringArrayList("history"));
+        }
         render(0);
     }
 
@@ -109,7 +123,7 @@ public final class Wallet extends Activity {
             if (demo.history.isEmpty()) body.addView(label("Inga händelser ännu",16));
             for (String item : demo.history) body.addView(label(item,17));
         } else settings();
-        if (tab==0) action("Så fungerar Tjipp   ↗",false,()->new AlertDialog.Builder(this)
+        if (tab==0) action("Så fungerar Tjipp   ↗",false,()->dialog=new AlertDialog.Builder(this)
             .setTitle("Så fungerar Tjipp")
             .setMessage("I demon kan du prova inloggning och underskrift med påhittade uppgifter. Inget skickas eller undertecknas. Ett riktigt ID kräver separat passkontroll och utfärdande.")
             .setPositiveButton("Stäng",null).show());
@@ -178,6 +192,7 @@ public final class Wallet extends Activity {
         EditText code=new EditText(this);
         if (r==Demo.Request.SIGN) {
             body.addView(label("Jag godkänner hyresavtalet för lägenhet 1204 på Storgatan 12 med inflyttning 1 februari 2027. (Demo)",16));
+            code.setSaveEnabled(false);
             code.setHint("Använd demokoden 628419");
             code.setTextColor(ink);
             code.setHintTextColor(ink);
@@ -201,7 +216,7 @@ public final class Wallet extends Activity {
         nfc.start(report->{
             nfc=null;
             if (report!=null && !isDestroyed() && !isFinishing())
-                new AlertDialog.Builder(this).setTitle("NFC").setMessage(report)
+                dialog=new AlertDialog.Builder(this).setTitle("NFC").setMessage(report)
                     .setPositiveButton("Stäng",null).show();
         });
     }
@@ -213,42 +228,49 @@ public final class Wallet extends Activity {
 
 
     private void testDevice() {
-        new AlertDialog.Builder(this).setTitle("Din telefon")
+        dialog=new AlertDialog.Builder(this).setTitle("Din telefon")
             .setMessage(DeviceCheck.capabilities(this)
                 + "\n\nProva en tillfällig nyckel med biometri. Testet kräver inget pass och ingen nätanslutning.")
             .setNegativeButton("Stäng",null)
             .setPositiveButton("Testa nyckelskydd",(dialog,which)->{
-                if (check!=null) return;
-                check = new DeviceCheck(this, report->{
-                    if (check==null || isFinishing() || isDestroyed()) return;
+                if (demo.locked || check!=null) return;
+                check = new DeviceCheck(this, (source,report)->{
+                    if (check!=source || demo.locked || isFinishing() || isDestroyed()) return;
                     check=null;
-                    new AlertDialog.Builder(this).setTitle("Lokalt test")
+                    this.dialog=new AlertDialog.Builder(this).setTitle("Lokalt test")
                         .setMessage(report).setPositiveButton("Stäng",null).show();
                 });
                 check.start();
             }).show();
     }
 
-    @Override protected void onStop() {
+    private void lock() {
+        if (dialog!=null) { dialog.dismiss(); dialog=null; }
+        if (nfc!=null) nfc.cancel();
         if (check!=null) { check.cancel(); check=null; }
         demo.locked=true;
         render(0);
+    }
+
+    @Override protected void onStop() {
+        lock();
         super.onStop();
     }
 
     private void settings() {
         action("Kontrollera telefonen",false,this::testDevice);
         action("Testa NFC",false,this::testNfc);
-        action("Lås Tjipp",true,()->{demo.locked=true;render(0);});
-        action("Färgtema",false,()->new AlertDialog.Builder(this).setTitle("Färgtema")
+        action("Lås Tjipp",true,this::lock);
+        action("Färgtema",false,()->dialog=new AlertDialog.Builder(this).setTitle("Färgtema")
             .setItems(NAMES,(dialog,i)->{
+                if (demo.locked) return;
                 accent=COLORS[i];
                 getPreferences(0).edit().putInt("color",accent).apply();
                 render(3);
             }).show());
-        if (!demo.revoked) action("Spärra demo-ID",false,()->new AlertDialog.Builder(this)
+        if (!demo.revoked) action("Spärra demo-ID",false,()->dialog=new AlertDialog.Builder(this)
             .setTitle("Spärra demo-ID?")
-            .setPositiveButton("Spärra",(dialog,i)->{demo.revoke();render(0);})
+            .setPositiveButton("Spärra",(dialog,i)->{if (demo.locked) return; demo.revoke();render(0);})
             .setNegativeButton("Avbryt",null).show());
         action("Starta om demon",false,this::reset);
     }

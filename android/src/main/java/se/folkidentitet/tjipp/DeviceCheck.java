@@ -12,19 +12,19 @@ import java.security.*;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
 import java.util.concurrent.*;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 final class DeviceCheck {
     private static final String STORE = "AndroidKeyStore";
     private static final String ALIAS = "tjipp.local.compatibility.v1";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private final Activity host;
-    private final Consumer<String> result;
+    private final BiConsumer<DeviceCheck,String> result;
     private final CancellationSignal cancellation = new CancellationSignal();
     private final DeviceProof proof = new DeviceProof();
     private boolean closed;
 
-    DeviceCheck(Activity host, Consumer<String> result) {
+    DeviceCheck(Activity host, BiConsumer<DeviceCheck,String> result) {
         this.host = host;
         this.result = result;
     }
@@ -128,7 +128,7 @@ final class DeviceCheck {
                 try { removeKey(); }
                 catch (Exception error) { output = "Det gick inte att bekräfta att testnyckeln raderades."; }
                 String report = output;
-                if (message != null) host.runOnUiThread(() -> result.accept(report));
+                if (message != null) host.runOnUiThread(() -> result.accept(this,report));
             });
         });
     }

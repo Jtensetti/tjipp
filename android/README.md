@@ -28,3 +28,5 @@ För simulering av vyer och livscykel på API 28, 31, 35 och 36 används
 Testa NFC öppnar ett tidsbegränsat läge för ISO-DEP. Det etablerar kontakt
 utan att skicka dokumentkommandon. ChipSession testas separat med syntetiska
 svar och är inte ansluten till en utfärdare.
+
+När Android återskapar vyn efter exempelvis skärmrotation låses demon. Spärr, historik och väntande förfrågan följer med. Den inmatade demokoden måste anges på nytt.
