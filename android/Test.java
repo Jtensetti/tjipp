@@ -19,6 +19,25 @@ class Test {
         DeviceProof wrong=new DeviceProof();
         wrong.prepare(signer);
         assert !wrong.finish(keys.generateKeyPair().getPublic(),signer.sign());
+        ChipSession.Channel echo = data->new byte[]{(byte)0x90,0};
+        String command=java.util.Base64.getEncoder().encodeToString(new byte[]{0,(byte)0xA4,0,0});
+        ChipSession session = new ChipSession("demo");
+        assert "kAA=".equals(session.step("demo",0,command,echo));
+        try { session.step("demo",0,command,echo); throw new AssertionError(); }
+        catch (java.io.IOException expected) {}
+        try { session.step("demo",1,command,echo); throw new AssertionError(); }
+        catch (java.io.IOException expected) {}
+        for (byte[] bad : new byte[][]{{0,(byte)0xD6,0,0},{0,(byte)0xA4,0,0,3,1},{0,0},{(byte)0x80,(byte)0xA4,0,0}}) {
+            try {
+                new ChipSession("demo").step("demo",0,java.util.Base64.getEncoder().encodeToString(bad),
+                    bytes->{ throw new AssertionError(); });
+                throw new AssertionError();
+            } catch (java.io.IOException expected) {}
+        }
+        try { new ChipSession("demo").step("other",0,command,echo); throw new AssertionError(); }
+        catch (java.io.IOException expected) {}
+        try { new ChipSession("demo").step("demo",0,command,b->new byte[4097]); throw new AssertionError(); }
+        catch (java.io.IOException expected) {}
         Demo d = new Demo();
         Demo.Request login = d.pending;
         assert !d.decide(login,true,"");

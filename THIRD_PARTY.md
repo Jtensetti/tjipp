@@ -8,3 +8,7 @@
 Swift Package Manager hämtar beroendena. Paketens licenser och attribution ska
 följa med vid distribution. Apples systemramverk och Xcode följer Apples villkor.
 CI-actions är låsta till fullständiga revisioner i workflowfilen.
+
+Androids JVM-tester använder [JUnit 4.13.2](https://github.com/junit-team/junit4/tree/r4.13.2)
+(EPL-1.0) och [Robolectric 4.16.1](https://github.com/robolectric/robolectric/tree/robolectric-4.16.1)
+(MIT). De följer inte med i appen.

@@ -22,3 +22,9 @@ En lokal kontroll kan inte ersätta serverns validering av en attestkedja.
 Kör `python3 smoke.py` med en ansluten testemulator och installerad debug-APK.
 Testet kontrollerar navigation, avvisning, telefoninformation och lås vid
 bakgrundsläge. NFC, biometrisk signering och passläsning kräver fysiska prov.
+
+För simulering av vyer och livscykel på API 28, 31, 35 och 36 används
+`gradle testDebugUnitTest`. JUnit och Robolectric används endast i tester.
+Testa NFC öppnar ett tidsbegränsat läge för ISO-DEP. Det etablerar kontakt
+utan att skicka dokumentkommandon. ChipSession testas separat med syntetiska
+svar och är inte ansluten till en utfärdare.

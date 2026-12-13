@@ -193,6 +193,24 @@ public final class Wallet extends Activity {
     }
     private void reset() { demo=new Demo(); render(0); }
     private DeviceCheck check;
+    private NfcCheck nfc;
+
+    private void testNfc() {
+        if (check!=null || nfc!=null) return;
+        nfc=new NfcCheck(this);
+        nfc.start(report->{
+            nfc=null;
+            if (report!=null && !isDestroyed() && !isFinishing())
+                new AlertDialog.Builder(this).setTitle("NFC").setMessage(report)
+                    .setPositiveButton("Stäng",null).show();
+        });
+    }
+
+    @Override protected void onPause() {
+        if (nfc!=null) nfc.cancel();
+        super.onPause();
+    }
+
 
     private void testDevice() {
         new AlertDialog.Builder(this).setTitle("Din telefon")
@@ -220,6 +238,7 @@ public final class Wallet extends Activity {
 
     private void settings() {
         action("Kontrollera telefonen",false,this::testDevice);
+        action("Testa NFC",false,this::testNfc);
         action("Lås Tjipp",true,()->{demo.locked=true;render(0);});
         action("Färgtema",false,()->new AlertDialog.Builder(this).setTitle("Färgtema")
             .setItems(NAMES,(dialog,i)->{

@@ -30,6 +30,11 @@ jobs:
           path: android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Android lifecycle on APIs 28, 31, 35 and 36
+        if: github.event_name == 'pull_request'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest --stacktrace
   smoke:
     needs: preview
     if: github.event_name == 'pull_request'
@@ -38,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 35]
+        api: [35]
     permissions:
       contents: read
       actions: read
@@ -58,7 +63,7 @@ jobs:
           sdkmanager "$image" emulator
           echo no | avdmanager create avd --name test --package "$image" --device pixel_2
           sudo chown "$USER" /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim > /tmp/emu.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/emu.log 2>&1 &
           trap 'tail -40 /tmp/emu.log; adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
           adb install /tmp/preview/*.apk
