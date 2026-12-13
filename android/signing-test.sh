@@ -34,9 +34,15 @@ sign() {
 }
 
 certificate_digest() {
-    "$apksigner" verify --print-certs "$1" \
-        | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
-        | head -n 1
+    report=$("$apksigner" verify --print-certs "$1" 2>&1)
+    digest=$(printf '%s\n' "$report" \
+        | sed -n 's/^[[:space:]]*Signer #1 certificate SHA-256 digest:[[:space:]]*//p' \
+        | head -n 1)
+    if test -z "$digest"; then
+        printf '%s\n' "$report" >&2
+        return 1
+    fi
+    printf '%s\n' "$digest"
 }
 
 verify_pin() {
