@@ -1,6 +1,6 @@
 # Tjipp för Android
 
-Lokal demonstration med påhittade uppgifter. Bygg med Java 17, Android SDK 35 och Gradle 8.11.1 i denna katalog.
+Lokal demonstration med påhittade uppgifter. Bygg med Java 17 (Java 21 för Robolectric), Android SDK 35 och Gradle 8.11.1 i denna katalog.
 
     bash test.sh
     gradle assembleDebug
