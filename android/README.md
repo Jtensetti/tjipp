@@ -11,6 +11,8 @@ Kontrollera ett osignerat releasebygge med
 utan byggcache och jämför APK-filerna byte för byte, även med olika tidszoner.
 Detta är en kontroll på samma byggvärd; full reproducerbarhet kräver dessutom
 jämförelser mellan oberoende byggmiljöer och senare samma signerade utgåva.
+CI bygger därför också den osignerade APK-filen separat på Ubuntu 22.04 och
+24.04 och kräver att de två artefakterna är byte-identiska.
 
 Välj Öppna Tjipp och Legitimera mig. Godkänn eller avvisa inloggningen och återvänd till Legitimera för att prova underskrift med demokoden 628419. Kontrollera historiken under Aktivitet. Spärren gäller bara demonstrationen och återställs när demon startas om.
 

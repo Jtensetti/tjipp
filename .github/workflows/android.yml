@@ -36,6 +36,59 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest --stacktrace
+  cross-build:
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            label: ubuntu22
+          - os: ubuntu-24.04
+            label: ubuntu24
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build unsigned release without caches
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          /tmp/gradle-8.11.1/bin/gradle --no-daemon --no-build-cache --no-configuration-cache assembleRelease
+          sha256sum build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tjipp-Release-${{ matrix.label }}
+          path: android/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+  cross-compare:
+    needs: cross-build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Compare independent release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n Tjipp-Release-ubuntu22 -D /tmp/ubuntu22
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n Tjipp-Release-ubuntu24 -D /tmp/ubuntu24
+          first=$(find /tmp/ubuntu22 -type f -name '*.apk' -print -quit)
+          second=$(find /tmp/ubuntu24 -type f -name '*.apk' -print -quit)
+          test -n "$first" && test -n "$second"
+          sha256sum "$first" "$second"
+          cmp "$first" "$second"
   smoke:
     needs: preview
     if: github.event_name == 'pull_request'
