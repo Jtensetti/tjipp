@@ -177,8 +177,8 @@ public final class Wallet extends Activity {
         body.addView(label("Kontrollkod   "+r.code,20));
         EditText code=new EditText(this);
         if (r==Demo.Request.SIGN) {
-            body.addView(label("Demoavtal · Hyra 7 500 kr per månad. Ingen bindande underskrift görs.",16));
-            code.setHint("Använd demokoden 123456");
+            body.addView(label("Jag godkänner hyresavtalet för lägenhet 1204 på Storgatan 12 med inflyttning 1 februari 2027. (Demo)",16));
+            code.setHint("Använd demokoden 628419");
             code.setTextColor(ink);
             code.setHintTextColor(ink);
             code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
@@ -187,7 +187,7 @@ public final class Wallet extends Activity {
         }
         action(r==Demo.Request.LOGIN ? "Logga in" : "Skriv under med säkerhetskod",true,()->{
             if (demo.decide(r,true,code.getText().toString())) render(2);
-            else code.setError("Använd endast demokoden 123456");
+            else code.setError("Använd endast demokoden 628419");
         });
         action("Avvisa",false,()->{demo.decide(r,false,"");render(2);});
     }

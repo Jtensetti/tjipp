@@ -9,8 +9,11 @@ class Test {
         assert d.decide(login,true,"");
         assert !d.decide(login,true,"");
         assert !d.decide(d.pending,true,"999999");
-        assert d.decide(d.pending,true,"123456");
+        assert d.decide(d.pending,true,"628419");
         assert d.history.size()==2;
+        d = new Demo(); d.locked=false;
+        assert d.decide(login,false,"");
+        assert d.history.get(0).contains("Avvisad");
         d = new Demo();
         d.locked=false;
         d.revoke();

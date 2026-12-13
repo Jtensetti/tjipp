@@ -21,7 +21,7 @@ final class Demo {
     }
     boolean decide(Request request, boolean yes, String pin) {
         if (locked || revoked || request == null || request != pending) return false;
-        if (yes && request == Request.SIGN && !"123456".equals(pin)) return false;
+        if (yes && request == Request.SIGN && !"628419".equals(pin)) return false;
         history.add(0, request.party+" · "+ (yes ? "Godkänd" : "Avvisad"));
         pending = request == Request.LOGIN ? Request.SIGN : null;
         return true;
