@@ -26,6 +26,7 @@ jobs:
           /tmp/gradle-8.11.1/bin/gradle --no-daemon assembleDebug assembleRelease
           bash reproducible.sh /tmp/gradle-8.11.1/bin/gradle
           bash signing-test.sh build/outputs/apk/release/*-unsigned.apk
+          bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Tjipp-Demo
