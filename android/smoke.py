@@ -1,8 +1,11 @@
-"""Run against one fresh emulator with the preview APK installed."""
+"""Run against one fresh, Google-free emulator with the preview APK installed."""
+import os
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+
+PACKAGE = 'se.folkidentitet.tjipp.preview'
 
 
 def shell(*args):
@@ -24,9 +27,26 @@ def find(label, tap=True):
 
 
 def launch():
-    shell('am','start','-W','-n','se.folkidentitet.tjipp.preview/se.folkidentitet.tjipp.Wallet')
+    shell('am','start','-W','-n',f'{PACKAGE}/se.folkidentitet.tjipp.Wallet')
 
 
+def assert_platform():
+    expected = os.environ.get('EXPECTED_API')
+    actual = shell('getprop', 'ro.build.version.sdk').strip()
+    if expected and actual != expected:
+        raise RuntimeError(f'Expected API {expected}, emulator reports {actual}')
+
+    packages = shell('pm', 'list', 'packages', 'com.google.android.gms').splitlines()
+    if any(line.strip() == 'package:com.google.android.gms' for line in packages):
+        raise RuntimeError('Smoke test must run without Google Play Services')
+
+    permission = shell('cmd', 'package', 'check-permission',
+                       'android.permission.INTERNET', PACKAGE).strip()
+    if permission != 'denied':
+        raise RuntimeError(f'Preview must not have INTERNET permission: {permission}')
+
+
+assert_platform()
 shell('input','keyevent','82')
 launch()
 find('Öppna Tjipp')

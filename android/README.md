@@ -19,9 +19,12 @@ Appen begär radering av testnyckeln även vid avbrott och före nästa försök
 Uppgifterna lämnar aldrig telefonen. Testet ger ingen åtkomst till utfärdande.
 En lokal kontroll kan inte ersätta serverns validering av en attestkedja.
 
-Kör `python3 smoke.py` med en ansluten testemulator och installerad debug-APK.
-Testet kontrollerar navigation, avvisning, telefoninformation och lås vid
-bakgrundsläge. NFC, biometrisk signering och passläsning kräver fysiska prov.
+Kör `EXPECTED_API=35 python3 smoke.py` med en ansluten testemulator och
+installerad debug-APK. CI kör provet på rena AOSP-systembilder för API 28 och
+35. Testet avbryter om Play Services finns eller om demon har fått
+nätverksbehörighet, och kontrollerar sedan navigation, avvisning,
+telefoninformation och lås vid bakgrundsläge. NFC, biometrisk signering och
+passläsning kräver fysiska prov.
 
 För simulering av vyer och livscykel på API 28, 31, 35 och 36 används
 `gradle testDebugUnitTest`. JUnit och Robolectric används endast i tester.

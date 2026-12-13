@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35]
+        api: [28, 35]
     permissions:
       contents: read
       actions: read
@@ -55,6 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           API: ${{ matrix.api }}
+          EXPECTED_API: ${{ matrix.api }}
         run: |
           gh run download "$GITHUB_RUN_ID" -n Tjipp-Demo -D /tmp/preview
           image="system-images;android-$API;default;x86_64"
