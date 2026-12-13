@@ -1,5 +1,7 @@
 # Tjipp
 
+[Android](android/README.md) är en separat, lokal demo. Bygginstruktionen nedan gäller iOS.
+
 iPhone-app för registrering, inloggning och underskrift med användarens enhetsnyckel.
 Kräver iOS 16 eller senare. Tjänsten är under utveckling och saknar Digg-godkännande.
 
@@ -32,6 +34,6 @@ och presentation från appen återstår. Ett källbygge är inte en publicerad a
 ## Integration och licens
 
 För anslutande tjänster, se [Folk-idP](https://github.com/Jtensetti/Folk-idP).
-Koden får byggas och användas oförändrad enligt [licensen](LICENSE).
+Projektets egen kod är fri under [Apache-2.0](LICENSE). Licensen ger ingen rätt att agera som Folkidentitet eller använda dess produktionsnycklar.
 Ändringar kräver tillstånd. Produktionsåtkomst, support och priser regleras separat.
 [Tredjepartskomponenter](THIRD_PARTY.md) behåller sina egna licenser.
