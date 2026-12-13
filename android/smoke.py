@@ -40,10 +40,9 @@ def assert_platform():
     if any(line.strip() == 'package:com.google.android.gms' for line in packages):
         raise RuntimeError('Smoke test must run without Google Play Services')
 
-    permission = shell('cmd', 'package', 'check-permission',
-                       'android.permission.INTERNET', PACKAGE).strip()
-    if permission != 'denied':
-        raise RuntimeError(f'Preview must not have INTERNET permission: {permission}')
+    package = shell('dumpsys', 'package', PACKAGE)
+    if 'android.permission.INTERNET' in package:
+        raise RuntimeError('Preview must not request INTERNET permission')
 
 
 assert_platform()
