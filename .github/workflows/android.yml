@@ -53,10 +53,12 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" -n Tjipp-Demo -D /tmp/preview
           image="system-images;android-$API;default;x86_64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
           sdkmanager "$image" emulator
           echo no | avdmanager create avd --name test --package "$image" --device pixel_2
           sudo chown "$USER" /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/emu.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim > /tmp/emu.log 2>&1 &
           trap 'tail -40 /tmp/emu.log; adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
           adb install /tmp/preview/*.apk
