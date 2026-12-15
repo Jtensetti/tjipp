@@ -56,6 +56,7 @@ private struct CardAngle: ViewModifier {
 }
 
 struct MeetingCardBack: View {
+    @Environment(\.tjippTheme) private var theme
     let session: MeetingSession?
     let portrait: Bool?
     let credentialExpires: TimeInterval
@@ -67,11 +68,12 @@ struct MeetingCardBack: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            HStack {
-                Text("ID på plats").font(.title2.bold())
+            HStack(spacing: 10) {
+                TjippSymbol(size: 38)
+                Text("ID på plats").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button(action: close) {
-                    Image(systemName: "xmark.circle.fill").font(.title2)
+                    Image(systemName: "xmark.circle").font(.title2).foregroundStyle(theme.accent)
                         .frame(width: 44, height: 44)
                 }.accessibilityLabel("Stäng och vänd tillbaka")
                     .accessibilityIdentifier("meeting.close").disabled(sharing)
@@ -81,7 +83,7 @@ struct MeetingCardBack: View {
                      ? "Det här ID:t saknar en sparad originalbild. Du kan välja att spara bilden när du registrerar ett nytt ID."
                      : "Kontroll på plats är inte tillgänglig för det här ID:t.")
                 Text("Använd fysisk legitimation. Du kan fortfarande logga in som vanligt.")
-                    .font(.subheadline).foregroundStyle(Palette.mint)
+                    .font(.subheadline).foregroundStyle(Palette.ink)
             } else if let session {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let end = min(session.expiresAt, credentialExpires)
@@ -97,38 +99,35 @@ struct MeetingCardBack: View {
                             Text("Låt kontrollanten skanna koden. Du väljer sedan om du vill dela namn och ansiktsbild.")
                                 .font(.subheadline)
                             Button("Redan skannad? Uppdatera", action: check)
-                                .frame(minHeight: 44).disabled(busy)
+                                .buttonStyle(TjippSecondaryButtonStyle()).disabled(busy)
                                 .accessibilityIdentifier("meeting.check")
                         }
                         Text("Giltig i \(remaining) sekunder till").font(.footnote.monospacedDigit())
-                            .foregroundStyle(Palette.mint).accessibilityAddTraits(.updatesFrequently)
+                            .foregroundStyle(Palette.ink).accessibilityAddTraits(.updatesFrequently)
                     }
                 }
             } else {
-                ProgressView("Hämtar engångskod…").tint(Palette.mint).frame(minHeight: 160)
+                ProgressView("Hämtar engångskod…").tint(theme.accent).frame(minHeight: 160)
             }
         }
         .buttonStyle(.plain)
-        .padding(22).foregroundStyle(.white).multilineTextAlignment(.center)
+        .padding(TjippLayout.margin).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .background(LinearGradient(colors: [Palette.cardStart, Palette.cardEnd], startPoint: .topLeading,
-                                   endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25))
+        .background(TjippCardBackground())
     }
 
     private func confirmation(_ request: WalletRequest) -> some View {
         VStack(spacing: 14) {
-            Text("Mottagare").font(.subheadline).foregroundStyle(Palette.mint)
+            Text("Mottagare").font(.subheadline).foregroundStyle(Palette.ink)
             Text(verbatim: request.relyingParty).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
             ControlCodeView(code: request.code)
+                .padding(12).frame(maxWidth: .infinity)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: TjippLayout.controlRadius))
             Text("Jämför koden med kontrollantens skärm. Avbryt om koden eller mottagaren inte stämmer.")
                 .font(.subheadline)
-            Button { share(request) } label: {
-                Label("Dela namn och ansiktsbild", systemImage: "faceid")
-                    .font(.headline).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44).padding(10)
-                    .foregroundStyle(Palette.cardStart).background(Palette.mint, in: RoundedRectangle(cornerRadius: 16))
-            }.disabled(busy).accessibilityIdentifier("meeting.share")
-            Button("Avbryt", action: close).frame(minHeight: 44).disabled(sharing)
+            PrimaryButton(title: "Dela namn och ansiktsbild", symbol: "faceid") { share(request) }
+                .disabled(busy).accessibilityIdentifier("meeting.share")
+            Button("Avbryt", action: close).buttonStyle(TjippSecondaryButtonStyle()).disabled(sharing)
         }
     }
 }
@@ -148,7 +147,7 @@ struct MeetingQR: View {
             } else if failed {
                 Text("QR-koden kunde inte visas. Stäng kortet och försök igen.")
             } else {
-                ProgressView().tint(Palette.mint)
+                ProgressView()
             }
         }.task(id: payload) {
             image = Self.render(payload)

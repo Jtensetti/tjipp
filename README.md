@@ -3,6 +3,15 @@
 iPhone-app för registrering, inloggning och underskrift med användarens enhetsnyckel.
 Kräver iOS 16 eller senare. Tjänsten är under utveckling och saknar Digg-godkännande.
 
+## Utvecklingsbygge 0.2.0 (118)
+
+Detta bygge utgår från [iPhone-version 117](https://github.com/Jtensetti/openID/pull/73)
+i revision `9264e10`. Det behåller [Tjipps utseende](DESIGN.md), val av
+anslutning och separat lagring av nycklar och kvitton per miljö.
+Kortet under Mitt ID kan vändas för id-kontroll på plats. Den avslutade
+telefonpiloten startas inte om vid uppdatering. Nya anslutningar kräver
+egen kopplingskod och en kompatibel server.
+
 ## Bygg
 
 Öppna `PassportCapture.xcodeproj` i Xcode och välj schemat `PassportCapture`.
