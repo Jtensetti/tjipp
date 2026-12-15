@@ -27,6 +27,10 @@ struct OwnerPilotDisplay {
     let expiresAt: TimeInterval
     let qrPayload: String
     let code: String
+
+    func isCurrent(at now: TimeInterval) -> Bool {
+        expiresAt > now && expiresAt <= now + 90
+    }
 }
 
 /// This protocol cannot produce a wallet snapshot or authorize a wallet operation.

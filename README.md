@@ -38,7 +38,22 @@ Simulatorn provar vyer och protokollbindningar. NFC, Secure Enclave och App Atte
 kräver fysisk telefon. Åldersbevisens nyckelkomponent ingår; fullständig utgivning
 och presentation från appen återstår. Ett källbygge är inte en publicerad apputgåva.
 
-## ID på plats i privat testmiljö
+## Enhetsbundet ID för en användare
+
+Bygge 120 läser samma profil som 119. När Tjipp öppnas hämtas status med
+telefonens befintliga nyckel. Framsidan visar namn och profilbild när
+kontrollen lyckats. Tryck på kortet för att visa en ny QR-kod. Skanna med
+kameran på en annan telefon och jämför sex siffror. En kod gäller i högst
+90 sekunder. En ny kod ersätter den gamla. Det privata ID:t saknar slutdatum
+och spärras via **Inställningar → Spärra mitt ID**.
+
+Kortet och den anslutna läsaren använder samma vyer men har olika rättigheter.
+Mobilkamerans länk verifierar status i Tjipp. Namn och bild stannar på
+innehavarens telefon. Ingen tjänst får identitetsuppgifter, åldersbevis,
+inloggning eller underskrift genom länken. Aktivitet visar lokala händelser
+sedan senaste upplåsningen. Att en kod skapades säger inget om en skanning.
+
+## ID på plats med ansluten läsare
 
 När servern anger `meetingPortraitAvailable` i registreringsinformationen kan du
 välja att spara chipets originalbild krypterad för kontroll på plats. Valet är
@@ -49,7 +64,7 @@ finns kvar.
 
 1. Lås upp ett aktivt test-ID och tryck på kortet under Mitt ID. QR-koden visar
    en slumpmässig referens i högst 90 sekunder. En äldre profil utan originalbild
-   kan inte visa någon kod.
+   kan inte visa läsarens kod för bilddelning.
 2. Låt kontrollanten skanna med sin anslutna läsare. Appen frågar servern om
    koden har skannats var tredje sekund. Du kan även uppdatera manuellt.
 3. Kontrollera mottagaren och jämför de sex siffrorna på båda skärmarna.

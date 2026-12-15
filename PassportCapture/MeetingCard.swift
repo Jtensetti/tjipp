@@ -14,10 +14,12 @@ struct MeetingCard: View {
                                 credentialExpires: model.snapshot?.expiresAt ?? 0,
                                 busy: model.busy, sharing: model.sharingMeeting,
                                 close: model.closeMeeting, check: model.checkMeeting,
-                                share: model.shareMeeting)
+                                share: model.shareMeeting,
+                                comparisonOnly: model.usesOwnerCard,
+                                comparison: model.currentOwnerCard)
                     .transition(turn)
                     .task(id: model.snapshot?.meeting?.id) {
-                        while let session = model.snapshot?.meeting, session.request == nil,
+                        while !model.usesOwnerCard, let session = model.snapshot?.meeting, session.request == nil,
                               session.expiresAt > Date().timeIntervalSince1970 {
                             do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
                             if phase == .active, !Task.isCancelled { model.checkMeeting() }
@@ -65,6 +67,8 @@ struct MeetingCardBack: View {
     let close: () -> Void
     let check: () -> Void
     let share: (WalletRequest) -> Void
+    var comparisonOnly = false
+    var comparison: OwnerPilotDisplay? = nil
 
     var body: some View {
         VStack(spacing: 16) {
@@ -78,7 +82,27 @@ struct MeetingCardBack: View {
                 }.accessibilityLabel("Stäng och vänd tillbaka")
                     .accessibilityIdentifier("meeting.close").disabled(sharing)
             }
-            if portrait != true {
+            if comparisonOnly {
+                if let comparison {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let now = context.date.timeIntervalSince1970
+                        if comparison.isCurrent(at: now) {
+                            MeetingQR(payload: comparison.qrPayload).id(comparison.qrPayload)
+                            ControlCodeView(code: comparison.code)
+                            Text("Skanna med kameran på den andra telefonen och jämför siffrorna.")
+                                .font(.subheadline)
+                            Text("Giltig i \(Int(ceil(comparison.expiresAt - now))) sekunder till")
+                                .font(.footnote.monospacedDigit()).accessibilityAddTraits(.updatesFrequently)
+                        } else {
+                            Text("Tiden har gått ut. Vänd kortet igen för en ny kod.")
+                        }
+                    }.privacySensitive()
+                } else if busy {
+                    ProgressView("Hämtar QR-kod…").tint(theme.accent).frame(minHeight: 160)
+                } else {
+                    Text("Stäng kortet och försök igen.")
+                }
+            } else if portrait != true {
                 Text(portrait == false
                      ? "Det här ID:t saknar en sparad originalbild. Du kan välja att spara bilden när du registrerar ett nytt ID."
                      : "Kontroll på plats är inte tillgänglig för det här ID:t.")

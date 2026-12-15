@@ -40,6 +40,30 @@ final class OwnerPilotTests: XCTestCase {
         }
     }
 
+    func testDisplayRequiresPositiveLifetimeOfAtMostNinetySeconds() {
+        func display(_ expiry: TimeInterval) -> OwnerPilotDisplay {
+            OwnerPilotDisplay(displayName: "TEST PERSON", portraitJpeg: portrait, expiresAt: expiry,
+                              qrPayload: "https://test.invalid/p/" + token, code: "012345")
+        }
+        XCTAssertTrue(display(now + 90).isCurrent(at: now))
+        XCTAssertTrue(display(now + 0.25).isCurrent(at: now))
+        XCTAssertFalse(display((now + 90).nextUp).isCurrent(at: now))
+        XCTAssertFalse(display(now).isCurrent(at: now))
+        XCTAssertFalse(display(now - 1).isCurrent(at: now))
+        XCTAssertFalse(display(.nan).isCurrent(at: now))
+        XCTAssertFalse(display(now + 30).isCurrent(at: .nan))
+    }
+
+    func testBuild119EnrolledRecordKeepsItsKeychainAccountAndDisplayFields() throws {
+        let legacy = Data(#"{"enrolled":{"displayName":"TEST PERSON","portraitJpeg":"/9j/2Q=="}}"#.utf8)
+        let record = try JSONDecoder().decode(OwnerPilotRecord.self, from: legacy)
+        guard case let .enrolled(name, jpeg) = record else { return XCTFail("Expected an enrolled profile") }
+        XCTAssertEqual(name, "TEST PERSON")
+        XCTAssertEqual(jpeg, portrait)
+        XCTAssertEqual(OwnerPilotRecord.account(credential()), "owner-pilot-v1-" + credential().id)
+        XCTAssertEqual(WalletEnvironment.folkidentitet.keychainService, "se.openid.wallet.folkidentitet.v1")
+    }
+
     func testSignatureBindsExactDomainOriginKeyActionAndExpiry() throws {
         let signingKey = P256.Signing.PrivateKey()
         let key = credential(signingKey.publicKey.derRepresentation)
