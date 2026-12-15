@@ -40,17 +40,36 @@ struct PrimaryButton: View {
 struct HomeView: View {
     @EnvironmentObject var model: WalletModel
     @State private var guide = false
+    @State private var showRegularID = false
+    private var pilotPresent: Bool {
+        model.unlocked && model.environment == .folkidentitet && (model.ownerPilotEnrolled || model.ownerPilotBlocked)
+    }
+    private var showingPilot: Bool { pilotPresent && !showRegularID }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 TjippBrandHeader()
-                if model.unlocked && !model.presentingMeeting && model.snapshot?.identity != nil {
+                if model.unlocked && !showingPilot && !model.presentingMeeting && model.snapshot?.identity != nil {
                     Text(greeting).font(TjippLayout.title).accessibilityIdentifier("home.greeting")
                 } else {
                     Text("Mitt ID").font(TjippLayout.title).accessibilityIdentifier("home.heading")
                 }
-                MeetingCard()
-                if !model.presentingMeeting {
+                if showingPilot {
+                    OwnerPilotHome {
+                        showRegularID = true
+                        model.refresh()
+                    }
+                } else {
+                    if pilotPresent && model.ownerPilotEnrolled {
+                        Button("Till privat test-ID") {
+                            showRegularID = false
+                            if !model.ownerPilotBlocked { model.refreshOwnerPilot() }
+                        }.buttonStyle(TjippSecondaryButtonStyle()).disabled(model.busy)
+                    }
+                    MeetingCard()
+                }
+                if !model.presentingMeeting && !showingPilot {
                     if model.configuration == nil || model.configuration?.isPublicBeta == true {
                         Text("Telefonpiloten avslutades den 10 november 2026. Läs aktuell information på folkidentitet.se.")
                             .font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.betaHours")
@@ -78,6 +97,9 @@ struct HomeView: View {
                                 }.accessibilityIdentifier("home.securityCode")
                             }
                             Button("Hämta status") { model.refresh() }.buttonStyle(TjippSecondaryButtonStyle()).disabled(model.busy)
+                        } else if model.canStartOwnerPilot {
+                            OwnerPilotActivation()
+                            Button("Hämta status") { model.refresh() }.buttonStyle(TjippSecondaryButtonStyle()).disabled(model.busy)
                         } else {
                             PrimaryButton(title: "Hämta status", symbol: "arrow.clockwise") { model.refresh() }.disabled(model.busy)
                             if model.canOfferRegistration {
@@ -101,6 +123,7 @@ struct HomeView: View {
             }.padding(24)
         }.tjippScreen()
             .toolbar(.hidden, for: .navigationBar)
+            .onChange(of: pilotPresent) { _ in showRegularID = false }
             .sheet(isPresented: $guide) { NavigationStack { GuideView() } }
     }
 }
@@ -195,6 +218,9 @@ struct RequestsView: View {
                 if !model.unlocked {
                     EmptyPanel(symbol: "lock", title: "Legitimera dig", message: "Lås upp för att se dina begäranden.")
                     PrimaryButton(title: "Öppna Tjipp", symbol: "faceid") { model.unlock() }
+                } else if model.ownerPilotEnrolled && model.snapshot?.state != .active {
+                    EmptyPanel(symbol: "person.crop.rectangle", title: "Privat test-ID", message: "Det privata kortet är bara till för visning. Du kan visa en QR-kod under Mitt ID. Inloggning och underskrift kräver ett aktivt ordinarie ID.")
+                    PrimaryButton(title: "Till Mitt ID") { model.selectedTab = 0 }
                 } else if model.snapshot == nil && model.busy {
                     EmptyPanel(symbol: "hourglass", title: "Hämtar status…", message: "Vi kontrollerar ditt ID innan du legitimerar dig.")
                 } else if model.snapshot?.state != .active {
@@ -474,6 +500,9 @@ struct SettingsView: View {
     @State private var deletePortrait = false
     var body: some View {
         TjippPage(title: "Inställningar", showsBrand: true) {
+            if model.unlocked && model.ownerPilotEnrolled {
+                OwnerPilotSettings()
+            }
             TjippSection("Ditt Tjipp") {
                 if !model.unlocked { Button { model.unlock() } label: { Label("Lås upp Tjipp", systemImage: "faceid") } }
                 else {
@@ -512,7 +541,7 @@ struct SettingsView: View {
                     }
                 }
                 TjippSection("Spärr och ny telefon") {
-                    Button("Spärra mitt ID", role: .destructive) { revoke = true }.disabled(!model.canRevoke)
+                    Button(model.ownerPilotEnrolled ? "Spärra båda ID-korten" : "Spärra mitt ID", role: .destructive) { revoke = true }.disabled(!model.canRevoke)
                     if let message = model.statusMessage { Text(message).font(.callout) }
                     if let proof = model.revocationProof {
                         Text("Spärr fungerar dygnet runt när du har internetanslutning, även när testservern är stängd.").font(.caption)
@@ -566,7 +595,11 @@ struct SettingsView: View {
             } message: { Text("Du kan inte längre dela bilden vid möten med det här ID:t. Ditt ID och den lilla profilbilden finns kvar.") }
             .confirmationDialog("Spärra detta ID permanent?", isPresented: $revoke, titleVisibility: .visible) {
                 Button("Spärra permanent", role: .destructive) { model.revoke() }
-            } message: { Text("Pågående och nya inloggningar stoppas. Du behöver registrera dig på nytt för att få ett nytt ID.") }
+            } message: {
+                Text(model.ownerPilotEnrolled
+                     ? "Både ditt ordinarie ID och ditt privata test-ID spärras permanent. Du behöver registrera dig på nytt för att få ett nytt ID."
+                     : "Pågående och nya inloggningar stoppas. Du behöver registrera dig på nytt för att få ett nytt ID.")
+            }
             .confirmationDialog("Ta bort den spärrade nyckeln?", isPresented: $forget, titleVisibility: .visible) {
                 Button("Ta bort nyckeln", role: .destructive) { do { try model.forgetRevokedCredential() } catch { model.error = error.localizedDescription } }
             } message: { Text("ID:t är redan spärrat. Nyckeln kan inte återställas. Telefonens samtyckeskvitton tas också bort. Spara önskade kopior under Dina samtycken först. Serverns uppgifter raderas inte av detta.") }

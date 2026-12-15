@@ -64,6 +64,10 @@ struct EnrollmentReceiptsView: View {
             .confirmationDialog("Återkalla detta samtycke?", isPresented: Binding(
                 get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
                 if let selected { Button("Återkalla samtycket", role: .destructive) { model.withdrawEnrollmentConsent(selected.id) } }
-            } message: { Text("Pågående registrering med kvittot stoppas. En eventuell originalbild för id-kontroller på plats kopplad till kvittot raderas. Ditt ID och övriga profiluppgifter finns kvar.") }
+            } message: {
+                Text(model.ownerPilotEnrolled
+                     ? "Ditt privata test-ID spärras permanent. Registrering med kvittot stoppas och en eventuell originalbild för id-kontroller kopplad till kvittot raderas. Ditt ordinarie ID och övriga profiluppgifter finns kvar."
+                     : "Pågående registrering med kvittot stoppas. En eventuell originalbild för id-kontroller på plats kopplad till kvittot raderas. Ditt ID och övriga profiluppgifter finns kvar.")
+            }
     }
 }
