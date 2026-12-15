@@ -18,6 +18,7 @@ struct EnrollmentText: Codable, Equatable {
 struct EnrollmentNotice: Codable, Equatable {
     let digest: String
     let noticeJSON: String
+    var meetingPortraitAvailable: Bool? = nil
 
     func text(at now: Date? = nil) throws -> EnrollmentText {
         guard digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,

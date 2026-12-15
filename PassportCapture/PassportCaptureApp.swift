@@ -9,6 +9,8 @@ import SwiftUI
                 #if DEBUG && targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains("--recovery-preview") {
                     RecoveryPreviewFixture()
+                } else if ProcessInfo.processInfo.arguments.contains("--meeting-preview") {
+                    MeetingPreviewFixture()
                 } else if ProcessInfo.processInfo.arguments.contains("--passport-guide-preview") {
                     PassportGuidePreviewFixture()
                 } else if ProcessInfo.processInfo.arguments.contains("--capture-guide-preview") {

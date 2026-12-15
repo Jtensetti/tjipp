@@ -2,6 +2,36 @@ import XCTest
 
 final class WalletUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
+    func testCardTurnsAndOlderProfileDoesNotInventAQRCode() {
+        let app = XCUIApplication(); app.launchArguments = ["--recovery-preview", "--ACTIVE"]; app.launch()
+        let front = app.buttons["meeting.open"]
+        XCTAssertTrue(front.waitForExistence(timeout: 5))
+        front.tap()
+        let close = app.buttons["meeting.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.images["meeting.qr"].exists)
+        XCTAssertFalse(app.buttons["meeting.share"].exists)
+        close.tap()
+        XCTAssertTrue(front.waitForExistence(timeout: 5))
+    }
+    func testScannedCodeIsReplacedByRecipientAndExplicitChoice() {
+        let app = XCUIApplication(); app.launchArguments = ["--meeting-preview"]; app.launch()
+        XCTAssertTrue(app.images["meeting.qr"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["meeting.share"].exists)
+        app.buttons["meeting.check"].tap()
+        XCTAssertTrue(app.staticTexts["Testkontoret"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.images["meeting.qr"].exists)
+        let code = app.descendants(matching: .any)["approval.code"].firstMatch
+        XCTAssertEqual(code.value as? String, "0, 1, 2, 3, 4, 5")
+        XCTAssertTrue(app.buttons["meeting.share"].exists)
+        XCTAssertTrue(app.buttons["Avbryt"].exists)
+    }
+    func testExpiredMeetingHidesBothCodeAndApproval() {
+        let app = XCUIApplication(); app.launchArguments = ["--meeting-preview", "--expired"]; app.launch()
+        XCTAssertTrue(app.staticTexts["meeting.expired"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.images["meeting.qr"].exists)
+        XCTAssertFalse(app.buttons["meeting.share"].exists)
+    }
     func testFailedStatusOffersRegistrationButRequiresCurrentNotice() {
         let app = XCUIApplication(); app.launchArguments = ["--recovery-preview"]; app.launch()
         let resume = app.buttons["home.resumeRegistration"]

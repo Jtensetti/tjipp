@@ -29,6 +29,31 @@ Simulatorn provar vyer och protokollbindningar. NFC, Secure Enclave och App Atte
 kräver fysisk telefon. Åldersbevisens nyckelkomponent ingår; fullständig utgivning
 och presentation från appen återstår. Ett källbygge är inte en publicerad apputgåva.
 
+## ID på plats i privat testmiljö
+
+När servern anger `meetingPortraitAvailable` i registreringsinformationen kan du
+välja att spara chipets originalbild krypterad för kontroll på plats. Valet är
+avstängt från början och ingår bara vid ett aktivt val i den App Attest-skyddade
+passavläsningen. Utan originalbild kan du fortfarande logga in. Du kan radera
+originalbilden under Inställningar → Personuppgifter. Den lilla profilbilden
+finns kvar.
+
+1. Lås upp ett aktivt test-ID och tryck på kortet under Mitt ID. QR-koden visar
+   en slumpmässig referens i högst 90 sekunder. En äldre profil utan originalbild
+   kan inte visa någon kod.
+2. Låt kontrollanten skanna med sin anslutna läsare. Appen frågar servern om
+   koden har skannats var tredje sekund. Du kan även uppdatera manuellt.
+3. Kontrollera mottagaren och jämför de sex siffrorna på båda skärmarna.
+   Avbryt vid minsta avvikelse. Delning av namn och bild kräver ett eget
+   godkännande med Face ID, Touch ID eller enhetskod.
+4. Kontrollanten ska jämföra bilden från utfärdaren på sin egen skärm med
+   personen framför sig. En ny kontroll kräver en ny skanning.
+
+Simulatorns `--meeting-preview` visar syntetiska vyer. Välj Uppdatera för att
+visa mottagare och kod eller starta med `--expired` för utgången kod.
+Kontrollera även avbrott, låsning, spärr, radering och två verkliga enheter i
+en avskild testmiljö innan pilotbruk. Funktionen saknar Digg-godkännande.
+
 ## Integration och licens
 
 För anslutande tjänster, se [Folk-idP](https://github.com/Jtensetti/Folk-idP).

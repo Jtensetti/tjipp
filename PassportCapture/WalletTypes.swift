@@ -102,6 +102,26 @@ struct WalletRequest: Codable, Identifiable, Equatable {
             && !text.unicodeScalars.contains { ($0.value < 32 && $0.value != 10) || (127..<160).contains($0.value) || forbidden.contains($0.value) }
     }
 }
+struct MeetingSession: Decodable, Equatable {
+    static let purpose = "Dela namn och ansiktsbild för id-kontroll på plats"
+    let id: String
+    let expiresAt: TimeInterval
+    let request: WalletRequest?
+
+    var qrPayload: String { "tjipp:meeting:v1:" + id }
+
+    func validate(now: TimeInterval) throws {
+        guard id.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil,
+              expiresAt.rounded(.down) == expiresAt, expiresAt > now, expiresAt <= now + 90 else { throw WalletError.rejected }
+        if let request {
+            guard request.id == id, request.expiresAt == expiresAt,
+                  request.purpose == Self.purpose, request.signMessage == nil, request.verification == nil,
+                  SecurityCode.valid(request.code), !request.relyingParty.hasSuffix(" "),
+                  request.relyingParty.range(of: "^[A-Za-zÅÄÖåäöÉé0-9][A-Za-zÅÄÖåäöÉé0-9 .&'()-]{0,99}\\z", options: .regularExpression) != nil
+            else { throw WalletError.rejected }
+        }
+    }
+}
 struct WalletEvent: Codable, Identifiable {
     let id: String
     let kind: String
@@ -119,6 +139,8 @@ struct WalletEvent: Codable, Identifiable {
         case "SECURITY_CODE_LOCKED": return "Säkerhetskoden spärrad"
         case "REJECTED": return "Begäran nekad"
         case "AUTHENTICATED": return "Inloggning genomförd"
+        case "MEETING_APPROVED": return "Delning på plats godkänd"
+        case "MEETING_SHARED": return "Namn och ansiktsbild hämtade"
         case "REVOKED": return "ID spärrat permanent"
         default: return "Status ändrad"
         }
@@ -136,15 +158,33 @@ struct WalletSnapshot: Decodable {
     var identity: PassportIdentity? = nil
     var revocationCode: String? = nil
     var securityCode: SecurityCodeStatus? = nil
-    func validate(for id: String) throws {
+    var hasMeetingPortrait: Bool? = nil
+    var meeting: MeetingSession? = nil
+    func validate(for id: String, action: String = "snapshot", previous: MeetingSession? = nil,
+                  now: TimeInterval = Date().timeIntervalSince1970) throws {
         guard credentialId == id, environment == "PRIVATE_PILOT", !legalIdentityIssued,
               requests.count <= 5, events.count <= 50,
               state == .active || requests.isEmpty,
               (state == .active || state == .pending) || identity == nil else { throw WalletError.rejected }
         try identity?.validate()
+        if action == "meeting-open" || action == "meeting-status" {
+            guard state == .active, hasMeetingPortrait == true, let meeting, meeting.id != id,
+                  let expiresAt, meeting.expiresAt <= expiresAt else { throw WalletError.rejected }
+            try meeting.validate(now: now)
+            if action == "meeting-status" {
+                guard let previous, previous.id == meeting.id, previous.expiresAt == meeting.expiresAt,
+                      previous.request == nil || previous.request == meeting.request else { throw WalletError.rejected }
+            } else {
+                guard previous == nil, meeting.request == nil else { throw WalletError.rejected }
+            }
+        } else if meeting != nil || (action == "meeting-share" && (state != .active || events.first?.kind != "MEETING_APPROVED"))
+                    || (action == "meeting-delete" && hasMeetingPortrait != false) {
+            throw WalletError.rejected
+        }
         if let code = revocationCode { try RevocationProof(origin: ServerConfiguration.betaOrigin, code: code).validate(for: id) }
         for request in requests {
             guard request.id.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil,
+                  request.purpose != MeetingSession.purpose, request.id != meeting?.id,
                   !request.relyingParty.isEmpty, request.relyingParty.count <= 100,
                   !request.purpose.isEmpty, request.purpose.count <= 200,
                   request.code.range(of: "^[0-9]{6}\\z", options: .regularExpression) != nil,
@@ -195,13 +235,19 @@ struct DeviceChallenge: Decodable {
               value.relyingParty == request?.relyingParty, value.purpose == request?.purpose,
               value.code == request?.code, value.signMessage == request?.signMessage,
               value.verification == request?.verification,
-              ["snapshot", "inspect", "approve", "sign", "reject", "revoke", "set-pin"].contains(action),
-              (action == "inspect") == (inspectID != nil),
+              ["snapshot", "inspect", "approve", "sign", "reject", "revoke", "set-pin",
+               "meeting-open", "meeting-status", "meeting-share", "meeting-cancel", "meeting-delete"].contains(action),
+              ["inspect", "meeting-status", "meeting-cancel"].contains(action) == (inspectID != nil),
               inspectID == nil || inspectID!.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil,
-              (action == "approve" || action == "sign" || action == "reject") == (request != nil),
+              ["approve", "sign", "reject", "meeting-share"].contains(action) == (request != nil),
               // A signature is never approved as a login, and a login never as a signature.
               action != "approve" || request?.signMessage == nil, action != "sign" || request?.signMessage != nil,
               request == nil || request!.expiresAt > now else { throw WalletError.rejected }
+        if action == "meeting-share", let request {
+            try MeetingSession(id: request.id, expiresAt: request.expiresAt, request: request).validate(now: now)
+        } else if request?.purpose == MeetingSession.purpose {
+            throw WalletError.rejected
+        }
         return bytes
     }
 }

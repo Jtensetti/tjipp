@@ -3,6 +3,25 @@ import SwiftUI
 import CryptoKit
 import LocalAuthentication
 
+/// Display-only states. The QR does not identify a real session, and no key is available.
+struct MeetingPreviewFixture: View {
+    @State private var scanned = false
+    @State private var expiry = Date().timeIntervalSince1970 + 90
+    private let id = String(repeating: "b", count: 64)
+    var body: some View {
+        let end = ProcessInfo.processInfo.arguments.contains("--expired") ? 0 : expiry
+        let request = WalletRequest(id: id, relyingParty: "Testkontoret", purpose: MeetingSession.purpose,
+                                    code: "012345", expiresAt: end)
+        ScrollView {
+            Text("SIMULATOR • TESTDATA")
+            MeetingCardBack(session: MeetingSession(id: id, expiresAt: end, request: scanned ? request : nil),
+                            portrait: true, credentialExpires: end, busy: false, sharing: false,
+                            close: { scanned = false }, check: { scanned = true }, share: { _ in })
+                .padding(24)
+        }
+    }
+}
+
 struct RecoveryPreviewFixture: View {
     @StateObject private var model: WalletModel
     init() {

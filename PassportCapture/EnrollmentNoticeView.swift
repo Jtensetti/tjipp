@@ -34,7 +34,7 @@ struct EnrollmentReceiptsView: View {
     var body: some View {
         List {
             Section {
-                Text("Samtycket avser registreringens biometriska kontroll. När en återkallelse bekräftats stoppar den fortsatt registrering med samma kvitto. Redan utförd behandling kan inte göras ogjord. Ditt ID spärras separat under Inställningar.")
+                Text("Samtycket avser registreringens biometriska kontroll. När du återkallar samtycket stoppas fortsatt registrering med samma kvitto. En eventuell originalbild för id-kontroller på plats kopplad till det kvittot raderas också. Redan utförd behandling kan inte göras ogjord. Ditt ID spärras separat under Inställningar.")
                 Text("För radering, andra rättigheter eller förlorad telefon använder du kontakten i informationen nedan. Återkallelse kräver att registreringsservern är tillgänglig.")
             }
             if receipts.isEmpty {
@@ -64,6 +64,6 @@ struct EnrollmentReceiptsView: View {
             .confirmationDialog("Återkalla detta samtycke?", isPresented: Binding(
                 get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
                 if let selected { Button("Återkalla samtycket", role: .destructive) { model.withdrawEnrollmentConsent(selected.id) } }
-            } message: { Text("Pågående registrering med kvittot stoppas när servern bekräftar återkallelsen. Det raderar inte automatiskt tidigare uppgifter eller spärrar ett befintligt ID.") }
+            } message: { Text("Pågående registrering med kvittot stoppas. En eventuell originalbild för id-kontroller på plats kopplad till kvittot raderas. Ditt ID och övriga profiluppgifter finns kvar.") }
     }
 }

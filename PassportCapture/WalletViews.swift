@@ -56,49 +56,51 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 24) {
                 Brand()
                 Text("Mitt ID").font(.largeTitle.bold()).accessibilityIdentifier("home.heading")
-                IdentityCard()
-                if model.configuration == nil || model.configuration?.isPublicBeta == true {
-                    Text(model.revocationProof == nil ? "Testservern är öppen dygnet runt till och med 30 november 2026 och stängs av den 1 december kl. 00.00 svensk tid. Registrering, legitimering och spärr kräver att testservern är igång." : "Testservern är öppen dygnet runt till och med 30 november 2026 och stängs av den 1 december kl. 00.00 svensk tid. Din sparade spärrkod kan användas även när testservern är avstängd, med internetanslutning.")
-                        .font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.betaHours")
-                }
-                if let state = model.credentialState, state != .active {
-                    Text(state.guidance).font(.subheadline).foregroundStyle(Palette.muted)
-                }
-                VStack(spacing: 12) {
-                    if !model.unlocked {
-                        PrimaryButton(title: "Öppna openID", symbol: "faceid") { model.unlock() }
-                            .accessibilityIdentifier("home.unlock").disabled(model.busy)
-                    } else if model.configuration == nil {
-                        PrimaryButton(title: "Anslut till servern") { model.settingsPresented = true }
-                    } else if model.credential == nil {
-                        PrimaryButton(title: "Registrera med ditt pass", symbol: "person.crop.rectangle.badge.plus") { model.beginRegistration() }
-                            .accessibilityIdentifier("home.register").disabled(!model.canResumeRegistration)
-                    } else if model.canForgetCredential {
-                        PrimaryButton(title: "Förbered ett nytt ID", symbol: "person.crop.rectangle.badge.plus") { model.selectedTab = 3 }
-                    } else if model.snapshot?.state == .active {
-                        PrimaryButton(title: "Legitimera mig", symbol: "qrcode.viewfinder") { model.selectedTab = 1 }
-                            .accessibilityIdentifier("home.identify").disabled(model.busy)
-                        if model.snapshot?.securityCode?.set == false {
-                            NavigationLink { SecurityCodeView() } label: {
-                                Label("Välj säkerhetskod för stora åtaganden", systemImage: "lock.shield").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            }.accessibilityIdentifier("home.securityCode")
-                        }
-                        Button("Hämta status") { model.refresh() }.frame(minHeight: 44).disabled(model.busy)
-                    } else {
-                        PrimaryButton(title: "Hämta status", symbol: "arrow.clockwise") { model.refresh() }.disabled(model.busy)
-                        if model.canResumeRegistration {
-                            Button("Fortsätt registreringen") { model.beginRegistration() }.font(.subheadline)
-                                .accessibilityIdentifier("home.resumeRegistration")
-                            Text("Om registreringen avbröts kan du fortsätta med samma nyckel. Passet och ansiktskontrollen krävs fortfarande.")
-                                .font(.footnote).foregroundStyle(Palette.muted)
-                        }
+                MeetingCard()
+                if !model.presentingMeeting {
+                    if model.configuration == nil || model.configuration?.isPublicBeta == true {
+                        Text(model.revocationProof == nil ? "Testservern är öppen dygnet runt till och med 30 november 2026 och stängs av den 1 december kl. 00.00 svensk tid. Registrering, legitimering och spärr kräver att testservern är igång." : "Testservern är öppen dygnet runt till och med 30 november 2026 och stängs av den 1 december kl. 00.00 svensk tid. Din sparade spärrkod kan användas även när testservern är avstängd, med internetanslutning.")
+                            .font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.betaHours")
                     }
-                    if let message = model.statusMessage { Text(message).font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.statusMessage") }
-                    if model.busy { ProgressView("Hämtar status…").accessibilityIdentifier("home.progress") }
+                    if let state = model.credentialState, state != .active {
+                        Text(state.guidance).font(.subheadline).foregroundStyle(Palette.muted)
+                    }
+                    VStack(spacing: 12) {
+                        if !model.unlocked {
+                            PrimaryButton(title: "Öppna openID", symbol: "faceid") { model.unlock() }
+                                .accessibilityIdentifier("home.unlock").disabled(model.busy)
+                        } else if model.configuration == nil {
+                            PrimaryButton(title: "Anslut till servern") { model.settingsPresented = true }
+                        } else if model.credential == nil {
+                            PrimaryButton(title: "Registrera med ditt pass", symbol: "person.crop.rectangle.badge.plus") { model.beginRegistration() }
+                                .accessibilityIdentifier("home.register").disabled(!model.canResumeRegistration)
+                        } else if model.canForgetCredential {
+                            PrimaryButton(title: "Förbered ett nytt ID", symbol: "person.crop.rectangle.badge.plus") { model.selectedTab = 3 }
+                        } else if model.snapshot?.state == .active {
+                            PrimaryButton(title: "Legitimera mig", symbol: "qrcode.viewfinder") { model.selectedTab = 1 }
+                                .accessibilityIdentifier("home.identify").disabled(model.busy)
+                            if model.snapshot?.securityCode?.set == false {
+                                NavigationLink { SecurityCodeView() } label: {
+                                    Label("Välj säkerhetskod för stora åtaganden", systemImage: "lock.shield").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                }.accessibilityIdentifier("home.securityCode")
+                            }
+                            Button("Hämta status") { model.refresh() }.frame(minHeight: 44).disabled(model.busy)
+                        } else {
+                            PrimaryButton(title: "Hämta status", symbol: "arrow.clockwise") { model.refresh() }.disabled(model.busy)
+                            if model.canResumeRegistration {
+                                Button("Fortsätt registreringen") { model.beginRegistration() }.font(.subheadline)
+                                    .accessibilityIdentifier("home.resumeRegistration")
+                                Text("Om registreringen avbröts kan du fortsätta med samma nyckel. Passet och ansiktskontrollen krävs fortfarande.")
+                                    .font(.footnote).foregroundStyle(Palette.muted)
+                            }
+                        }
+                        if let message = model.statusMessage { Text(message).font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.statusMessage") }
+                        if model.busy { ProgressView("Hämtar status…").accessibilityIdentifier("home.progress") }
+                    }
+                    Button { guide = true } label: {
+                        HStack { Text("Så fungerar openID").font(.subheadline.weight(.medium)); Spacer(); Image(systemName: "arrow.up.right") }
+                    }.accessibilityIdentifier("home.guide")
                 }
-                Button { guide = true } label: {
-                    HStack { Text("Så fungerar openID").font(.subheadline.weight(.medium)); Spacer(); Image(systemName: "arrow.up.right") }
-                }.accessibilityIdentifier("home.guide")
             }.padding(24)
         }.background(Palette.paper).foregroundStyle(Palette.ink)
             .toolbar(.hidden, for: .navigationBar)
@@ -147,6 +149,11 @@ struct IdentityCard: View {
                 Text(model.snapshot.map { "ID · " + String($0.credentialId.suffix(6)).uppercased() } ?? "••••  ••••")
                     .font(.system(size: 11, design: .monospaced))
             }.foregroundStyle(.white.opacity(0.8))
+            if model.canPresentMeeting {
+                Label("Vänd kortet för id-kontroll på plats", systemImage: "qrcode")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.mint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(24).foregroundStyle(.white)
         .background(LinearGradient(colors: [Palette.cardStart, Palette.cardEnd], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25))
@@ -406,6 +413,7 @@ struct SettingsView: View {
     @EnvironmentObject var model: WalletModel
     @State private var revoke = false
     @State private var forget = false
+    @State private var deletePortrait = false
     var body: some View {
         List {
             Section("Ditt openID") {
@@ -439,6 +447,11 @@ struct SettingsView: View {
             if model.unlocked && model.credential != nil {
                 Section("Personuppgifter") {
                     NavigationLink("Dina samtycken") { EnrollmentReceiptsView() }
+                    if model.snapshot?.hasMeetingPortrait == true {
+                        Button("Radera originalbilden för id-kontroller på plats", role: .destructive) {
+                            deletePortrait = true
+                        }.disabled(model.busy).accessibilityIdentifier("meeting.delete")
+                    }
                 }
                 Section("Spärr och ny telefon") {
                     Button("Spärra mitt ID", role: .destructive) { revoke = true }.disabled(!model.canRevoke)
@@ -471,6 +484,9 @@ struct SettingsView: View {
                     .accessibilityValue(AppBuild.current.display).accessibilityIdentifier("settings.version")
             }
         }.scrollContentBackground(.hidden).background(Palette.paper).navigationTitle("Inställningar")
+            .confirmationDialog("Radera originalbilden?", isPresented: $deletePortrait, titleVisibility: .visible) {
+                Button("Radera originalbilden", role: .destructive) { model.deleteMeetingPortrait() }
+            } message: { Text("Du kan inte längre dela bilden vid möten med det här ID:t. Ditt ID och den lilla profilbilden finns kvar.") }
             .confirmationDialog("Spärra detta ID permanent?", isPresented: $revoke, titleVisibility: .visible) {
                 Button("Spärra permanent", role: .destructive) { model.revoke() }
             } message: { Text("Pågående och nya inloggningar stoppas. Du behöver registrera dig på nytt för att få ett nytt ID.") }
@@ -540,6 +556,14 @@ struct EnrollmentView: View {
                             Button("Hämta information inför registrering") { Task { await flow.loadNotice() } }
                         }
                         if flow.noticeText != nil && flow.termsAccepted && flow.biometricsAccepted {
+                        if flow.notice?.meetingPortraitAvailable == true {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Toggle("Spara passbilden för id-kontroller på plats", isOn: $flow.meetingPortrait)
+                                    .accessibilityIdentifier("enrollment.meetingPortrait")
+                                Text("Frivilligt. Tjipp sparar då originalbilden från chipet oförändrad och krypterad på servern. Du godkänner varje delning på plats. Bilden tas bort när du raderar den under Inställningar, när ditt ID spärras eller när profilen raderas. Du kan använda ditt ID som vanligt utan att välja detta.")
+                                    .font(.footnote).foregroundStyle(Palette.muted)
+                            }
+                        }
                         Text("Du börjar med passuppgifterna. Sedan läser vi chipet och tar tre ansiktsbilder.").font(.subheadline).foregroundStyle(Palette.muted)
                         DisclosureGroup("Förbered dig innan du börjar") {
                             VStack(alignment: .leading, spacing: 12) {
@@ -623,6 +647,7 @@ struct GuideView: View {
             Section("Innan du börjar") { Text("Du behöver ett svenskt pass, en kompatibel iPhone och stabil internetanslutning. Den publika betan ansluter automatiskt utan VPN. Du kan prova ansiktskameran under Inställningar utan att skicka bilder.") }
             Section("Registrera en gång") { Text("Skanna passuppgifterna eller skriv in dem. Läs chipet i två omgångar och följ kamerans instruktioner. I den automatiska betan aktiveras ditt test-ID när kontrollerna är godkända, utan e-post. I andra testmiljöer kan operatörens aktivering behövas. Du behöver inte läsa passet vid varje inloggning.") }
             Section("Legitimera") { Text("Starta inloggningen hos testtjänsten. Skanna QR-koden, kontrollera tjänst och kod och godkänn i appen.") }
+            Section("ID på plats") { Text("Tryck på kortet under Mitt ID. Låt kontrollanten skanna QR-koden. Kontrollera mottagaren och jämför koden på båda skärmarna innan du delar. Kontrollanten ska jämföra bilden på sin egen skärm med dig. Du kan alltid avstå och visa fysisk legitimation.") }
             Section("På samma telefon") { Text("Om tjänstens sida går att öppna på telefonen, välj Öppna openID där. Du behöver inte skanna din egen skärm. Pilotens nuvarande testsida öppnas på Macen och används med QR-kod.") }
             Section("Om du blir avbruten") { Text("Appen låses när du lämnar den. Lås upp igen och hämta status. Om du redan godkänt, kontrollera Aktivitet innan du börjar om. En utgången QR-kod kräver en ny inloggning, inte en ny passregistrering.") }
             Section("Behöver du hjälp?") { Text("En hjälpare kan förklara stegen, men du ska själv kontrollera mottagaren och godkänna. Dela inte din enhetskod. Om pass- eller kamerakontrollen inte fungerar för dig, avbryt och kontakta den som ordnade pilottestet. Någon alternativ registreringsmetod finns ännu inte.") }
@@ -649,6 +674,7 @@ struct PrivacyView: View {
             Section("På telefonen") { Text("Serveradress, eventuell kopplingskod och din separata spärrkod lagras i nyckelringen. ID-nyckeln skyddas av telefonen. Appen sparar inte passuppgifter eller bilder.") }
             Section("På servern") { Text("Chipdata och kamerabilder behandlas i minnet. Registret sparar namn, födelsedatum, nationalitet, passets utfärdarland, giltighet, foto och eventuellt personnummer från chipet krypterat samt publik nyckel, status och händelser. Operatören ansvarar för lagringstiderna och kan aktivera eller spärra ditt ID.") }
             Section("När du legitimerar dig") { Text("Appen visar vilken tjänst du loggar in hos och vilka uppgifter du delar. En spärrad nyckel kan inte användas igen.") }
+            Section("Vid ett möte") { Text("QR-koden innehåller en tillfällig referens. Kontrollanten får ditt namn och originalbilden först när du godkänt delningen. Du kan radera originalbilden under Inställningar → Personuppgifter.") }
             Section("Godkännande") { Text("Du bekräftar med Face ID, Touch ID eller enhetskod. När en tjänst kräver det anger du även din säkerhetskod. Den kontrolleras av openID-servern och sparas där bara som en kontrollsumma, aldrig i klartext. Spärr kräver aldrig kod. Appen låses när du lämnar den.") }
         }.navigationTitle("Integritet").navigationBarTitleDisplayMode(.inline)
     }
