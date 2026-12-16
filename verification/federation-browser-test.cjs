@@ -158,7 +158,7 @@ const https = require('node:https');
     const wrong = await command('approve',{requestId:id,pin:'000001'});
     assert.deepEqual([wrong.securityCodeError,wrong.attemptsRemaining],['PIN_INCORRECT',4]);
     await command('approve',{requestId:id,pin:'482917'}); await verdict('login-pin');
-    assert.match(await page.locator('.checks').textContent(),/passport-native:pin:v1/);
+    assert.match(await page.locator('.checks').textContent(),/passport-native-pin\/v1/);
     await page.goto('https://localhost:8444/sign');
     assert.equal(await page.getByRole('link',{name:'Skriv under lånelöftet'}).count(),1);
     await run('sign-pin'); id = await pending();

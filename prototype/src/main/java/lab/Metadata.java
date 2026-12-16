@@ -10,7 +10,7 @@ import org.opensaml.saml.saml2.metadata.EntityDescriptor;
 /** Local metadata is generated from pinned loopback endpoints and this run's test certificates. */
 public final class Metadata {
   public static final String DISPLAY_NAME = "urn:oid:2.16.840.1.113730.3.1.241";
-  public static final String LAB_CONTEXT = "urn:openid:lab:simulated";
+  public static final String LAB_CONTEXT = "https://idp.folkidentitet.se/ns/loa/lab-simulated";
   /** Sweden Connect entity categories (Entity Categories for the Swedish eID Framework). */
   public static final String SIGSERVICE = "http://id.elegnamnden.se/st/1.0/sigservice";
   public static final String SCAL2 = "http://id.elegnamnden.se/sprop/1.0/scal2";

@@ -153,7 +153,7 @@ identitet och är inte en godkänd eller kvalificerad underskriftstjänst.
 | IdP | Sweden Connect Spring Authentication Server 1.0.3 med lokal autentiseringsprovider. |
 | SP | Sweden Connect/OpenSAML och adapter från Test Client 1.0.19. |
 | SAML | Signerad AuthnRequest via Redirect; signerad Response och signerad/krypterad Assertion via POST. RSA-SHA256/SHA256 för signaturvalidering. |
-| Profil | `urn:openid:lab:simulated`, attribut `displayName=SYNTHETIC-…`. |
+| Profil | `https://idp.folkidentitet.se/ns/loa/lab-simulated`, attribut `displayName=SYNTHETIC-…`. |
 | Tillit | Fasta lokala metadata för en IdP och en SP, med separata signaturnycklar. |
 | Bindning | Issuer, audience, destination, recipient, InResponseTo, RelayState, signatur, tid, replay, engångssession och cookiesbyte. |
 | WebAuthn | Yubico Server 2.10.1, ES256/RS256, användarverifiering, attestering `none`. Challenge, ursprung, RP-ID och signatur kontrolleras. |

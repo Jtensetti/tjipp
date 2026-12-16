@@ -65,7 +65,7 @@ final class TestConsole {
       new Case("login", "Legitimering", "Grundinloggning", "Signerad AuthnRequest med ForceAuthn och exakt autentiseringskontext. Svaret ska vara signerat och krypterat, bundet till begäran och innehålla alla begärda attribut men inga andra.",
           "Deployment Profile §§5.3–6.2", "Skanna QR-koden och godkänn i appen.", Entity.SERVICE, Request.LOGIN, null, null),
       new Case("login-pin", "Legitimering", "Inloggning med säkerhetskod", "Tjänsten begär nivån med säkerhetskod, som BankID:s krav på säkerhetskod. Appen ska kräva koden utöver Face ID, och svaret ska intyga den nivån.",
-          "Egen kontext urn:openid:authn:passport-native:pin:v1; DP §5.4.4", "Skriv din säkerhetskod i appen och godkänn med Face ID.", Entity.SERVICE, Request.LOGIN_PIN, null, null),
+          "Egen kontext https://idp.folkidentitet.se/ns/loa/passport-native-pin/v1; DP §5.4.4", "Skriv din säkerhetskod i appen och godkänn med Face ID.", Entity.SERVICE, Request.LOGIN_PIN, null, null),
       new Case("no-force", "Legitimering", "Ny legitimering utan ForceAuthn", "IdP:n får inte återanvända en tidigare session när policyn inte tillåter det. AuthnInstant ska vara färskare än begäran.",
           "Deployment Profile §5.4.5", "Godkänn i appen. Kör gärna direkt efter grundinloggningen.", Entity.SERVICE, Request.NO_FORCE, null, null),
       new Case("passive", "Felhantering", "Passiv begäran (IsPassive)", "Utan befintlig session ska IdP:n svara med fel utan att visa något för användaren.",

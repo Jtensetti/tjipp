@@ -92,7 +92,7 @@ inte närhet mellan pass och telefon; NFC-relä behöver prövas separat.
    Godkännande kräver ny lokal användarverifiering och signerar samma uppgifter.
 4. Varje begäran kan godkännas av en enda nyckel och användas en gång. Sweden Connect skapar
    signerat och krypterat SAML-svar med kontexten
-   `urn:openid:authn:passport-native:v1`.
+   `https://idp.folkidentitet.se/ns/loa/passport-native/v1`.
 5. SP:n validerar signatur, issuer, audience, destination, InResponseTo,
    RelayState, tider och engångsanvändning. Sessionscookien byts vid inloggning.
 

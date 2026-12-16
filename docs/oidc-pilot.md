@@ -18,7 +18,7 @@ fortsatt giltigt ID vid varje åtkomst. Ingen refresh token begärs eller lagras
 
 Fasta HTTPS-origins och redirect URI ersätter dynamisk discovery eller
 klientregistrering. Den egna kontexten är
-`urn:openid:authn:passport-native:v1`. LoA1–4 utfärdas inte. Begäran om en
+`https://idp.folkidentitet.se/ns/loa/passport-native/v1`. LoA1–4 utfärdas inte. Begäran om en
 sådan nivå i testvyn avslås. Denna avgränsade integration är inte ett
 påstående om fullständig Sweden Connect-profilöverensstämmelse.
 

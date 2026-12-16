@@ -166,7 +166,7 @@ class FlowTest {
   @Test void signedUnrequestedAttributesAreDenied() throws Exception {
     mutate(r -> {}, a -> {
       var attribute = a.getAttributeStatements().getFirst().getAttributes().getFirst();
-      attribute.setName("urn:openid:lab:unrequested");
+      attribute.setName("https://idp.folkidentitet.se/ns/attribute/lab-unrequested");
     }, "idp", 400);
   }
   @Test void elevatedContextInSignedResponseIsDenied() throws Exception {

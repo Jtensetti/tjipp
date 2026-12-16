@@ -15,6 +15,9 @@ Tjipp är inte granskad av Digg och har ingen godkänd tillitsnivå.
 Börja med [arkitekturen](docs/arkitektur.md). Testinstruktioner finns i
 [docs/testning.md](docs/testning.md), säkerhetsfrågor i [SECURITY.md](SECURITY.md).
 
+Tjipp använder egna identifierare under `https://idp.folkidentitet.se/ns/`
+för autentiseringskontext och attribut tills en tillitsnivå är beviljad.
+
 ## Licens
 
 [EUPL-1.2](LICENSE). Undantag: `integrations/` har [MIT](integrations/LICENSE).

@@ -18,7 +18,7 @@ Följande konfiguration avser det syntetiska flödet:
 | IdP-metadata | `https://tjipp-sweden-connect-sandbox.onrender.com/saml2/metadata` |
 | Federationens IdP-metadata | `https://md.sandbox.swedenconnect.se/metadata/mdx/role/idp.xml` |
 | Begäran / svar | HTTP-Redirect / HTTP-POST |
-| AuthnContext | `urn:openid:lab:simulated` |
+| AuthnContext | `https://idp.folkidentitet.se/ns/loa/lab-simulated` |
 | ForceAuthn / IsPassive | `true` / `false` |
 
 Validera federationens metadatasignatur mot dess officiella tillitsankare och

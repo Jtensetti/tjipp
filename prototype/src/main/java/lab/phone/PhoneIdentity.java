@@ -6,14 +6,14 @@ import org.opensaml.saml.saml2.core.Attribute;
 import se.swedenconnect.opensaml.saml2.attribute.AttributeUtils;
 
 public record PhoneIdentity(String subject, String credential, String version, String displayName, String birthDateMrz, String portrait) {
-  public static final String CONTEXT = "urn:openid:authn:passport-native:v1";
+  public static final String CONTEXT = "https://idp.folkidentitet.se/ns/loa/passport-native/v1";
   /** Same credential, plus the holder's 6-digit security code verified and counted by the registry. */
-  public static final String PIN_CONTEXT = "urn:openid:authn:passport-native:pin:v1";
-  public static final String SUBJECT = "urn:openid:attribute:subject";
-  public static final String CREDENTIAL = "urn:openid:attribute:credential";
-  public static final String VERSION = "urn:openid:attribute:profile-version";
-  public static final String BIRTH = "urn:openid:attribute:birth-date-mrz";
-  public static final String PORTRAIT = "urn:openid:attribute:passport-portrait-jpeg";
+  public static final String PIN_CONTEXT = "https://idp.folkidentitet.se/ns/loa/passport-native-pin/v1";
+  public static final String SUBJECT = "https://idp.folkidentitet.se/ns/attribute/subject";
+  public static final String CREDENTIAL = "https://idp.folkidentitet.se/ns/attribute/credential";
+  public static final String VERSION = "https://idp.folkidentitet.se/ns/attribute/profile-version";
+  public static final String BIRTH = "https://idp.folkidentitet.se/ns/attribute/birth-date-mrz";
+  public static final String PORTRAIT = "https://idp.folkidentitet.se/ns/attribute/passport-portrait-jpeg";
   public static final List<String> ATTRIBUTES = List.of(SUBJECT, CREDENTIAL, VERSION, Metadata.DISPLAY_NAME, BIRTH, PORTRAIT);
   public PhoneIdentity {
     for (String id : List.of(subject, credential, version)) if (!id.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Identity reference");

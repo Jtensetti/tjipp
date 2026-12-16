@@ -207,7 +207,7 @@ IdP och SP körs i separata processer på loopback-HTTPS. Sweden Connect
 1.0.3 verifierar den signerade begäran och skapar ett signerat, krypterat
 SAML-svar. SP använder bibliotekets validering för signatur, mottagare,
 InResponseTo, RelayState och giltighet. Profilen är projektets
-`urn:openid:authn:passport-native:v1`, utan LoA3-anspråk. Attributen är
+`https://idp.folkidentitet.se/ns/loa/passport-native/v1`, utan LoA3-anspråk. Attributen är
 namn, MRZ-födelsedatum, passfoto, tjänstesubjekt, credentialreferens och
 profilversion. Passnummer och nationalitet lämnas inte till tjänsten.
 
@@ -252,8 +252,8 @@ autentiseringskontexten:
 
 | Kontext | Användaren gör | Exempel |
 |---|---|---|
-| `urn:openid:authn:passport-native:v1` | Face ID, Touch ID eller enhetskod | Inloggning, litet avtal |
-| `urn:openid:authn:passport-native:pin:v1` | Samma, plus säkerhetskod med sex siffror | Lån, stora belopp |
+| `https://idp.folkidentitet.se/ns/loa/passport-native/v1` | Face ID, Touch ID eller enhetskod | Inloggning, litet avtal |
+| `https://idp.folkidentitet.se/ns/loa/passport-native-pin/v1` | Samma, plus säkerhetskod med sex siffror | Lån, stora belopp |
 
 Begär tjänsten båda väljs den lägre nivån. Svaret och SAD:en intygar nivån som
 faktiskt kontrollerades. Koden väljs i appen efter aktivering (åtgärden `set-pin`)

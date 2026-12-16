@@ -9,7 +9,7 @@ This is not a Digg-approved identity service.
 This is a synthetic-only IdP. It must run in a separate process, OS account, key directory,
 domain and TLS proxy from the real-pass phone pilot. It MUST NOT use the real identity
 registry or any real person's passport. It MAY only assert the
-urn:openid:lab:simulated context; LoA3 requests must be rejected. The synthetic
+https://idp.folkidentitet.se/ns/loa/lab-simulated context; LoA3 requests must be rejected. The synthetic
 test credentials are reset each launch and expire after one hour.
 
 The code provides:
@@ -181,7 +181,7 @@ At https://testclient.sandbox.swedenconnect.se/ :
    and the Tjipp Sandbox IdP.
 2. Select HTTP-Redirect, a correctly signed request, ForceAuthn=true,
    IsPassive=false. Request no LoA3. Either omit RequestedAuthnContext
-   or specify urn:openid:lab:simulated if free-form ACR is supported.
+   or specify https://idp.folkidentitet.se/ns/loa/lab-simulated if free-form ACR is supported.
 3. Submit; at the synthetic IdP, acknowledge simulated proofing
    and enter TEST-CREDENTIAL-alice. Never supply a real pass/personnummer.
 4. Inspect Authentication Result: correct response signature, registered IdP
