@@ -35,12 +35,12 @@ En publicerad hemlighet måste återkallas eller roteras; radering av filen räc
 Pilotregistret lagrar profil och förminskat passfoto krypterat. Rå chipdata,
 kamerabilder och ansiktsmallar lagras inte i registret. Databas och nyckelfil
 måste skyddas separat. Läs [arkitekturen](docs/arkitektur.md) för dataflöden
-och [raderingsinstruktionen](docs/radering-rattighetsarende.md) för rättighetsärenden.
+och [raderingsinstruktionen](docs/drift/radering-rattighetsarende.md) för rättighetsärenden.
 
 Återställ med `recovery.py restore` eller klusterlägets återställningsverktyg.
 De spärrar återställda nycklar och stänger nyregistrering och biometrisk
 analys i minst 24 timmar. En äldre backup får inte återaktivera spärrade ID:n
-eller nollställa försöksbudgeten. Se [återställningsbindning](docs/aterstallningsbindning.md).
+eller nollställa försöksbudgeten. Se [återställningsbindning](docs/drift/aterstallningsbindning.md).
 
 ## Kända begränsningar
 

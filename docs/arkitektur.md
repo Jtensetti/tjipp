@@ -1,209 +1,110 @@
 # Arkitektur
 
-Appflödet består av en iPhone-klient, en verifieringsserver med SQLite-register
-och separata Java-processer för SAML/OIDC. Den publika betan använder dessutom
-en oberoende spärrtjänst och aviseringskö. Se [avisering och spärr](avisering-och-sparr.md). Det finns också två äldre testlägen.
+Tjipp består av en iPhone-app, en verifieringsserver med register och en
+Java-process för SAML och OIDC. En separat spärrtjänst fungerar även när
+servern är nere.
 
 ## Komponenter
 
-| Del | Implementation | Uppgift |
+| Del | Kod | Uppgift |
 |---|---|---|
-| iPhone | `ios/PassportCapture/` | Läser passets chip, tar kamerabilder, skapar en enhetsnyckel och signerar användarens godkännande. |
+| App | `ios/PassportCapture/` | Läser passets chip, tar bilder, håller enhetsnyckeln och godkänner inloggningar. |
 | Verifierare | `verification/server.py`, `native.py`, `face.py`, `pad.py` | Kontrollerar App Attest, passunderlag och bilder. |
-| Passkontroll | `prototype/src/main/java/lab/proofing/` | Bouncy Castle CMS, JCA PKIX och JMRTD för signaturkedja, datagruppshashar, MRZ och porträtt. Anropas via privat stdin/stdout. |
-| Register | `verification/wallet.py`, `identity.py`, `profile-crypto.mjs` | Binder passprofil till publik nyckel, hanterar aktivering, godkännanden, utgång och spärr. |
-| Lokal brygga | `verification/federation.py`, `lab/phone/PhoneBridge.java` | Avgränsat JSON-protokoll över Unix-socket mellan registret och SAML-processerna. |
-| IdP | `lab/idp/PhoneProvider.java`, `PhoneController.java` | Sweden Connect-provider som inväntar appens godkännande och utfärdar SAML-svaret. |
-| Kontotjänst/SP | `lab/RelyingParty.java`, `lab/phone/PhoneIdentity.java` | Validerar SAML-svar, skapar webbsession och kontrollerar aktuell spärr vid skyddad läsning. |
-| Åldersintegration (separat labb) | `verification/age_gateway.py`, `age_http.py`, `age_backend.py` | Isolerar sajter inom en avtalskund och ger ett minimalt engångsbeslut efter extern bevisverifiering. Ingen åtkomst till identitetsregistret. Se [flöde och avgränsning](aldersverifiering.md). |
+| Passkontroll | `prototype/…/lab/proofing/` | Kontrollerar SOD-signatur, kedja till CSCA, datagruppshashar och MRZ (Bouncy Castle, JMRTD). |
+| Register | `verification/wallet.py`, `identity.py` | Binder passprofilen till enhetsnyckeln. Aktivering, utgång och spärr. |
+| IdP | `prototype/…/lab/idp/` | Sweden Connect-IdP som väntar på appens godkännande. |
+| Testtjänst | `prototype/…/lab/RelyingParty.java` | Tar emot SAML-svar och kontrollerar spärrstatus vid varje läsning. |
+| Spärrtjänst | `deployment/continuity/` | Spärr och avisering, oberoende av verifieraren. |
+| Åldersintyg | `verification/age_*.py` | Separat labb utan åtkomst till identitetsregistret. Se [åldersverifiering](aldersverifiering.md). |
 
-Java-sökvägarna är relativa till `prototype/src/main/java/`.
-Versioner och licenser finns i [komponentregistret](../THIRD_PARTY.md).
-Bryggan hanterar lokala socketanslutningar i separata trådar; databasens
-transaktioner avgör fortfarande ordningen för samtidiga registerbeslut.
-
-## Körmiljö
-
-`verification/serve.py` kör pilotens native-/wallet-API över TLS med Gunicorn.
-En worker äger NFC-sessionerna. Kapacitetsgränser skiljer native-anrop från
-inloggning och spärr; bildanalys och porträttförminskning körs i separata,
-resursbegränsade processer med Landlock/seccomp på Linux. Se [bildarbetare](bildarbetare.md).
-Databasens transaktioner avgör samtidiga godkännanden och spärrar. Ett fillås
-hindrar flera runtime-processer på samma databas. Detta är en ensam nod,
-inte en distribuerad tjänst. [Start och drift](../deployment/README.md).
-
-Betans nginx ersätter `X-OpenID-Client-IP` med anslutningens adress. Endast
-en explicit betrodd loopbackproxy får förmedla den till trafikbegränsningen;
-runtime nekar saknad, tvetydig eller oväntad adress. Direktläge litar bara på
-transportens motpart. Detta ändrar inte App Attest, identitetsbeslut eller
-beständiga försöksbudgetar. Värddatorns lokala processer delar fortsatt
-säkerhetszon med ingressen.
+Registret och IdP:n pratar via en Unix-socket med ett fåtal tillåtna
+operationer. IdP:n kan inte aktivera ID:n.
 
 ## Registrering
 
-1. Appen skapar en P-256-nyckel i Secure Enclave. Keychain lagrar den omslutna
-   nyckelrepresentationen med `WhenPasscodeSetThisDeviceOnly`.
-2. Appen hämtar versionsbunden information från servern. Två separata val
-   krävs innan passformuläret visas. App Attest binder val, textdigest och
-   enhetsnyckel till ett kvitto före serverns passkontroll. Secure Enclave-nyckeln
-   signerar samma bytes; servern kräver bevis på privat nyckelinnehav.
-   NFCPassportReader läser därefter DG1, DG2, DG14 och SOD med PACE/BAC.
-3. App Attest binder dokument och publik nyckel till en kortlivad serversession.
-   Servern kontrollerar app-ID, certifikat, signatur, räknare och session.
-4. Passverifieraren kontrollerar SOD-signaturen, kedjan till operatörens CSCA
-   och DG1/DG2/DG14-hasharna. JMRTD utför PACE och CA på servern genom en
-   andra CoreNFC-session i telefonen. Ny SELECT/READ av DG14 med verifierad
-   MAC bekräftar chipnyckeln; sessionsnycklar lämnar inte serverprocessen.
-5. Efter chipkontrollen får appen ett nytt engångsvärde och tar tre
-   AVFoundation-bilder. Vision vägleder fotograferingen framifrån och från båda sidor
-   utifrån huvudposition och bildkvalitet i ett kort fönster med godtagbara observationer. En ny App
-   Attest-assertion binder bilderna till
-   sessionen. YuNet/SFace jämför dem med passfotot. MiniFASNet beräknar PAD-värden.
-   I standardläget skapar godkända kontroller `PENDING_REVIEW` för separat
-   operatörsaktivering. I [TestFlight-testläget](testflight-beta.md) aktiveras
-   test-ID:t automatiskt efter samtliga kontroller och den separata
-   spärrtjänstens bekräftelse; inget kontaktbevis fabriceras.
+1. Appen skapar en P-256-nyckel i Secure Enclave.
+2. Användaren läser informationen och gör två val. App Attest och enhetsnyckeln
+   signerar valen innan passet läses. Se [registreringsinformation](drift/registreringsinformation.md).
+3. Appen läser DG1, DG2, DG14 och SOD. Servern kontrollerar signaturkedjan
+   till CSCA och hasharna.
+4. Servern kör PACE och Chip Authentication mot chipet genom telefonen.
+   Sessionsnycklarna lämnar aldrig servern. Det visar att chipet är äkta,
+   men inte att passet ligger vid telefonen. Relä är inte provat.
+5. Appen tar tre bilder: rakt fram, vänster och höger. Servern bestämmer
+   ordningen och kontrollerar vridningen själv.
+6. YuNet och SFace jämför bilderna med passfotot. MiniFASNet bedömer liveness.
+   Trösklarna är inte kalibrerade.
+7. Godkänd kontroll ger ett ID i läget `PENDING_REVIEW`. En operatör aktiverar det.
 
-Nyregistrering är stängd som standard och kräver en giltig privat
-`enrollmentPolicyFile`. Credential, profil, kvitto och eventuell automatisk
-aktivering binds atomiskt. Giltigheten kontrolleras igen efter externa
-anrop före commit. Se [registreringsinformation och återkallelse](registreringsinformation.md).
+Efter fem underkända försök per pass och dygn görs ingen ny analys.
+Nyregistrering är stängd som standard ([registreringspaus](drift/registreringspaus.md)).
 
-Ringen vägleder fotograferingen lokalt på telefonen. Ingen klientrapporterad färg, vinkel
-eller liveness-flagga används i serverns beslut. Servern bestämmer ordningen för de
-tre bilderna efter chipkontrollen och verifierar själv huvudvridningen i varje bild
-med landmärkesparallax, men inte ett sammanhängande rörelseförlopp. Underkända
-beslut räknas per pass; efter fem inom ett dygn görs ingen ny analys.
+App Attest visar att anropen kommer från appen, inte att bilderna kommer från
+kameran.
 
-Face ID/Touch ID bekräftar senare nyckelanvändning på telefonen. Jämförelsen
-med passfotot sker på servern. App Attest styrker appinstans och signerade
-data, men inte kamerans fysiska ursprung. Chipkontrollen bevisar nyckelinnehav,
-inte närhet mellan pass och telefon; NFC-relä behöver prövas separat.
+TestFlight-läget med automatisk aktivering avslutades 1 december 2026.
 
 ## Inloggning med SAML
 
-1. Kontotjänsten skapar en signerad AuthnRequest till IdP:n. Metadata och
-   mottagare är fasta för vald miljö; lokal standard är
-   `https://localhost:8443` och `https://localhost:8444`. Betan använder sina
-   separata publika HTTPS-ursprung.
-2. IdP:n skapar en begäran i registret, bunden till SAML-flöde, SP och en
-   hemlighet i IdP-sessionen. QR-koden innehåller endast begärans-ID.
-3. Appen hämtar tjänst, syfte och kontrollkod genom en signerad `inspect`.
-   Godkännande kräver ny lokal användarverifiering och signerar samma uppgifter.
-4. Varje begäran kan godkännas av en enda nyckel och användas en gång. Sweden Connect skapar
-   signerat och krypterat SAML-svar med kontexten
+1. Tjänsten skickar en signerad AuthnRequest till IdP:n.
+2. IdP:n visar en QR-kod med begärans ID.
+3. Appen visar tjänst, syfte och kontrollkod. Användaren godkänner med
+   Face ID eller Touch ID, och appen signerar.
+4. IdP:n svarar med ett signerat och krypterat SAML-svar med kontexten
    `https://idp.folkidentitet.se/ns/loa/passport-native/v1`.
-5. SP:n validerar signatur, issuer, audience, destination, InResponseTo,
-   RelayState, tider och engångsanvändning. Sessionscookien byts vid inloggning.
 
-Begäran gäller 120 sekunder, SP-sessionen högst fem minuter. Varje skyddad
-läsning kontrollerar aktiv nyckel, subjekt och profilversion i registret.
-Spärr, ersatt nyckel eller registeravbrott nekar fortsatt åtkomst.
+En begäran gäller 120 sekunder och kan bara användas en gång.
 
-Tjänsten får namn, MRZ-födelsedatum, förminskat passfoto, tjänstesubjekt,
-credentialreferens och profilversion. MRZ:s tvåsiffriga årtal används utan
-härledning av sekel, ålder eller svenskt personnummer.
+Tjänsten får namn, födelsedatum från MRZ, förminskat passfoto,
+tjänstespecifikt subjekt och profilversion.
 
-## Livscykel och lagring
+SignMessage och SAD (Sweden Connect DP 1.9 §7) stöds. Testtjänsten skapar en
+PAdES-signatur med en test-CA som ingen litar på. Se [prövningsunderlag](provningsunderlag.md).
+OIDC använder samma godkännandeflöde, se [OIDC](oidc-pilot.md).
 
-| Tillstånd | Tillåten förändring |
+## Livscykel
+
+| Tillstånd | Nästa steg |
 |---|---|
-| `PENDING_REVIEW` | Operatörsaktivering inom 24 timmar eller permanent spärr. |
-| `ACTIVE` | Utgång, spärr eller ersättning genom aktivering av ny nyckel för samma pass. |
-| `EXPIRED`, `REVOKED` | Ny registrering med ny nyckel krävs. |
+| `PENDING_REVIEW` | Aktivering inom 24 timmar, annars spärr. |
+| `ACTIVE` | Utgång, spärr eller ersättning med ny nyckel för samma pass. |
+| `EXPIRED`, `REVOKED` | Ny registrering krävs. |
 
-Tabellens vänteläge och giltighet på 24 timmar, högst 72, gäller standardläget.
-TestFlight-läget går direkt till `ACTIVE` efter godkända kontroller. Dess ID:n
-gäller längst till passets utgång eller **1 december 2026 kl. 00.00 svensk tid**;
-alla ID:n i kampanjregistren spärras då. Äldre väntande, utgångna och spärrade
-nycklar återaktiveras inte automatiskt. Ersättning för samma pass behåller det interna person-ID:t och
-spärrar äldre nycklar atomiskt. Ett annat pass med samma namn och födelsedatum
-slås inte ihop. Passförnyelse har ett separat, registerkontrollerat operatörsflöde i SQLite-koden.
-Det saknar ännu verklig registeradapter och är inte aktiverat i betan.
-Se [registerbindning och ersättning](registerbindning.md).
+Ett annat pass med samma namn och födelsedatum slås inte ihop med ett
+befintligt ID. Passförnyelse kräver [registerbindning](drift/registerbindning.md),
+som ännu saknar registeranslutning.
 
-Personprofil och förminskat foto krypteras med Node `crypto` AES-256-GCM.
-Credential- och person-ID ingår i autentiserade kontextdata. En separat
-HMAC-SHA-256-nyckel används för dokumentreferens och tjänstesubjekt.
-Passnummer sparas inte i klartext; rå chipdata, kamerabilder och ansiktsmallar
-sparas inte. Publika nycklar, status och händelser är okrypterade.
+## Lagring
 
-Det lokala labbet har SQLite-databas och `wallet.identity-key` i en privat
-katalog. Betan använder en separat nyckelprocess och socket enligt
-[processernas åtkomst](../deployment/README.md#processer-och-nycklar-i-betan).
-Saknad eller fel nyckel stoppar profilåtkomst. [Beslutad gallring](gallring-sqlite.md)
-och [radering](radering-rattighetsarende.md) har läsande förhandsvisning och
-begränsade transaktioner; schemalagd gallring och nyckelrotation saknas i SQLite-läget.
-`recovery.py restore` kräver separat backup-/nyckelbindning och aktuell
-raderingsförteckning, återläser till en ny katalog, återspelar raderingar och
-spärrar alla återställda nycklar. Manuell återläsning som bevarar aktiva nycklar
-stöds inte, eftersom en äldre kopia kan sakna senare spärrar.
+- Profil och passfoto krypteras med AES-256-GCM.
+- Passnummer, rå chipdata, kamerabilder och ansiktsmallar sparas inte.
+- Publika nycklar, status och händelser sparas okrypterade.
 
-## PostgreSQL och OpenBao
+Det finns två driftlägen:
 
-Det separata körläget `cluster_serve.py` delar register, spärrstatus och
-engångsutmaningar i PostgreSQL. Utmaningen konsumeras i en egen transaktion
-före signaturkontroll. Villkorade uppdateringar hindrar dubbel konsumtion;
-nyckelrader låses vid beslut. Giltighet använder databasens tid i transaktionen.
+- **SQLite** (`serve.py`) körs på en nod. Den som administrerar servern når
+  både profilnyckeln och aktiveringen.
+- **PostgreSQL och OpenBao** (`cluster_serve.py`) krypterar profiler i
+  OpenBao Transit. Registrering, inloggning och underhåll har olika
+  databaskonton, och aktivering kräver två olika konton. Underskrift stöds
+  inte ännu i detta läge. Se [klusterdrift](../deployment/cluster/README.md).
 
-OpenBao Transit krypterar profiler med person- och enhetsbunden kontext.
-Registreringskontot kan kryptera, autentiseringskontot dekryptera och
-underhållskontot omkryptera. Två olika databaslogins krävs för aktivering.
-Detta ändrar inte SQLite-lägets lokala administratörsrättigheter.
-
-[Driftinstruktionen](../deployment/cluster/README.md) beskriver roller,
-nyckelflöde, rotation, gallring och återställningsvillkor. Registreringens
-NFC-session har fortsatt en enda process. Klusterläget har separat register;
-SQLite-data flyttas inte automatiskt. `cluster_bridge.py` ansluter det
-befintliga lokala SAML-socketprotokollet till PostgreSQL-registret.
-
-`cluster_recovery.py` tar en konsekvent registerbackup via PostgreSQL COPY.
-Återställning skapar en ny databas med betrodd schemakod, spärrar gamla
-nycklar och kontrollerar profilernas dekryptering innan data får sparas.
-Databasen lämnas stängd utan anslutningsrätt för applikationen. Backupen
-omfattar inte OpenBao, databaslogins eller infrastrukturkonfiguration.
+Återställning från backup spärrar alla återställda nycklar och stänger
+registreringen i 24 timmar. Se [återställningsbindning](drift/aterstallningsbindning.md).
 
 ## Förtroendegränser
 
-| Gräns | Kontroll och begränsning |
+| Gräns | Skydd |
 |---|---|
-| Telefon → verifierare | HTTPS, exakt Host/Origin och signerade anrop. Privat läge kräver kopplingskod; publik betaregistrering kräver produktions-App Attest. Inga klientangivna identitetsfält accepteras som verifierade. |
-| Verifierare → passprocess | Fast binär, JAR och CSCA väljs av operatören. Inga nätverkshämtade tillitsankare. |
-| Register → SAML | Unix-socket 0600 i katalog 0700 lokalt; betan använder 0660 i ägarstyrd katalog 2710 och särskild grupp. Avgränsade operationer, ingen aktivering. |
-| Register → profilnyckel | Betans nyckelprocess behåller originalnyckeln. Registerprocesserna får begära referenser och profilkryptering, aldrig rånyckeln. Avbrott nekar åtkomst. |
-| Register → aviserare | Opaka köposter över särskild socket. Ingen profil, registerfil eller aktiveringsoperation. |
-| Webbläsare → IdP/SP | TLS, CSP, CSRF, Origin och sessionsbindning. Endast signerad SAML POST har protokollundantag från CSRF. |
-| Operatör → register | Lokal CLI. Värdadministratören kontrollerar register, tjänsteidentiteter och nyckelförvaring; administrativ rollseparation saknas. |
+| Telefon → verifierare | HTTPS, App Attest och signerade anrop. Identitetsuppgifter från klienten används aldrig som verifierade. |
+| Verifierare → passkontroll | Fast binär och CSCA som operatören väljer. Inga tillitsankare hämtas över nätet. |
+| Register → IdP | Unix-socket med begränsade rättigheter. Ingen aktivering. |
+| Register → profilnyckel | Nyckeltjänsten lämnar aldrig ut nyckeln. |
+| Webbläsare → IdP och testtjänst | TLS, CSP, CSRF-skydd och sessionsbindning. |
+| Operatör → register | Lokal CLI. Ingen rollseparation. |
 
-Betans IdP, SP, aviserare och nyckeltjänst har separata OS-identiteter och
-begränsade monteringar. Verifierare och brygga delar registerägare. Det lokala
-labbet kan köras under samma konto. Inget av lägena ger oberoende administrativa
-säkerhetszoner eller HSM-skydd.
+## Kvar att göra
 
-## Övriga körlägen
-
-- `start` och `start-web` i `prototype/` kör IdP och SP i samma JVM med ett
-  separat testregister. Identitetskontrollen är simulerad; `start-web` använder
-  riktiga WebAuthn-signaturer. Krasch och återläsning spärrar alla testnycklar.
-- `verification/relying_party.py` är en enklare lokal HTTP-testtjänst utan
-  SAML. Den använder samma appregister men separata webbsessioner.
-
-## Återstående kontroller
-
-Bredare fysiska enhetsprov, biometrisk/PAD-kalibrering, injektion och relä,
-certifikatspärr, registerkontroll, HSM, operativ befogenhetsseparation och återställning med
-beständig spärrstatus behöver fortsatt operativ verifiering. Den separata
-spärrtjänsten har provats med syntetiskt ID medan betans server var stoppad.
-Federerad underskrift: `PhoneProvider` visar SignMessage i appen via registret,
-som kräver en separat `sign`-åtgärd över exakt text. IdP:n intygar
-`signMessageDigest` och utfärdar SAD (Sweden Connect DP 1.9 §7, SAP). Kontotjänstens
-underskriftsentitet (`/sign`, kategori `sigservice`) kontrollerar digest och SAD och
-skapar en PAdES-B-B-signatur med en ej betrodd test-CA (`TestConsole`, `PadesSigner`).
-Klusterläget stöder ännu inte underskriftsbegäranden.
-Dokumentunderskrift finns även i den separata syntetiska `start-web`-labben:
-`SigningController` binder visad text och uttrycklig avsikt till en ny
-WebAuthn-ceremoni; `SigningCeremony` kontrollerar spärr och engångsbruk;
-`TestDocumentSigner` skapar CMS med en separat tillfällig testnyckel.
-Detta flöde är inte aktiverat i telefonpiloten eller anslutet till SignService.
-Se [prövningsunderlaget](provningsunderlag.md).
+Kalibrerad biometri och liveness, skydd mot bildinjektion och NFC-relä,
+registerkontroll, HSM, rollseparation och fler fysiska enhetsprov.
 Se [testning](testning.md) och [säkerhet](../SECURITY.md).

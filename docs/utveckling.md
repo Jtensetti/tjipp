@@ -30,7 +30,7 @@ jobb innebär att kandidaten inte är verifierad. CI använder syntetiska data.
 [GitHubs inställningar](https://github.com/Jtensetti/tjipp/settings/rules)
 visar de verkställda.
 
-Följ [kandidat och återgång](releasekandidat.md) före installation.
+Följ [kandidat och återgång](drift/releasekandidat.md) före installation.
 Produktionsutgivning kräver oberoende säkerhetsgranskning och ett behörigt
 releasebeslut. Merge, byggning och driftsättning är separata steg.
 

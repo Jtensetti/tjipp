@@ -39,7 +39,7 @@ paketlistor som inte stämmer. Källarkivet innehåller också låsfiler, SBOM,
 licenser och motsvarande källkod. SAML-bryggan, federationsmodulen och
 hälsoproben ingår i imagen; betans Compose-filer monterar ingen programkod.
 Övriga komponenters test- och advisoryartefakter bevaras separat från samma
-helhetskörning enligt [releaseinstruktionen](../../docs/releasekandidat.md).
+helhetskörning enligt [releaseinstruktionen](../../docs/drift/releasekandidat.md).
 
 Kontrollsumman måste hämtas via den betrodda GitHub-körningen, inte enbart
 räknas fram från ett okänt paket. Den ger integritetskontroll relativt den
@@ -84,7 +84,7 @@ identifierade, oanvända byggartefakter enligt en granskad åtgärd. Kör inte
 
 ## Installera i den privata betan
 
-Följ [kandidat och återgång](../../docs/releasekandidat.md). Registrera aktuell
+Följ [kandidat och återgång](../../docs/drift/releasekandidat.md). Registrera aktuell
 konfiguration och image-ID för varje tjänst. Vid övergång från äldre
 uppsättningar ska deras kodmonteringar tas bort genom samma granskade
 Compose-byte; imagebyte ensamt tar inte bort dem.

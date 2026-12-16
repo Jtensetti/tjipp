@@ -20,7 +20,7 @@ nekar äldre kodmonteringar även om de är skrivskyddade.
 Instruktionerna nedan gäller den egna privata miljön. Betan använder i stället
 `beta-compose.yaml` tillsammans med `continuity-compose.yaml`, produktions-App
 Attest och den fasta publika HTTPS-adressen. Följ
-[instruktionen för automatisk testaktivering](../docs/testflight-beta.md).
+[instruktionen för automatisk testaktivering](../docs/drift/testflight-beta.md).
 [Spärrtjänstens driftinstruktion](continuity/README.md) beskriver behörigheter,
 återställningsgränser och standardlägets kontaktbindning/manuella aktivering.
 Privata ID:n migreras inte genom att byta serveradress i appen.
@@ -175,7 +175,7 @@ att använda samma databas. Flera repliker stöds inte: NFC-sessioner och
 signeringsutmaningar finns i processminnet.
 
 Linux x86-64-värden måste stödja Landlock ABI minst 3 och seccomp-filter.
-Bildarbetarna aktiverar [fil-/systemanropspolicyn](../docs/bildarbetare.md)
+Bildarbetarna aktiverar [fil-/systemanropspolicyn](../docs/drift/bildarbetare.md)
 före bildinläsning. Saknat skydd stoppar även modellkontrollen vid start.
 Kod, modeller och runtime ska vara skrivskyddade och hållas åtskilda från
 personakter, säkerhetskopior och nycklar. Värdens stöd behöver verifieras
@@ -257,7 +257,7 @@ cd verification
 ```
 
 Före återläsning måste förvararen skapa och oberoende förankra
-[återställningsbindningen](../docs/aterstallningsbindning.md) med `recovery.py bind`.
+[återställningsbindningen](../docs/drift/aterstallningsbindning.md) med `recovery.py bind`.
 Den binder exakta backupbyte till originalnyckelns båda halvor; den krävs
 även när inga profiler finns kvar. Variabeln ovan hämtas från det externa ankaret.
 

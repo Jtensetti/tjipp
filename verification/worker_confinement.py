@@ -2,7 +2,7 @@
 
 Landlock confines file contents; a seccomp allowlist restricts system calls.
 This does not replace container limits, kernel updates or independent review.
-UAPI references and deployment requirements: docs/bildarbetare.md.
+UAPI references and deployment requirements: docs/drift/bildarbetare.md.
 """
 import ctypes
 import errno

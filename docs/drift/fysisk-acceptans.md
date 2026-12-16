@@ -1,7 +1,7 @@
 # Protokoll för fysisk acceptans
 
 Detta är en körinstruktion och en tom resultatmall, inte ett genomfört prov.
-De automatiska provens omfattning finns i [testöversikten](testning.md). Avsikten är att
+De automatiska provens omfattning finns i [testöversikten](../testning.md). Avsikten är att
 verifiera hela registrerings-/inloggnings-/spärrkedjan på samma utgåva.
 Provet ersätter inte oberoende biometri-, säkerhets- eller dataskyddsgranskning.
 

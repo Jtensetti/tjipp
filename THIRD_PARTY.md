@@ -302,7 +302,7 @@ garanti eller betrodd utfärdarstatus.
 ## Projektlicens och förvaltning
 
 Egen kod och dokumentation omfattas av [projektlicensen](LICENSE);
-Integrationsmaterialet i [integrations/](integrations/) har MIT-licens. Tredjepartskod,
+Integrationsmaterialet i [integrations/](integrations) har MIT-licens. Tredjepartskod,
 anpassningar, modeller och beroenden behåller sina respektive licenser.
 Licens- och NOTICE-filer ska följa med vid distribution. POM anger den egna
 licensen; äldre SBOM-filer beskriver det dåvarande licensläget.

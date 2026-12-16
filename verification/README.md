@@ -2,13 +2,13 @@
 
 WSGI-servern håller nyregistrering pausad om `newRegistrationsEnabled` inte
 uttryckligen är `true`. Befintliga wallet-funktioner har kvar sina separata
-skydd. Se [registreringspaus och införande](../docs/registreringspaus.md).
+skydd. Se [registreringspaus och införande](../docs/drift/registreringspaus.md).
 
 Server för passkontroll, ansiktsjämförelse, liveness och iPhone-appens
 pilotregister. [SAML-inloggningen](#saml-inloggning-med-passets-identitet) binder
 appens nyckel till passets personuppgifter och använder bibliotek från Sweden Connect.
 [OIDC](../docs/oidc-pilot.md) använder samma godkännandeflöde. Telefonpiloten är skild från
-[Sweden Connect-sandboxen](../integrations/).
+[Sweden Connect-sandboxen](../integrations).
 
 [Anslutning med appen till Sweden Connects sandbox](../deployment/sweden-connect-app/README.md)
 aktiveras separat och begränsar mottagarna till federationens testklienter.
@@ -19,7 +19,7 @@ engångsbeslut med endast ett 18+-attribut och är inte inkopplat i betans
 identitets-API eller Tjipp-appens bevisutgivning.
 
 Kommandona nedan gäller lokala och privata prov med manuell aktivering.
-Den publika novemberbetan använder [automatisk testaktivering](../docs/testflight-beta.md)
+Den publika novemberbetan använder [automatisk testaktivering](../docs/drift/testflight-beta.md)
 utan e-post. Separat spärr, standardlägets kontaktbindning och manuella
 aktivering beskrivs i [driftinstruktionen](../deployment/continuity/README.md).
 
@@ -58,7 +58,7 @@ bildanalys och profilminiatyrer. Kommandot nedan startar den äldre seriella tes
 
 Bildanalys och profilminiatyrer körs i separata processer med tids-, minnes-
 och åtkomstgränser. Linux x86_64 med Landlock ABI 3 eller senare krävs.
-Se [bildarbetare](../docs/bildarbetare.md) för gränser och felsökning.
+Se [bildarbetare](../docs/drift/bildarbetare.md) för gränser och felsökning.
 
 [iPhone-appen](../ios/README.md) läser passet, tar tre kamerabilder och binder
 underlaget till telefonens publika nyckel med App Attest. Registreringsvalet
@@ -134,7 +134,7 @@ HMAC-referens för att känna igen samma pass vid nyregistrering.
 Personen får ett internt slump-ID. Tjänsten får ett separat pseudonymt
 subjekt. Aktivering av en ny nyckel för samma pass spärrar äldre nycklar
 atomiskt. Ett annat pass med samma namn och födelsedatum slås inte ihop.
-Passförnyelse har ett [separat operatörsflöde](../docs/registerbindning.md)
+Passförnyelse har ett [separat operatörsflöde](../docs/drift/registerbindning.md)
 som kräver registerbevis. Den verkliga registeradaptern saknas fortfarande.
 
 ## Aktivera och prova inloggning
@@ -142,7 +142,7 @@ som kräver registerbevis. Den verkliga registeradaptern saknas fortfarande.
 I standardläget ger godkända tekniska kontroller `PENDING_REVIEW`. En lokal
 operatör aktiverar nyckeln separat. Giltigheten är 24 timmar, högst 72.
 Det automatiska TestFlight-läget har andra villkor och fast kampanjslut enligt
-[betainstruktionen](../docs/testflight-beta.md); kör inte manuell aktivering
+[betainstruktionen](../docs/drift/testflight-beta.md); kör inte manuell aktivering
 som rutin för nya automatiskt godkända registreringar.
 
 ```sh
@@ -362,7 +362,7 @@ med originalnyckeln och utan lokal reservnyckel. Inget av dessa lägen har HSM;
 en komprometterad behörig registerprocess kan fortfarande begära dekryptering.
 Metadata och händelser är okrypterade. Profiler
 behålls efter spärr men lämnas inte ut till appen eller tjänsten.
-[SQLite-gallring](../docs/gallring-sqlite.md) har läsande förhandsvisning,
+[SQLite-gallring](../docs/drift/gallring-sqlite.md) har läsande förhandsvisning,
 uttrycklig policy, begränsade transaktioner och journal. Profilmetadata och
 spärr-/nyckelhistorik bevaras. Schemaläggning, beslutade tider, nyckelrotation
 och fullständig avveckling återstår; radera inte nyckeln så länge skyddade
@@ -373,7 +373,7 @@ blockerar ny registrering och biometrisk analys i minst 24 timmar. Spärren
 lagras i databasen och överlever omstart. Den skyddar mot att en äldre
 backup saknar senare biometriförsök. Identitetsnyckeln måste bevaras separat
 även när det bara finns försökshistorik, personkopplingar eller spärrkoder
-och inga profiler. [Återställningsbindningen](../docs/aterstallningsbindning.md)
+och inga profiler. [Återställningsbindningen](../docs/drift/aterstallningsbindning.md)
 kräver originalnyckelns oberoende inventerade fingeravtryck och binder det
 till exakt backuphash. Återläsning kräver bindningsfil och externt förankrad
 kontrollsumma, även för kopior utan nyckeldata. Kvarvarande profiler dekrypteras
@@ -390,7 +390,7 @@ saknar externt spärrankare. Inga adminfunktioner exponeras via HTTP.
 ## Kontroller
 
 För ett separat, privat uttag av befintliga registerjournaler används
-[`audit_archive.py`](../docs/arkivexport.md). Det stöder SQLite och PostgreSQL,
+[`audit_archive.py`](../docs/drift/arkivexport.md). Det stöder SQLite och PostgreSQL,
 fungerar utan profilnycklar och kan verifieras offline mot en separat
 bevarad manifestkontrollsumma. Det ersätter inte återställningsbackup eller
 fullständigt utgivningsbevis. SQLite med gallringsschema använder format 2
@@ -650,8 +650,8 @@ Ingen registerleverantör är ansluten. Funktionen kräver färska, entydiga bev
 för båda dokumenten och separat manuell aktivering. En förlorad telefon kan
 spärras med befintlig `wallet_cli.py revoke`; den gamla nyckeln återaktiveras inte.
 Syntetiska prov använder interna test-ID:n och lämnar aldrig ut personnummer.
-Se [operatörsflöde, adapterkontrakt och begränsningar](../docs/registerbindning.md).
+Se [operatörsflöde, adapterkontrakt och begränsningar](../docs/drift/registerbindning.md).
 
-Nyregistrering kräver en privat `enrollmentPolicyFile`; se [information, versionsbundna val och återkallelse](../docs/registreringsinformation.md). Standardläget kräver separat aktivering; [TestFlight-läget](../docs/testflight-beta.md) aktiverar automatiskt efter godkända kontroller. PostgreSQL kräver schema 7. [Gallring av registreringskvitton](../docs/gallring-samtycken.md) kräver separat beslutad policy.
+Nyregistrering kräver en privat `enrollmentPolicyFile`; se [information, versionsbundna val och återkallelse](../docs/drift/registreringsinformation.md). Standardläget kräver separat aktivering; [TestFlight-läget](../docs/drift/testflight-beta.md) aktiverar automatiskt efter godkända kontroller. PostgreSQL kräver schema 7. [Gallring av registreringskvitton](../docs/drift/gallring-samtycken.md) kräver separat beslutad policy.
 
-Beslutad radering och aktuell beslutsförteckning vid återställning beskrivs i [radering i rättighetsärende](../docs/radering-rattighetsarende.md). Skyddsreferenser och externa kopior kräver separat prövning.
+Beslutad radering och aktuell beslutsförteckning vid återställning beskrivs i [radering i rättighetsärende](../docs/drift/radering-rattighetsarende.md). Skyddsreferenser och externa kopior kräver separat prövning.

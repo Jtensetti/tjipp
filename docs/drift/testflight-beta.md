@@ -48,8 +48,8 @@ av själva auktoriteten kräver avstämning av senare spärrar och kampanjregeln
 
 Automatiken infördes i den publika betan den 29 oktober 2026. Bygge 112
 stöder svaret. Testservern kör dygnet runt till kampanjslut; driftplanen finns i
-[driftinstruktionen](../deployment/README.md#betans-öppettider).
-[Appens utgåvor](../ios/README.md) skiljer TestFlight från senare kod.
+[driftinstruktionen](../../deployment/README.md#betans-öppettider).
+[Appens utgåvor](../../ios/README.md) skiljer TestFlight från senare kod.
 
 Statushämtning aktiverar inte en registrering som redan väntade när läget
 infördes. En sådan post behöver operatörsbedömning eller ny registrering.

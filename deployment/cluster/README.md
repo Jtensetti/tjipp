@@ -206,7 +206,7 @@ fastställd lagringspolicy och rättslig grund behöver etableras i driften.
 ### Uppgradering av databasschema
 
 För ett läsbart journaluttag med separat kontrollsumma, använd
-[privat arkivexport](../../docs/arkivexport.md). `archive-access.sql` ger
+[privat arkivexport](../../docs/drift/arkivexport.md). `archive-access.sql` ger
 befintliga `openid_auditor` kolumnbegränsad läsrätt utan profilchiffertext,
 PIN-verifierare, sessionshemligheter eller ändringsrätt. Det är ett separat,
 valfritt behörighetssteg, även efter återställning; schema och backupformat
@@ -355,7 +355,7 @@ CI:s OpenBao dev-läge används endast i övriga tillfälliga integrationstester
 
 ### Schema 3: registreringsinformation
 
-Schema 3 tillför versionsbundna användarval och återkallelse enligt [registreringsprotokollet](../../docs/registreringsinformation.md). För befintligt schema 2: stoppa skrivare, verifiera backup med tidigare låsta verktyg, kör `migrate-2-to-3.sql` som kontrollerad ägare och verifiera den nya revisionens roller och readiness innan trafik återöppnas. Migreringen skapar inga historiska samtycken. Uppdatera den valfria arkivläsarens `archive-access.sql` separat. Backup omfattar nu också de tre samtyckestabellerna; äldre backuper återläses med tidigare verktyg i stängd miljö innan migrering och återställningsspärr. Ingen produktionstext levereras i repot.
+Schema 3 tillför versionsbundna användarval och återkallelse enligt [registreringsprotokollet](../../docs/drift/registreringsinformation.md). För befintligt schema 2: stoppa skrivare, verifiera backup med tidigare låsta verktyg, kör `migrate-2-to-3.sql` som kontrollerad ägare och verifiera den nya revisionens roller och readiness innan trafik återöppnas. Migreringen skapar inga historiska samtycken. Uppdatera den valfria arkivläsarens `archive-access.sql` separat. Backup omfattar nu också de tre samtyckestabellerna; äldre backuper återläses med tidigare verktyg i stängd miljö innan migrering och återställningsspärr. Ingen produktionstext levereras i repot.
 
 ### Schema 4: gallringsjournal för registreringskvitton
 
@@ -365,7 +365,7 @@ läsa journalen, men får ingen läsrätt till samtyckesbevis eller direkt
 raderingsrätt. `migrate-3-to-4.sql` körs med stoppade skrivare och verifierad
 schema-3-backup från dess låsta verktyg. Uppdatera `archive-access.sql`
 separat för arkivläsaren. Den nya journalen ingår i backup och arkivformat 4.
-[Förhandsvisning och gallring](../../docs/gallring-samtycken.md) kräver en
+[Förhandsvisning och gallring](../../docs/drift/gallring-samtycken.md) kräver en
 explicit policyfil; inget nytt schemalagt jobb aktiveras.
 
 
@@ -423,4 +423,4 @@ SQLite-adapterns byte av personkoppling vid registerkontrollerat passbyte.
 
 ## Beslutad radering och återställning (schema 7)
 
-Se [radering i rättighetsärende](../../docs/radering-rattighetsarende.md) för planering med läskonto, verkställighet med registerägaren och obligatorisk extern beslutsförteckning vid återställning. `migrate-6-to-7.sql` lägger till atomisk raderingsjournal och spärrar som också gäller nycklar utan kvarvarande registrering. App, full backup och ärendeverktyg kräver nu schema 7. Arkivformatet är 5; äldre journalarkiv förblir läsbara.
+Se [radering i rättighetsärende](../../docs/drift/radering-rattighetsarende.md) för planering med läskonto, verkställighet med registerägaren och obligatorisk extern beslutsförteckning vid återställning. `migrate-6-to-7.sql` lägger till atomisk raderingsjournal och spärrar som också gäller nycklar utan kvarvarande registrering. App, full backup och ärendeverktyg kräver nu schema 7. Arkivformatet är 5; äldre journalarkiv förblir läsbara.

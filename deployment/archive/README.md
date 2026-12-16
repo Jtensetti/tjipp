@@ -1,6 +1,6 @@
 # Versionslåst arkiv och mottagarkvittens
 
-`store.py` kompletterar [journalexporten](../../docs/arkivexport.md) med S3
+`store.py` kompletterar [journalexporten](../../docs/drift/arkivexport.md) med S3
 Object Lock, separat mottagning och senare läsbarhetskontroll. AWS-bibliotek,
 hashlås och licenser återanvänds från [AWS-miljön](../aws/THIRD_PARTY.md).
 Ingen stack driftsätts och ingen data skickas automatiskt av PR eller CI.

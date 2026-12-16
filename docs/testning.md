@@ -32,7 +32,7 @@ tester har passerat.
 Protokollpaketen innehåller faktisk testrevision, källrevision, JAR-/filhashar,
 syntetiska resultat och täckningsgränser. Nginx-artefakten anger också
 nginx-version och konfigurationshash. Följ [protokollinstruktionen](provningsunderlag.md)
-för reproduktion och [leveransinstruktionen](releasekandidat.md) för att
+för reproduktion och [leveransinstruktionen](drift/releasekandidat.md) för att
 bevara underlagen. Beroendelås, licenser och SBOM behövs för reproducerbara
 byggen och behålls i källträdet; gamla fristående testresultat gör det inte.
 
@@ -49,7 +49,7 @@ byggen och behålls i källträdet; gamla fristående testresultat gör det inte
 | Datahantering | Avgränsade personutdrag, hemliga fält uteslutna, beslutsbunden radering och återspelning vid restore, även i TestFlight-registret. | Riktiga ärenden, lagringstider, externa kopior och operativ återläsning. |
 | Bildarbetare | Formatgränser, resursbudget, pipe-/tidsgränser och Linux fil-/systemanropsisolering. | Faktisk värdkärna och oberoende angreppsprov. |
 | Betans processer | Nyckel-/aviseringssocket, nekade operationer, avbrott utan reservnyckel och leveranskontroll av UID/grupper/monteringar. | Faktiskt ägarskap och innehåll i värdens kataloger samt administrativ rollseparation. |
-| SAML/OIDC | Signatur, mottagare, state, nonce, PKCE, klientintyg, tider, återspelning, nekande och spärr. | Extern OIDC-verifiering och produktionsanslutning; [SAML-sandbox](../integrations/) har separat testunderlag. |
+| SAML/OIDC | Signatur, mottagare, state, nonce, PKCE, klientintyg, tider, återspelning, nekande och spärr. | Extern OIDC-verifiering och produktionsanslutning; [SAML-sandbox](../integrations) har separat testunderlag. |
 | Åldersintegration | Sajt-/sessionsbindning, engångsresultat, samtidighet, avbrott och HTTP-/browsergränser med testdubblar. | Verklig mdoc-/ZKP-verifiering, utfärdartillit, native-utgivning/presentation och kryptografisk olänkbarhet. |
 | Webb/nginx | Stora SAML-svar, skydd mot för stora POST, HSTS, klient-IP och synliga slutlägen vid OIDC-återgång. | Den installerade ingressen och fysisk webbläsare/app. |
 | PDF | Signerade bytes, synligt kvitto, förändrat innehåll och separat OpenSSL-validering. | Betrodd certifikatkedja, tid och långtidsvalidering. |
@@ -61,7 +61,7 @@ eller att alla beroenden saknar sårbarheter. Öppna begränsningar beskrivs i [
 
 ## Fysisk iPhone
 
-Använd [körinstruktionen för fysisk acceptans](fysisk-acceptans.md) och
+Använd [körinstruktionen för fysisk acceptans](drift/fysisk-acceptans.md) och
 [appens utgåvor](../ios/README.md). Registrering, godkännande,
 nekande, underskrift, nyckelborttagning efter spärr och återstart ska provas
 mot samma app-/serverkombination. Kontrollera även mörkt/ljust läge,

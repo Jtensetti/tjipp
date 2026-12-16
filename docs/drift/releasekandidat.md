@@ -2,7 +2,7 @@
 
 En kandidat sammanför granskade ändringar till en bestämd källrevision.
 Den är underlag för fortsatt prövning, inte ett produktionsgodkännande.
-Produktionsgränserna i [SECURITY.md](../SECURITY.md#test-och-release) gäller
+Produktionsgränserna i [SECURITY.md](../../SECURITY.md#test-och-release) gäller
 även när alla automatiska kontroller har passerat.
 
 ## Sammanför och verifiera
@@ -21,7 +21,7 @@ Produktionsgränserna i [SECURITY.md](../SECURITY.md#test-och-release) gäller
    signatur, bundle/version, App Attest-miljö, debuggerbehörighet och profil.
    För servern bevaras exakt image-ID/digest och byggunderlag. En tagg ensam
    är inte en stabil referens. Återbyggnad kan ge andra artefaktbytes.
-   Använd [separat byggmiljö och verifierad import](../deployment/build/README.md)
+   Använd [separat byggmiljö och verifierad import](../../deployment/build/README.md)
    för serverpaketet; kör inga Dockerbyggen på betavärden.
 6. Efter merge: kontrollera att `main` har samma träd som det testade
    slutresultatet. Om trädet ändras krävs relevanta nya kontroller. Håll
@@ -76,5 +76,5 @@ Vid fel på en ändring utan datamigrering:
 
 Återställ aldrig en äldre registerkopia för att backa en kodrelease: den kan
 sakna senare spärrar och beslut. Vid verklig dataförlust används enbart den
-stödda [återställningsproceduren](../deployment/README.md#säkerhetskopiering-och-återställning),
+stödda [återställningsproceduren](../../deployment/README.md#säkerhetskopiering-och-återställning),
 med dess spärr av återställda credentials och paus av nyregistrering.

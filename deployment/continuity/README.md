@@ -3,7 +3,7 @@
 Kopplad till den publika SQLite-betan. Den privata testmiljön migreras inte.
 En befintlig credential migreras aldrig automatiskt av mallen.
 
-Det valbara [TestFlight-testläget](../../docs/testflight-beta.md) aktiverar
+Det valbara [TestFlight-testläget](../../docs/drift/testflight-beta.md) aktiverar
 nya test-ID:n utan kontaktadress och inför beständig slutspärr för det valda
 registret. Följ dess införandesteg. Kontaktkontrollen nedan gäller standardläget.
 
@@ -129,7 +129,7 @@ bevaras separat från databasbackuper; markören ersätter inte det kravet.
 `recovery.py backup` bevarar markören utan att öppna Wallet eller anropa den
 oberoende tjänsten. `recovery.py restore --require-continuity` bevarar eller
 skapar kravet även för äldre kopior.
-[Separat förankrad återställningsbindning](../../docs/aterstallningsbindning.md)
+[Separat förankrad återställningsbindning](../../docs/drift/aterstallningsbindning.md)
 krävs också; ett bundet kontinuitetskrav består även om markörfilen tappats.
 Använd flaggan vid driftåterställning,
 och anslut den återställda noden till den aktuella spärrtjänsten, aldrig till

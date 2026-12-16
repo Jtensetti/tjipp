@@ -119,4 +119,4 @@ test-CA finns; certifikattillit beskrivs i [PDF-instruktionen](pdf-underskrift.m
 [OpenID Foundations externa svit](https://openid.net/certification/connect_op_testing/)
 är separat från dessa tester. En lyckad intern körning är ingen extern
 certifiering. Se [säkerhetsinformationen](../SECURITY.md) och
-[proven på fysisk telefon](fysisk-acceptans.md).
+[proven på fysisk telefon](drift/fysisk-acceptans.md).
