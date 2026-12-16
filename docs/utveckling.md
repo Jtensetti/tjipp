@@ -22,15 +22,13 @@ avser Linux x86_64; hashkraven får inte tas bort för en annan plattform.
 
 ## Kontroller och leverans
 
-[Assurance checks](../.github/workflows/assurance.yml) startas manuellt för vald
-revision. `assurance-gate` kräver godkända resultat för server, register,
+[Assurance checks](../.github/workflows/assurance.yml) körs för varje pull request. `assurance-gate` kräver godkända resultat för server, register,
 pilotcontainer, iPhone, infrastruktur och beroenden. Fel, avbrott och överhoppade
 jobb innebär att kandidaten inte är verifierad. CI använder syntetiska data.
 
 [Skyddsförslaget](../.github/branch-protection.json) anger önskade regler;
 [GitHubs inställningar](https://github.com/Jtensetti/tjipp/settings/rules)
-visar de verkställda. Ett manuellt workflow körs inte automatiskt för en PR;
-full verifiering måste startas på PR-grenens aktuella revision före merge.
+visar de verkställda.
 
 Följ [kandidat och återgång](releasekandidat.md) före installation.
 Produktionsutgivning kräver oberoende säkerhetsgranskning och ett behörigt
