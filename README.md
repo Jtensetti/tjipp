@@ -1,37 +1,22 @@
 # Tjipp
 
-iPhone-app för registrering, inloggning och underskrift med användarens enhetsnyckel.
-Kräver iOS 16 eller senare. Tjänsten är under utveckling och saknar Digg-godkännande.
+Mobil e-legitimation som utfärdas med passets chip. Under utveckling.
+Tjipp är inte granskad av Digg och har ingen godkänd tillitsnivå.
 
-## Bygg
+| Mapp | Innehåll |
+|---|---|
+| `ios/` | iPhone-appen |
+| `verification/` | Pass- och bildkontroll, register, spärr |
+| `prototype/` | IdP och testtjänst för SAML och OIDC, underskrift |
+| `deployment/` | Containrar, drift, backup och spärrtjänst |
+| `integrations/` | Underlag för tjänster som vill ansluta (MIT) |
+| `docs/` | Arkitektur och teknisk dokumentation |
 
-Öppna `PassportCapture.xcodeproj` i Xcode och välj schemat `PassportCapture`.
-CI använder Xcode 16.4. Beroenden är låsta i `Package.resolved`.
+Börja med [arkitekturen](docs/arkitektur.md). Testinstruktioner finns i
+[docs/testning.md](docs/testning.md), säkerhetsfrågor i [SECURITY.md](SECURITY.md).
 
-```sh
-python3 scripts/project.py
-xcodebuild -resolvePackageDependencies -project PassportCapture.xcodeproj -scheme PassportCapture -onlyUsePackageVersionsFromResolvedFile
-xcodebuild -project PassportCapture.xcodeproj -scheme PassportCapture -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
-```
+## Licens
 
-För installation på telefon: välj utvecklingsteam och bundle-ID, aktivera NFC Tag
-Reading och App Attest och använd en serverkonfiguration som godtar appens team
-och identifierare. Apples signering och distributionsvillkor gäller separat.
-Ett eget bygge får inte automatiskt tillgång till Tjipps tjänst.
-
-## Test
-
-```sh
-xcodebuild -project PassportCapture.xcodeproj -scheme PassportCapture -destination 'platform=iOS Simulator,name=iPhone 16 Pro' CODE_SIGNING_ALLOWED=NO test
-```
-
-Simulatorn provar vyer och protokollbindningar. NFC, Secure Enclave och App Attest
-kräver fysisk telefon. Åldersbevisens nyckelkomponent ingår; fullständig utgivning
-och presentation från appen återstår. Ett källbygge är inte en publicerad apputgåva.
-
-## Integration och licens
-
-För anslutande tjänster, se [Folk-idP](https://github.com/Jtensetti/Folk-idP).
-Koden får byggas och användas oförändrad enligt [licensen](LICENSE).
-Ändringar kräver tillstånd. Produktionsåtkomst, support och priser regleras separat.
-[Tredjepartskomponenter](THIRD_PARTY.md) behåller sina egna licenser.
+[EUPL-1.2](LICENSE). Undantag: `integrations/` har [MIT](integrations/LICENSE).
+Tredjepartskomponenter behåller sina licenser, se [THIRD_PARTY.md](THIRD_PARTY.md).
+Användning av den driftade tjänsten kräver avtal.

@@ -1,0 +1,22 @@
+name: Integration tools
+on:
+  push:
+    branches: [main]
+    paths: ['integrations/**', '.github/workflows/integrations.yml']
+  pull_request:
+    paths: ['integrations/**', '.github/workflows/integrations.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: integrations
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash -n tools/generate-sandbox-certs.sh
+      - run: python3 -m unittest discover -s tools -p 'test_*.py' -v

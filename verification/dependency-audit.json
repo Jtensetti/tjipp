@@ -1,0 +1,186 @@
+{
+  "date": "2026-10-26T21:39:09.173837+00:00",
+  "manifests": {
+    "verification/requirements.lock": "66cbac0f57b845fb4aba62a5752398d6bcd5b79434e9303781ad926fb0d17d58",
+    "verification/cluster-requirements.lock": "92f915ae252397e6924bab26d110c437708baa954dfd7da8fc9f35d5de4b54e9"
+  },
+  "results": [
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "filelock"
+        },
+        "version": "4.2.1"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "fsspec"
+        },
+        "version": "2026.7.0"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "jinja2"
+        },
+        "version": "3.1.6"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "markupsafe"
+        },
+        "version": "3.0.3"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "mpmath"
+        },
+        "version": "1.3.0"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "networkx"
+        },
+        "version": "3.6.1"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "numpy"
+        },
+        "version": "2.2.6"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "opencv-python-headless"
+        },
+        "version": "4.14.0.94"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "setuptools"
+        },
+        "version": "84.1.0"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "sympy"
+        },
+        "version": "1.14.0"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "torch"
+        },
+        "version": "2.13.0"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "torch"
+        },
+        "version": "2.13.0+cpu"
+      },
+      "sources": [
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    },
+    {
+      "query": {
+        "package": {
+          "ecosystem": "PyPI",
+          "name": "typing-extensions"
+        },
+        "version": "4.16.0"
+      },
+      "sources": [
+        "verification/cluster-requirements.lock",
+        "verification/requirements.lock"
+      ],
+      "vulnerabilities": []
+    }
+  ],
+  "complete": true,
+  "limits": [
+    "OSV has incomplete advisory coverage, including source-commit mappings.",
+    "Base images, OS packages, JDK, Node, OpenBao, PostgreSQL, models and deployed configuration require separate monitoring.",
+    "The OpenCV wheel bundles native libraries not covered by its PyPI package query; see opencv-upstream-sbom.cdx.json and THIRD_PARTY.md."
+  ],
+  "requests": 1
+}
