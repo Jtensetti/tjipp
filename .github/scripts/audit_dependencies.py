@@ -136,6 +136,10 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True)+'\n')
     print('OSV audit: '+('complete' if report['complete'] else 'INCOMPLETE')+f'; exit={code}')
+    for item in report.get('results', []):
+        if item['vulnerabilities']:
+            print(json.dumps({k: item[k] for k in ('query', 'vulnerabilities') if k in item}, sort_keys=True))
+    if 'errorType' in report: print('error: '+report['errorType'])
     return code
 
 

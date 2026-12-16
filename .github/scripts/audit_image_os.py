@@ -271,6 +271,9 @@ def audit(image_id, output):
         report['files'] = {p.name: digest(p) for p in sorted(output.iterdir()) if p.is_file()}
         save(output / 'assessment.json', report)
     print(f"Image OS audit: complete={report['complete']}; passed={report['passed']}; raw={report.get('findingCount', 'unknown')}; unresolved={report.get('unresolvedCount', 'unknown')}; exit={code}")
+    if report.get('error'): print('error: '+report['error'])
+    for row in locals().get('disposition') or []:
+        if row.get('status') == 'under_investigation': print(json.dumps(row, sort_keys=True, default=str))
     return code
 
 
