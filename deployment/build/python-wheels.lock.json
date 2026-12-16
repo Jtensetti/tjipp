@@ -2,7 +2,7 @@
   "format": 1,
   "target": "CPython 3.12 Linux amd64",
   "requirements": {
-    "verification/requirements.lock": "66cbac0f57b845fb4aba62a5752398d6bcd5b79434e9303781ad926fb0d17d58",
+    "verification/requirements.lock": "a96f0bad59095365027df96a7402ab1554d81ff1d6f75eb3a4a35cefa39f2144",
     "verification/rp-requirements.lock": "6300949b7c50937bc4e02d99a59ef9edabe33ea0540381c8453055f625b43c24",
     "verification/runtime-requirements.lock": "314fedb6b2fac5bfdeb1228c993cbc3df4fac47f1e5e61020bff4f9c2d70cad6",
     "deployment/aws/requirements.lock": "192e7110f611f6e7156ad1870763461ecd791e6496ff49d789246e424ab8e69a",
@@ -79,13 +79,13 @@
     },
     {
       "name": "filelock",
-      "version": "4.2.1",
-      "sha256": "7be2662e9e826b9bba28afc0f843a123280d799a2ea44bb5d35ccec67905ae44",
-      "url": "https://files.pythonhosted.org/packages/28/00/db89d339bc4ecdc8087fa7b8607ba22ffc27bf96286f340c9620bea428b3/filelock-4.2.1-py3-none-any.whl",
-      "filename": "filelock-4.2.1-py3-none-any.whl",
-      "bytes": 162455,
-      "metadataSource": "https://pypi.org/pypi/filelock/4.2.1/json",
-      "metadataSHA256": "26b5c358e98a3812b9e561b224f617d396d8fdb40c67b9644d8bde68d6ae8547"
+      "version": "4.6.1",
+      "sha256": "0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091",
+      "url": "https://files.pythonhosted.org/packages/27/2d/cbdad25dc8ade52160e1fae87031eec54e819efe1e8d2ea59e7c48428c22/filelock-4.6.1-py3-none-any.whl",
+      "filename": "filelock-4.6.1-py3-none-any.whl",
+      "bytes": 250431,
+      "metadataSource": "https://pypi.org/pypi/filelock/4.6.1/json",
+      "metadataSHA256": "f77d9450a757b37578172f220cb14e2ab570516c59020ca07e30bb32529cacd5"
     },
     {
       "name": "fsspec",

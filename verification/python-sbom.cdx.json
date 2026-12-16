@@ -9,12 +9,12 @@
     {
       "type": "library",
       "name": "filelock",
-      "version": "4.2.1",
-      "purl": "pkg:pypi/filelock@4.2.1",
+      "version": "4.6.1",
+      "purl": "pkg:pypi/filelock@4.6.1",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7be2662e9e826b9bba28afc0f843a123280d799a2ea44bb5d35ccec67905ae44"
+          "content": "0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091"
         }
       ],
       "licenses": [
