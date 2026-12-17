@@ -31,6 +31,20 @@ npm ci --ignore-scripts
 `http://localhost:8765` är ett analysgränssnitt för SOD, DG1, DG2 och kamerabild.
 Det registrerar ingen nyckel och gör inga externa anrop.
 
+## Androidlabb (testmiljö)
+
+En separat serverinstans som tar emot Android-nyckelattestering i stället för App Attest. Den godtar bara paketet `se.folkidentitet.tjipp.lab` med operatörens signerarfingeravtryck och ger högst `PENDING_REVIEW`. Använd syntetiska uppgifter och en egen databas.
+
+```sh
+.venv/bin/pip install -r requirements-android.txt
+.venv/bin/python -m unittest test_android_attestation test_android_lab
+.venv/bin/python serve.py --config /privat/android.json --android-lab-policy /privat/nyckelpolicy.json --check
+```
+
+Konfigurationen är en kopia av `runtime.example.json` utan `team`, `bundle` och `developmentAttestation`. Nyckelpolicyn (läge 0600) innehåller `roots` (attesteringsrötter, base64 DER), `signingSha256`, `minVersion`, `revokedSerials` och `statusExpiresAt` (högst 24 timmar fram). Servern nekar registrering efter utgång.
+
+`android_interop.py` kör den kompilerade klienten i `android/lab` mot servern på datorns JVM, med `--https` även via lokal TLS. Kamera, Keystore och NFC måste provas på telefon.
+
 ## Registrering från appen
 
 Paketerad drift beskrivs i [deployment](../deployment/README.md). För ett lokalt

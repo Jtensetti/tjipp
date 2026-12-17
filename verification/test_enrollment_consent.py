@@ -5,6 +5,7 @@ cover those boundaries. No result in this module is a legal validity decision.
 """
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import json
 from pathlib import Path
 import secrets
@@ -218,7 +219,7 @@ class EnrollmentConsentTests(unittest.TestCase):
         self.assertEqual(5,json.loads((target/'manifest.json').read_text())['format'])
         self.assertIn(consent['receipt'],(target/'enrollment_consents.jsonl').read_text())
         copy=backup(self.wallet,self.root/'backup')
-        with sqlite3.connect(copy) as db:
+        with closing(sqlite3.connect(copy)) as db:
             self.assertEqual((consent['receipt'],NOW),db.execute('SELECT id,withdrawn FROM enrollment_consents').fetchone())
         with self.wallet.transaction() as db:db.execute('DROP TABLE credential_consents')
         with self.assertRaisesRegex(ValueError,'incomplete consent schema'):

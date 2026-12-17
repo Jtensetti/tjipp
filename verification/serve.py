@@ -20,15 +20,15 @@ from bounded_process import image_worker_environment, run_bounded
 ROOT = Path(__file__).resolve().parent
 
 
-def private_file(path):
+def private_file(path, *, maximum=65536):
     # Reject a FIFO before an open without a writer can block validation.
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
             raise ValueError('Secret files must be regular files with mode 0600')
-        data = stream.read(65537)
-    if not 0 < len(data) <= 65536: raise ValueError('Secret file size')
+        data = stream.read(maximum+1)
+    if not 0 < len(data) <= maximum: raise ValueError('Secret file size')
     return data
 
 
@@ -68,9 +68,10 @@ def proofing_commands(config):
     return passport, [*base, 'authenticate-chip', config['csca']]
 
 
-def load_config(path):
+def load_config(path, *, android_lab=False):
     value = json.loads(Path(path).read_text())
-    required = {'bind', 'origin', 'team', 'bundle', 'developmentAttestation', 'tlsCert', 'tlsKey', 'csca', 'database', 'pairingFile'}
+    required = {'bind', 'origin', 'tlsCert', 'tlsKey', 'csca', 'database', 'pairingFile'}
+    required.update({'cscaCrl'} if android_lab else {'team', 'bundle', 'developmentAttestation'})
     if not required <= set(value) or set(value) - required - {'listenPort', 'publicEnrollment', 'cscaCrl', 'poseCheck', 'trustedProxy', 'newRegistrationsEnabled', 'enrollmentPolicyFile'}:
         raise ValueError('Configuration fields do not match the example')
     if type(value.get('publicEnrollment', False)) is not bool: raise ValueError('Public enrollment flag')
@@ -85,6 +86,15 @@ def load_config(path):
             read_policy(value['enrollmentPolicyFile'])
     # 'log' keeps registration open while the uncalibrated pose limits are measured on real devices.
     if value.get('poseCheck', 'enforce') not in ('enforce', 'log'): raise ValueError('Pose check mode')
+    if android_lab:
+        host = validate_origin(value['origin']).hostname
+        if (value.get('publicEnrollment', False) or 'trustedProxy' in value
+                or value.get('poseCheck', 'enforce') != 'enforce'
+                or Path(value['database']).name != 'android-lab.sqlite'
+                or os.environ.get('OPENID_CONTINUITY_CONFIG')
+                or host in {'api.openid.tensetti.io', 'folkidentitet.se'}
+                or host.endswith('.folkidentitet.se') or host.endswith('.')):
+            raise ValueError('Private Android lab requires dedicated HTTPS and isolated registry')
     if value.get('publicEnrollment', False) and (value['developmentAttestation'] is not False or value['origin'] != 'https://api.openid.tensetti.io'):
         raise ValueError('Public beta requires production App Attest and the canonical origin')
     origin = validate_origin(value['origin'])
@@ -93,9 +103,10 @@ def load_config(path):
         raise ValueError('Bind to an explicit loopback or private network address')
     proxy_config(value.get('trustedProxy'), value['bind'])
     import re
-    if not re.fullmatch('[A-Z0-9]{10}', value['team']): raise ValueError('Apple Team ID')
-    if not re.fullmatch('[A-Za-z0-9.-]{3,128}', value['bundle']): raise ValueError('Bundle ID')
-    if type(value['developmentAttestation']) is not bool: raise ValueError('Attestation environment')
+    if not android_lab:
+        if not re.fullmatch('[A-Z0-9]{10}', value['team']): raise ValueError('Apple Team ID')
+        if not re.fullmatch('[A-Za-z0-9.-]{3,128}', value['bundle']): raise ValueError('Bundle ID')
+        if type(value['developmentAttestation']) is not bool: raise ValueError('Attestation environment')
     for key in ('tlsCert', 'tlsKey', 'csca', 'database', 'pairingFile', 'cscaCrl'):
         if key in value and not Path(value[key]).is_absolute(): raise ValueError('Absolute paths required')
     for key in ('tlsCert', 'csca', 'cscaCrl'):
@@ -186,8 +197,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--android-lab-policy', type=Path,
+        help='Use a separate paired Android lab instead of the Apple pilot')
     args = parser.parse_args()
-    config = load_config(args.config)
+    config = load_config(args.config, android_lab=args.android_lab_policy is not None)
+    if args.android_lab_policy is not None:
+        from android_lab import AndroidLabSessions, policy_from_bytes
+        android_policy = policy_from_bytes(private_file(args.android_lab_policy, maximum=8*1024*1024))
     # Reject overrides which could split in-memory NFC sessions across workers.
     if os.environ.get('GUNICORN_CMD_ARGS'): raise ValueError('GUNICORN_CMD_ARGS is not supported')
     subprocess.run([sys.executable, str(ROOT/'biometric_worker.py'), '--check'],
@@ -197,7 +213,7 @@ def main():
     wallet = open_wallet(config['database'], config['origin'])
     if args.check:
         lease.close()
-        print('Configuration, models and database checked. Physical iPhone verification is separate.')
+        print('Configuration, models and database checked. Physical device verification is separate.')
         return
     from gunicorn.app.base import BaseApplication
 
@@ -229,7 +245,12 @@ def main():
             command, chip_command = proofing_commands(config)
             from enrollment_policy import read_policy
             policy = read_policy(config['enrollmentPolicyFile']) if config.get('newRegistrationsEnabled', False) else None
-            native = NativeSessions(AppAttest(config['team'], config['bundle'], config['developmentAttestation']),
+            if args.android_lab_policy is not None:
+                sessions, attestation = AndroidLabSessions, android_policy
+            else:
+                sessions = NativeSessions
+                attestation = AppAttest(config['team'], config['bundle'], config['developmentAttestation'])
+            native = sessions(attestation,
                 lambda data: verify_document(command, data), None, None, wallet=wallet,
                 chip_factory=lambda data: ChipProcess(chip_command, data),
                 biometrics=score_frames, pose_enforced=config.get('poseCheck', 'enforce') == 'enforce', enrollment_policy=policy)
