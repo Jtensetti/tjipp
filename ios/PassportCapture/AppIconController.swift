@@ -21,8 +21,7 @@ extension TjippColor {
     private func applyIfNeeded() {
         #if DEBUG && targetEnvironment(simulator)
         let environment = ProcessInfo.processInfo.environment
-        if environment["TJIPP_TEST_ICON_CHANGES"] != "1" &&
-            (environment["TJIPP_DISABLE_ICON_CHANGES"] == "1" || environment["XCTestConfigurationFilePath"] != nil) { return }
+        if environment["TJIPP_DISABLE_ICON_CHANGES"] == "1" || environment["XCTestConfigurationFilePath"] != nil { return }
         #endif
         let application = UIApplication.shared
         guard application.applicationState == .active, application.supportsAlternateIcons, !changing else { return }

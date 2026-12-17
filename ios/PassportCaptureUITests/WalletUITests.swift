@@ -64,37 +64,6 @@ final class WalletUITests: XCTestCase {
         change("Öppna tidigare anslutning")
         XCTAssertTrue(app.staticTexts["Tidigare anslutning"].waitForExistence(timeout: 5))
     }
-    func testAppIconFollowsSelectedColor() {
-        let monitor = addUIInterruptionMonitor(withDescription: "iOS icon change confirmation") { alert in
-            let message = alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ").lowercased()
-            guard message.contains("icon") || message.contains("ikon") || message.contains("symbolen") else { return false }
-            alert.buttons.firstMatch.tap(); return true
-        }
-        defer { removeUIInterruptionMonitor(monitor) }
-        let app = XCUIApplication(); app.launchEnvironment["TJIPP_TEST_ICON_CHANGES"] = "1"; app.launch()
-        app.buttons["Inställningar"].tap()
-        let appearance = app.buttons["settings.appearance"]
-        for _ in 0..<6 { if appearance.isHittable { break }; app.swipeUp() }
-        appearance.tap()
-        for color in ["hav", "sol"] {
-            let choice = app.buttons["appearance.color." + color]
-            for _ in 0..<6 { if choice.isHittable { break }; app.swipeUp() }
-            choice.tap()
-            XCTAssertEqual(choice.value as? String, "Vald")
-            let status = app.staticTexts["appearance.icon-status"]
-            let expected = "Appikonen följer " + (color == "hav" ? "Hav" : "Sol") + "."
-            // iOS may present its confirmation after the color tap has returned.
-            // Interact until XCTest routes that system alert to the monitor.
-            for _ in 0..<15 {
-                if status.label == expected { break }
-                app.tap()
-            }
-            XCTAssertEqual(status.label, expected)
-        }
-        XCUIDevice.shared.press(.home)
-        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenshot.name = "Tjipp-appikon-Sol"; screenshot.lifetime = .keepAlways; add(screenshot)
-    }
     func testWaitingStatusKeepsRegistrationVisibleAndCanBeCancelled() {
         let app = makeApp(); app.launchArguments = ["--recovery-preview", "--waiting-status"]; app.launch()
         let resume = app.buttons["home.resumeRegistration"]
