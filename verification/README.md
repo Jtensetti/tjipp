@@ -18,10 +18,8 @@ integrationslager för verifierare och koncerners webbplatser. Det lämnar
 engångsbeslut med endast ett 18+-attribut och är inte inkopplat i betans
 identitets-API eller Tjipp-appens bevisutgivning.
 
-Kommandona nedan gäller lokala och privata prov med manuell aktivering.
-Den publika novemberbetan använder [automatisk testaktivering](../docs/drift/testflight-beta.md)
-utan e-post. Separat spärr, standardlägets kontaktbindning och manuella
-aktivering beskrivs i [driftinstruktionen](../deployment/continuity/README.md).
+Kommandona nedan gäller lokala och privata prov. Separat spärr, kontaktbindning
+och manuell aktivering beskrivs i [driftinstruktionen](../deployment/continuity/README.md).
 
 ## Körning på Linux x86_64
 
@@ -141,10 +139,6 @@ som kräver registerbevis. Den verkliga registeradaptern saknas fortfarande.
 
 I standardläget ger godkända tekniska kontroller `PENDING_REVIEW`. En lokal
 operatör aktiverar nyckeln separat. Giltigheten är 24 timmar, högst 72.
-Det automatiska TestFlight-läget har andra villkor och fast kampanjslut enligt
-[betainstruktionen](../docs/drift/testflight-beta.md); kör inte manuell aktivering
-som rutin för nya automatiskt godkända registreringar.
-
 ```sh
 .venv/bin/python wallet_cli.py --db /privat/openid-pilot/wallet.sqlite pending
 .venv/bin/python wallet_cli.py --db /privat/openid-pilot/wallet.sqlite activate CREDENTIAL_ID --decision REVIEW-private-001 --private-pilot-only
@@ -329,10 +323,6 @@ Spärra från appen eller via operatörskanalen om telefonen är förlorad:
 ```sh
 .venv/bin/python wallet_cli.py --db /privat/openid-pilot/wallet.sqlite revoke CREDENTIAL_ID
 ```
-
-Tabellen beskriver standardläget. TestFlight-läget aktiverar direkt efter
-kontrollerna och spärrar alla kampanj-ID:n vid betans slut; passets utgång
-kan begränsa giltigheten tidigare.
 
 | Tillstånd | Övergång |
 |---|---|
@@ -652,6 +642,6 @@ spärras med befintlig `wallet_cli.py revoke`; den gamla nyckeln återaktiveras 
 Syntetiska prov använder interna test-ID:n och lämnar aldrig ut personnummer.
 Se [operatörsflöde, adapterkontrakt och begränsningar](../docs/drift/registerbindning.md).
 
-Nyregistrering kräver en privat `enrollmentPolicyFile`; se [information, versionsbundna val och återkallelse](../docs/drift/registreringsinformation.md). Standardläget kräver separat aktivering; [TestFlight-läget](../docs/drift/testflight-beta.md) aktiverar automatiskt efter godkända kontroller. PostgreSQL kräver schema 7. [Gallring av registreringskvitton](../docs/drift/gallring-samtycken.md) kräver separat beslutad policy.
+Nyregistrering kräver en privat `enrollmentPolicyFile`; se [information, versionsbundna val och återkallelse](../docs/drift/registreringsinformation.md). Aktivering sker separat. PostgreSQL kräver schema 7. [Gallring av registreringskvitton](../docs/drift/gallring-samtycken.md) kräver separat beslutad policy.
 
 Beslutad radering och aktuell beslutsförteckning vid återställning beskrivs i [radering i rättighetsärende](../docs/drift/radering-rattighetsarende.md). Skyddsreferenser och externa kopior kräver separat prövning.

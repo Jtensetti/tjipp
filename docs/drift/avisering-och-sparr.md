@@ -1,10 +1,5 @@
 # Oberoende avisering och spärr
 
-Det valbara [automatiska TestFlight-testläget](testflight-beta.md) kräver
-ingen e-post och visar aktivering i appen. Det behåller den oberoende
-spärrtjänsten men gör inget anspråk på separat kontaktkontroll eller avisering.
-Nedanstående kontakt- och aviseringskedja gäller standardläget.
-
 Den 22 oktober 2026 verifierades att [den separata tjänsten](../../deployment/continuity/README.md)
 var kopplad till den publika SQLite-betan. Verifierare, federationsbrygga och
 operatörskommandon använder samma spärrkontroll. Den aktuella appen innehåller

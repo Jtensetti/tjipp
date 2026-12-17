@@ -55,12 +55,12 @@ struct ServerConfiguration: Codable, Equatable {
 
 enum CredentialState: String, Codable {
     case pending = "PENDING_REVIEW", active = "ACTIVE", revoked = "REVOKED", expired = "EXPIRED"
-    static func registrationResult(_ result: [String: Any], credentialID: String, publicBeta: Bool) throws -> CredentialState {
+    static func registrationResult(_ result: [String: Any], credentialID: String) throws -> CredentialState {
         guard result["checksPassed"] as? Bool == true, result["issuanceEnabled"] as? Bool == false,
               let credential = result["credential"] as? [String: Any],
               credential["id"] as? String == credentialID,
               let rawState = credential["state"] as? String, let state = CredentialState(rawValue: rawState),
-              state == .pending || (state == .active && publicBeta && result["testBetaEndsAt"] as? Int == 1796079600)
+              state == .pending
         else { throw WalletError.rejected }
         return state
     }
@@ -110,7 +110,6 @@ struct WalletEvent: Codable, Identifiable {
         switch kind {
         case "CAPTURE_VERIFIED": return "Pass- och personkontroll slutförd"
         case "ACTIVATED": return "ID aktiverat"
-        case "TEST_BETA_VALIDITY_CHANGED": return "Test-ID giltigt till betans slut"
         case "REQUESTED": return "Ny begäran om legitimering"
         case "APPROVED": return "Begäran godkänd"
         case "SIGNED": return "Underskrift godkänd"

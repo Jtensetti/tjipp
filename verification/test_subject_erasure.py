@@ -63,8 +63,7 @@ class ErasureTests(unittest.TestCase):
 
     def test_plan_is_read_only_and_apply_preserves_other_person_security_and_shared_policy(self):
         protected = {t: self.rows(t) for t in ('credentials', 'persons', 'profile_documents',
-            'document_links', 'retired_documents', 'biometric_failures', 'consent_retention_runs',
-            'test_beta_policy', 'test_beta_deadline')}
+            'document_links', 'retired_documents', 'biometric_failures', 'consent_retention_runs')}
         before = self.path.read_bytes(); planned = self.plan()
         self.assertEqual(before, self.path.read_bytes())
         self.assertEqual(1, planned['delete']['profiles']); self.assertEqual(2, planned['delete']['federation_requests'])
@@ -74,7 +73,7 @@ class ErasureTests(unittest.TestCase):
         self.assertEqual('LOCAL_DECISION_APPLIED', result['status'])
         for table, rows in protected.items(): self.assertEqual(rows, self.rows(table), table)
         for table in ('profiles', 'requests', 'federation_requests', 'events', 'security_codes',
-                      'credential_consents', 'notice_contacts', 'notice_outbox', 'revocation_codes', 'test_beta_revocation_codes'):
+                      'credential_consents', 'notice_contacts', 'notice_outbox', 'revocation_codes'):
             with closing(sqlite3.connect(self.path)) as db:
                 self.assertEqual(1, db.execute('SELECT count(*) FROM '+table+' WHERE credential=?', ('c'*64,)).fetchone()[0], table)
                 self.assertEqual(0, db.execute('SELECT count(*) FROM '+table+' WHERE credential IN (?,?)', ('a'*64, 'b'*64)).fetchone()[0], table)

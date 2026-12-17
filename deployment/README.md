@@ -7,7 +7,7 @@ nå datorns HTTPS-adress. Appen installeras separat från Xcode.
 Detta är en miljö för telefonprov. Den är inte öppnad för publik e-id-utgivning.
 Modellkalibrering, fysisk NFC/App Attest och oberoende granskning återstår.
 
-## Publik TestFlight-beta
+## Publik beta
 
 Serverpaket byggs och provas i den
 [separata byggmiljön](build/README.md), exporteras med proveniens och importeras
@@ -19,10 +19,9 @@ nekar äldre kodmonteringar även om de är skrivskyddade.
 
 Instruktionerna nedan gäller den egna privata miljön. Betan använder i stället
 `beta-compose.yaml` tillsammans med `continuity-compose.yaml`, produktions-App
-Attest och den fasta publika HTTPS-adressen. Följ
-[instruktionen för automatisk testaktivering](../docs/drift/testflight-beta.md).
+Attest och den fasta publika HTTPS-adressen.
 [Spärrtjänstens driftinstruktion](continuity/README.md) beskriver behörigheter,
-återställningsgränser och standardlägets kontaktbindning/manuella aktivering.
+återställningsgränser, kontaktbindning och manuell aktivering.
 Privata ID:n migreras inte genom att byta serveradress i appen.
 
 Testkonsolen, underskriftstestet och SAML-/OIDC-flödena är publikt åtkomliga

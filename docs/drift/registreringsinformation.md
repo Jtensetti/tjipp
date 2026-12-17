@@ -42,7 +42,7 @@ verkliga användarvillkor eller som ersättning för en saknad ansvarig.
 | Start → attestering | En tidsbegränsad registreringssession skapas. App Attest prövas som tidigare. |
 | Attestering → accepterad information | `/native/consent` verifierar en App Attest-assertion med session, nonce, aktuell textdigest, två uttryckliga booleska val, enhetsnyckel och kvitto-ID. Kvittot och exakt policy skrivs före passkontroll. Ny nonce utfärdas först efter commit. |
 | Accept → chip → bilder | Samma enhetsnyckel krävs. Utgång, återkallelse och återställningsspärr kontrolleras innan dokumentkontroll, chipsteg och biometrisk analys. |
-| Godkända kontroller → credential | Credential, profil och kvittobindning skrivs i samma transaktion. Kvittot får bindas en gång och högst 300 sekunder efter registrerat val. Standardläget lämnar ID:t väntande på separat aktivering. [TestFlight-läget](testflight-beta.md) aktiverar automatiskt efter godkända kontroller. Kvittots, informationstextens och CRL:ens giltighet kontrolleras igen efter externa aktiveringsanrop och före commit. |
+| Godkända kontroller → credential | Credential, profil och kvittobindning skrivs i samma transaktion. Kvittot får bindas en gång och högst 300 sekunder efter registrerat val. ID:t väntar sedan på separat aktivering. Kvittots, informationstextens och CRL:ens giltighet kontrolleras igen före commit. |
 | Återkallelse | `/native/withdraw` kräver en signatur från kvittots enhetsnyckel över åtgärd, exakt origin och kvitto. Upprepning är idempotent. Databasens ursprungliga val ändras inte; återkallelsetid tillkommer permanent. |
 
 En kvittorad före identitetskontrollen avser en enhetsnyckel, inte en

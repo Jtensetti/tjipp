@@ -18,8 +18,7 @@ from native import NativeSessions
 from test_chip_fixture import ChipFixture, signed, fixture_order
 from test_enrollment_policy import fixture_policy, NOW
 from test_wallet import crypt
-from test_test_beta import Authority
-from wallet import Wallet, TEST_BETA_END
+from wallet import Wallet
 
 
 def synthetic_document():
@@ -183,51 +182,6 @@ class EnrollmentConsentTests(unittest.TestCase):
         with self.wallet.transaction() as db:
             self.assertEqual(consent['receipt'],db.execute('SELECT receipt FROM credential_consents JOIN profiles '
                 'ON credential_consents.credential=profiles.credential').fetchone()[0])
-
-    def configure_test_beta(self, *, notice_seconds=600):
-        self.now = TEST_BETA_END - 20*86400
-        self.remote = Authority()
-        self.wallet = Wallet(self.root/('beta-'+secrets.token_hex(4)+'.sqlite'),
-            'https://localhost:8765', clock=lambda: self.now, revocation=self.remote,
-            notifications=True, test_beta=True)
-        value = fixture_policy()
-        value['notice'].update(notBefore=self.now-60, notAfter=self.now+notice_seconds)
-        self.policy = EnrollmentPolicy(value, clock=lambda: self.now)
-        self.native.wallet = self.wallet
-        self.native.enrollment_policy = self.policy
-        self.passport.return_value = synthetic_document()
-
-    def test_test_beta_auto_activation_preserves_signed_consent_binding(self):
-        self.configure_test_beta()
-        consent = self.consent()
-        with patch('profile_worker.thumbnail', return_value=b'synthetic thumbnail'):
-            result = self.native.finish(self.complete_capture(consent))
-        self.assertEqual('ACTIVE', result['credential']['state'])
-        self.assertEqual(TEST_BETA_END, result['testBetaEndsAt'])
-        with self.wallet.transaction() as db:
-            row = db.execute('SELECT c.receipt,p.credential FROM credential_consents c '
-                'JOIN profiles p ON c.credential=p.credential').fetchone()
-            self.assertEqual((consent['receipt'], result['credential']['id']), tuple(row))
-            self.assertEqual(0, db.execute('SELECT count(*) FROM notice_contacts').fetchone()[0])
-
-    def test_test_beta_cannot_commit_consent_or_notice_expired_during_remote_calls(self):
-        for operation in ('register_test', 'assert_allowed'):
-            for notice_expires in (False, True):
-                with self.subTest(operation=operation, notice_expires=notice_expires):
-                    self.configure_test_beta(notice_seconds=60 if notice_expires else 600)
-                    consent = self.consent()
-                    original = getattr(self.remote, operation)
-                    def expire(*args):
-                        original(*args)
-                        self.now += 60 if notice_expires else 300
-                    with patch.object(self.remote, operation, side_effect=expire), \
-                            patch('profile_worker.thumbnail', return_value=b'synthetic thumbnail'):
-                        with self.assertRaises(ValueError):
-                            self.native.finish(self.complete_capture(consent))
-                    with self.wallet.transaction() as db:
-                        for table in ('credentials', 'profiles', 'credential_consents',
-                                      'test_beta_revocation_codes', 'events'):
-                            self.assertEqual(0, db.execute('SELECT count(*) FROM '+table).fetchone()[0])
 
     def test_withdrawal_during_inference_prevents_credential_and_profile_commit(self):
         self.passport.return_value=synthetic_document();consent=self.consent()

@@ -22,8 +22,7 @@ class AgeIssuance:
     MAX_KEYS = 30
 
     def __init__(self, wallet, *, attest, evidence, issue):
-        # PostgreSQL and the public beta need separate rollout/retention design.
-        if type(wallet) is not Wallet or wallet.test_beta:
+        if type(wallet) is not Wallet:
             raise ValueError('private SQLite wallet required')
         if not all(callable(value) for value in (attest, evidence, issue)):
             raise ValueError('issuance dependencies required')

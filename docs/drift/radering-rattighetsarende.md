@@ -38,7 +38,7 @@ en ny verkställighet. Referensformatet bevisar inte att ett giltigt beslut finn
 | `authentication` | Autentiseringsbegäranden och challenge-data; federationsbegäranden utan underskriftstext. |
 | `signatures` | Federationsbegäranden med underskriftstext. |
 | `consents` | Kvitton och deras registreringsbindningar; policyarkiv bara när inga andra kvitton använder policyn. |
-| `contacts` | Lokala kontaktreferenser, aviseringsköposter och spärrkoder, inklusive TestFlight-betans kod. Kampanjreglerna och slutspärren bevaras. |
+| `contacts` | Lokala kontaktreferenser, aviseringsköposter och spärrkoder. |
 | `lifecycle` | Valda registreringars händelser, aktiveringsförslag, operatörshändelser, profilgallringsbevis och SQLite-registerbevis. |
 | `securityReferences` | Måste bevaras av detta verktyg: spärrade nycklar, person-/dokumentlänkar, ersättningskedjor, försökshistorik och parvisa motpartsidentiteter. |
 | `sharedJournals` | Måste bevaras av detta verktyg: gemensamma kontroll-, gallrings- och raderingsjournaler. |

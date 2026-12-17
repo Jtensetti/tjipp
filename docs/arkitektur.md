@@ -42,7 +42,7 @@ Nyregistrering är stängd som standard ([registreringspaus](drift/registrerings
 App Attest visar att anropen kommer från appen, inte att bilderna kommer från
 kameran.
 
-TestFlight-läget med automatisk aktivering avslutades 1 december 2026.
+TestFlight-piloten med automatisk aktivering avslutades 1 december 2026. Den koden är borttagen.
 
 ## Inloggning med SAML
 

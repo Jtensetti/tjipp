@@ -47,9 +47,6 @@ COLUMNS = {
     'notice_contacts': 'credential contact_version evidence',
     'notice_outbox': 'event credential contact_version kind created status attempts accepted_reference',
     'revocation_codes': 'credential sealed contact_version evidence',
-    'test_beta_policy': 'id ends',
-    'test_beta_deadline': 'id ends',
-    'test_beta_revocation_codes': 'credential sealed',
     'erasure_runs': 'id time decision plan_sha256 counts',
     'erasure_subjects': 'credential first_decision',
     'registry_bindings': 'credential person_tag sealed',
@@ -57,17 +54,15 @@ COLUMNS = {
     'registry_replacements': 'previous replacement',
 }
 OPTIONAL = {'notice_contacts', 'notice_outbox', 'revocation_codes'}
-TEST_BETA = {'test_beta_policy', 'test_beta_deadline', 'test_beta_revocation_codes'}
 REGISTRY = {'registry_bindings', 'registry_evidence', 'registry_replacements'}
 LATER = {'retention_runs', 'profile_evidence', 'enrollment_policies',
          'enrollment_consents', 'credential_consents', 'consent_retention_runs',
-         'erasure_runs', 'erasure_subjects'} | REGISTRY | TEST_BETA
+         'erasure_runs', 'erasure_subjects'} | REGISTRY
 EXCLUDED = {
     'requests': ['secret_hash', 'code'],
     'federation_requests': ['secret_hash', 'code'],
     'security_codes': ['hash'],
     'revocation_codes': ['sealed'],
-    'test_beta_revocation_codes': ['sealed'],
     'enrollment_consents': ['proof'],
 }
 MAX_BYTES = 4 * 1024 * 1024
@@ -128,7 +123,6 @@ def schema(db):
     if (set(found) - set(COLUMNS) or set(COLUMNS) - OPTIONAL - LATER - set(found)
             or any(kind != 'table' for kind in found.values())
             or (set(found) & OPTIONAL and not OPTIONAL <= set(found))
-            or (set(found) & TEST_BETA and not TEST_BETA <= set(found))
             or (set(found) & REGISTRY and not REGISTRY <= set(found))):
         raise ValueError('unmapped or incomplete wallet schema')
     sqlite_format(db)  # Accept supported historical groups, reject partial migrations.
@@ -228,8 +222,6 @@ def collect(db, case, vault, end):
     for table in ('retired_documents', 'biometric_failures'):
         get(table, 'document_tag', tags)
     for table in sorted(OPTIONAL & present): get(table, 'credential', ids)
-    get('test_beta_revocation_codes', 'credential', ids)
-    for table in ('test_beta_policy', 'test_beta_deadline'): get(table, 'id', {1})
     for table in ('registry_bindings', 'registry_evidence'): get(table, 'credential', ids)
     replacements = select(db, 'registry_replacements', 'previous', ids, budget) if 'registry_replacements' in present else []
     replacements += select(db, 'registry_replacements', 'replacement', ids, budget) if 'registry_replacements' in present else []

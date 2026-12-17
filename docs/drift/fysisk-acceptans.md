@@ -36,16 +36,16 @@ ska markeras blockerad, inte testas genom att kringgå skyddet.
 | FP-01 | Installera valt bygge. Kontrollera nyckelskapande och lokal användarverifiering. | Nyckel kan användas endast genom avsett lokalt skydd. Simulatorresultat räknas inte. |
 | FP-02 | Registrera med avsedd fysisk handling: första NFC-läsningen, App Attest och andra NFC-sessionens serverstyrda chipkontroll. | Kontrollerna slutförs på telefonen; rätt körmiljö används utan utvecklingsundantag i publik beta. |
 | FP-03 | Genomför tre kamerafångster. Prova separat avbrott, nätbortfall och otillräcklig bildkvalitet. | Ingen aktiverad identitet efter avbrott/fel. Nytt försök använder ny session. En lyckad fångst är inte bevisad PAD-säkerhet. |
-| FP-04 | Kontrollera status efter registrering och före samtliga godkända kontroller. I standardläget kontrolleras även väntan på operatörsbeslut. | Ingen förtida aktivering. `PENDING_REVIEW` kan inte legitimera. DG1-numret är inte registerverifierat. |
-| FP-05 | TestFlight-läge: kontrollera automatisk aktivering utan e-post efter alla kontroller. Standardläge: separat kontaktkontroll, manuell aktivering och mottagen avisering. | Aktiv status för rätt nyckel och rätt giltighet. TestFlight får ingen påhittad kontaktkvittens. Standardlägets kö-/SES-kvittens är inte inkorgsleverans. |
+| FP-04 | Kontrollera status efter registrering och före samtliga godkända kontroller. Kontrollera även väntan på operatörsbeslut. | Ingen förtida aktivering. `PENDING_REVIEW` kan inte legitimera. DG1-numret är inte registerverifierat. |
+| FP-05 | Kontrollera separat kontaktkontroll, manuell aktivering och mottagen avisering. | Aktiv status för rätt nyckel och rätt giltighet. |
 | FP-06 | Genomför SAML-inloggning: skanna QR, kontrollera tjänst, syfte och kod, godkänn efter ny lokal verifiering. | Endast rätt webbläsarsession öppnas. Registrering till inloggning följs i samma provkedja. |
 | FP-07 | Genomför motsvarande OIDC-inloggning i separat webbläsarsession. | Rätt session öppnas utan anspråk på en godkänd tillitsnivå. SAML-resultatet räknas inte som OIDC-prov. |
 | FP-08 | Avböj, avbryt och låt en QR-begäran löpa ut; försök återanvända den. | Ingen åtkomst och tydligt slutläge i app/webbläsare. |
 | FP-09 | Hämta/spara separat spärrkod säkert före avbrott. Spärra ett särskilt test-ID med servern igång. | Ny inloggning, väntande godkännande och nästa skyddade läsning i redan öppnad session nekas för både SAML och OIDC. |
 | FP-10 | Med ett annat test-ID: stoppa verifierare/brygga/exportör enligt överenskommet driftprov. Spärra från appen; prova förlust av telefon via det separata webbformuläret med ännu ett test-ID. | Spärrkanalen fungerar över mobilnät utan huvudservern. Koden finns tillgänglig utanför den förlorade telefonen. |
 | FP-11 | Gör ett kort stopp/återstart inom begärans giltighet och prova en redan godkänd begäran. Prova separat planerad driftåterstart med tidigare aktivt ID och gammal session; betan har inte längre ett dagligt nattstopp. | Inget spärrat ID eller gammalt godkännande får återfå åtkomst. Skilj spärravslag från vanlig utgång; dokumentera tid och avbrottslängd. |
-| FP-12 | Registrera ny nyckel för samma pass och aktivera enligt valt testläge. | Tidigare nyckel och sessioner nekas; nyckelbyte kräver ny kontroll. Registrering med förnyat pass prövas separat först när verklig registeradapter finns. |
-| FP-13 | Prova passutgång eller kort giltighet i en separat testmiljö. Prova kampanjens slutspärr med isolerad klocka; ändra aldrig den delade betans klocka. | App, SAML och OIDC nekar fortsatt legitimering. Samma nyckel återaktiveras inte. Automatisk beta har ingen 24–72-timmarsgräns. |
+| FP-12 | Registrera ny nyckel för samma pass och aktivera. | Tidigare nyckel och sessioner nekas; nyckelbyte kräver ny kontroll. Registrering med förnyat pass prövas separat först när verklig registeradapter finns. |
+| FP-13 | Prova passutgång eller kort giltighet i en separat testmiljö. | App, SAML och OIDC nekar fortsatt legitimering. Samma nyckel återaktiveras inte. |
 | FP-14 | Upprepa kärnflödet med avsedd äldre iPhone, annan stödd iOS-version, större text och VoiceOver. | Uppgifterna kan läsas och kontrolleras, avbrott/spärr kan genomföras och begränsningar dokumenteras per enhetskombination. |
 
 Vid negativa fall dokumenteras även att ingen credential blev aktiv av
@@ -63,7 +63,7 @@ Upprepa läsbara instruktioner och synligt nekande i ljust/mörkt läge och stor
 
 För bygge 113 provas dessutom automatisk passbild och kamerans kandidatval,
 speglade riktningar, avbrott och uppmätt tid. Målet 5–10 sekunder är en hypotes,
-inte ett befintligt acceptansresultat. TestFlight-bygge 112 har den äldre guiden.
+inte ett befintligt acceptansresultat.
 
 ## Resultatmall
 
