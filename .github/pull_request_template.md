@@ -1,0 +1,2 @@
+- [ ] Inga personuppgifter, hemligheter eller privata nycklar
+- [ ] Nya beroenden är låsta och har licens i THIRD_PARTY.md
