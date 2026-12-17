@@ -32,3 +32,18 @@ och presentation från appen återstår. Ett källbygge är inte en publicerad a
 ## Licens
 
 [EUPL-1.2](../LICENSE). [Tredjepartskomponenter](THIRD_PARTY.md) behåller sina egna licenser.
+
+## Kodval och transportnycklar
+
+Att sätta eller byta kod, och godkännanden som kräver kod, signeras av enhetsnyckeln (version 2). Uppgradera servern före appen.
+
+En release kräver två förvaltade EC-nycklar per värd. Bygg en release-plist från de publika nycklarna:
+
+```sh
+python3 scripts/transport_pins.py prepare PassportCapture/Info.plist /tmp/TjippRelease.plist \
+  --host api.folkidentitet.se wallet-active.pub wallet-standby.pub \
+  --host revoke.example.org revoke-active.pub revoke-standby.pub \
+  --revocation-url https://revoke.example.org/revoke
+```
+
+Bygg arkivet med `INFOPLIST_FILE=/tmp/TjippRelease.plist`. Vid rotation måste den publicerade appen redan känna nästa nyckel innan servern byter.
