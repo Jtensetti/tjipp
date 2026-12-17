@@ -1,9 +1,4 @@
-"""CI-only generated Wallet fixture across the old and new SQLite runtimes.
-
-No real identity, network, device or production data is used. The old runtime
-is confined to fixture creation; signature verification is covered separately
-by test_wallet against the actual new image.
-"""
+"""CI fixture: a wallet created by the old SQLite runtime, opened by the new one. Synthetic data only."""
 import argparse
 import base64
 from contextlib import closing

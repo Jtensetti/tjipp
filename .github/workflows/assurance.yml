@@ -11,20 +11,27 @@ concurrency:
 jobs:
   server:
     uses: ./.github/workflows/prototype.yml
+    with:
+      export-maven-inputs: true
   registry:
     uses: ./.github/workflows/cluster.yml
   pilot:
+    needs: server
     uses: ./.github/workflows/pilot-runtime.yml
+    with:
+      use-verified-maven-inputs: true
   iphone:
     uses: ./.github/workflows/ios.yml
   infrastructure:
     uses: ./.github/workflows/aws-validation.yml
   dependencies:
     uses: ./.github/workflows/dependencies.yml
+  integrations:
+    uses: ./.github/workflows/integrations.yml
   gate:
     name: assurance-gate
     if: always()
-    needs: [server, registry, pilot, iphone, infrastructure, dependencies]
+    needs: [server, registry, pilot, iphone, infrastructure, dependencies, integrations]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -35,7 +42,7 @@ jobs:
           python3 - <<'PY'
           import json, os
           results = json.loads(os.environ['RESULTS'])
-          required = {'server','registry','pilot','iphone','infrastructure','dependencies'}
+          required = {'server','registry','pilot','iphone','infrastructure','dependencies','integrations'}
           if set(results) != required or any(item['result'] != 'success' for item in results.values()):
               raise SystemExit('Assurance gate refused: a required component failed, was cancelled or was skipped.')
           print('All required components passed for this revision.')

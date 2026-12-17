@@ -27,7 +27,10 @@ from sqlite_retention import database_identity
 # Unknown tables/columns fail closed so a schema change cannot silently disappear.
 COLUMNS = {
     'credentials': 'id public_key state created expires decision subject',
+    'passport_issuance': 'id policy enabled',
+    'passport_evidence': 'credential policy signer_key anchor_key cms_digest cms_signature signer_signature anchor_signature',
     'profiles': 'credential person version sealed verified document_expires',
+    'meeting_portraits': 'credential sealed',
     'profile_evidence': 'credential version verified document_expires purged',
     'persons': 'id document_tag',
     'document_links': 'document_tag person',
@@ -55,14 +58,15 @@ COLUMNS = {
 }
 OPTIONAL = {'notice_contacts', 'notice_outbox', 'revocation_codes'}
 REGISTRY = {'registry_bindings', 'registry_evidence', 'registry_replacements'}
-LATER = {'retention_runs', 'profile_evidence', 'enrollment_policies',
+LATER = {'passport_issuance', 'passport_evidence', 'retention_runs', 'profile_evidence', 'enrollment_policies',
          'enrollment_consents', 'credential_consents', 'consent_retention_runs',
-         'erasure_runs', 'erasure_subjects'} | REGISTRY
+         'erasure_runs', 'erasure_subjects', 'meeting_portraits'} | REGISTRY
 EXCLUDED = {
     'requests': ['secret_hash', 'code'],
     'federation_requests': ['secret_hash', 'code'],
     'security_codes': ['hash'],
     'revocation_codes': ['sealed'],
+    'meeting_portraits': ['sealed'],
     'enrollment_consents': ['proof'],
 }
 MAX_BYTES = 4 * 1024 * 1024
@@ -201,6 +205,8 @@ def collect(db, case, vault, end):
     if {r['id'] for r in credentials} | {r['subject'] for r in consents} | {r['credential'] for r in erased} != ids:
         raise ValueError('case key has no retained registration or consent evidence')
     profiles = get('profiles', 'credential', ids)
+    if 'meeting_portraits' in present:
+        get('meeting_portraits', 'credential', ids)
     mappings = get('profile_documents', 'credential', ids)
     tags = {r['document_tag'] for r in mappings}
     links = select(db, 'document_links', 'document_tag', tags, budget)
@@ -217,7 +223,7 @@ def collect(db, case, vault, end):
     related = {r['credential'] for r in select(db, 'profile_documents', 'document_tag', tags, budget)}
     related |= {r['credential'] for r in select(db, 'profiles', 'person', owners, budget)}
     if related - ids: raise ValueError('case omits related registrations; review scope')
-    for table in ('profile_evidence', 'requests', 'federation_requests', 'events', 'security_codes', 'credential_consents'):
+    for table in ('passport_evidence', 'profile_evidence', 'requests', 'federation_requests', 'events', 'security_codes', 'credential_consents'):
         get(table, 'credential', ids)
     for table in ('retired_documents', 'biometric_failures'):
         get(table, 'document_tag', tags)

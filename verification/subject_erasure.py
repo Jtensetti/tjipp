@@ -18,18 +18,18 @@ from sqlite_retention import database_identity
 
 MAX_BYTES = 8 * 1024 * 1024
 DEADLINE = 30
-ERASE = {'profiles': ('registry_bindings', 'profiles'), 'securityCodes': ('security_codes',),
+ERASE = {'profiles': ('registry_bindings', 'passport_evidence', 'meeting_portraits', 'profiles'), 'securityCodes': ('security_codes',),
          'authentication': ('requests', 'challenges'), 'signatures': (),
          'consents': ('credential_consents', 'enrollment_consents', 'enrollment_policies'),
          'contacts': ('revocation_codes', 'notice_outbox', 'notice_contacts'),
          'lifecycle': ('events', 'activation_proposals', 'operator_events', 'profile_evidence', 'registry_evidence')}
-ORDER = ('registry_bindings', 'profiles', 'security_codes', 'requests', 'challenges', 'federation_requests',
+ORDER = ('registry_bindings', 'passport_evidence', 'meeting_portraits', 'profiles', 'security_codes', 'requests', 'challenges', 'federation_requests',
          'credential_consents', 'enrollment_consents', 'enrollment_policies',
          'revocation_codes', 'notice_outbox', 'notice_contacts', 'events',
          'activation_proposals', 'operator_events', 'profile_evidence', 'registry_evidence')
 KEYS = {'enrollment_policies': 'digest', 'notice_outbox': 'event',
         'registry_evidence': 'reference',
-        **{t: 'credential' for t in ('registry_bindings', 'profiles', 'security_codes', 'credential_consents',
+        **{t: 'credential' for t in ('registry_bindings', 'passport_evidence', 'meeting_portraits', 'profiles', 'security_codes', 'credential_consents',
             'notice_contacts', 'revocation_codes', 'profile_evidence')},
         **{t: 'id' for t in ('requests', 'challenges', 'federation_requests',
             'enrollment_consents', 'events', 'activation_proposals', 'operator_events')}}
@@ -65,6 +65,10 @@ class Context:
                 for (raw,) in cursor:
                     if raw is None: raise ValueError('oversized erasure row')
                     rows.append(self.bound(decode(raw)))
+        elif table == 'meeting_portraits':
+            # Bind the plan to each encrypted original without collecting image data in the case.
+            rows = [self.bound({'credential': r['credential'], 'digest': sha256(r['sealed'])})
+                    for r in self.execute('SELECT credential,sealed FROM '+self.table(table)+where+' ORDER BY 1 LIMIT ?', args)]
         else:
             rows = [self.bound(dict(r)) for r in self.execute(
                 'SELECT * FROM '+self.table(table)+where+' ORDER BY 1 LIMIT ?', args)]
@@ -91,6 +95,8 @@ def scope(ctx, config, *, replay=False):
     if any(r['state'] != 'REVOKED' for r in credentials):
         raise ValueError('revoke all selected credentials before erasure')
     profiles = ctx.get('profiles', 'credential', ids)
+    if 'meeting_portraits' in ctx.columns:
+        ctx.get('meeting_portraits', 'credential', ids)
     if ctx.backend == 'postgresql':
         links = ctx.get('credential_persons', 'credential', ids)
         linked = {r['credential']: r['person'] for r in links}
@@ -129,7 +135,7 @@ def scope(ctx, config, *, replay=False):
     # A handler can resolve a single orphaned key, but the program cannot prove
     # that several unlinked keys belong to the same person.
     if unlinked and len(known) > 1: raise ValueError('unlinked keys require separate verified cases')
-    for table in ('security_codes', 'requests', 'challenges', 'federation_requests', 'events',
+    for table in ('passport_evidence', 'security_codes', 'requests', 'challenges', 'federation_requests', 'events',
                   'activation_proposals', 'operator_events', 'profile_evidence',
                   'credential_consents', 'notice_contacts', 'notice_outbox', 'revocation_codes'):
         ctx.get(table, 'credential', ids)

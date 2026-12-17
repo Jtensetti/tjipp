@@ -12,8 +12,10 @@ import subprocess
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
-from identity import IdentityVault, VerifiedDocument, sqlite_key_history
+from identity import IdentityVault, VerifiedDocument, sqlite_key_history, passport_evidence, current_passport_policy
 import acceptance_journal
+import meeting
+import meeting_store
 from federation_parties import SANDBOX_PARTIES, sandbox_purpose, sandbox_identity
 
 ROOT = Path(__file__).parent
@@ -38,6 +40,23 @@ class SecurityCodeError(ValueError):
 def security_code(value):
     if not isinstance(value, str) or not re.fullmatch('[0-9]{6}', value): raise ValueError('security code format')
     return value
+
+def needs_code_binding(action, verification):
+    return action == 'set-pin' or (action in ('approve', 'sign') and verification == 'pin')
+
+
+def execution_bytes(raw, envelope, request):
+    """Match the native holder transcript. Only the original challenge is retained."""
+    if not needs_code_binding(envelope['action'], envelope.get('verification')):
+        if any(field in request for field in ('pin', 'newPin', 'codeNonce')):
+            raise ValueError('unexpected code fields')
+        return raw
+    nonce = request.get('codeNonce')
+    if envelope['version'] != 2 or not isinstance(nonce, str) or not re.fullmatch('[0-9a-f]{64}', nonce):
+        raise ValueError('signed security code required')
+    fields = [security_code(request[k]).encode('ascii') if k in request else b'' for k in ('pin', 'newPin')]
+    return b'Tjipp-Wallet-Code-v2\0' + raw + b'\0' + bytes.fromhex(nonce) + b'\0' + b'\0'.join(fields)
+
 
 def weak_security_code(code, birth_mrz=None):
     """Codes a thief tries first: one digit, runs, repeated patterns and the passport birth date."""
@@ -80,6 +99,7 @@ def identifier(value):
 
 
 class Wallet:
+    meetings = None
     def __init__(self, path, origin, clock=time.time, crypto=device_crypto, vault_runner=None, revocation=None, notifications=False):
         self.path, self.origin, self.clock, self.crypto = Path(path).absolute(), origin, clock, crypto
         self.revocation = revocation
@@ -108,6 +128,7 @@ class Wallet:
         self.document_links_enabled = True  # SQLite pilot; PostgreSQL has a separate schema/approval path.
         self.vault = IdentityVault(self.path.with_suffix('.identity-key'), runner=vault_runner)
         with self.transaction() as db:
+            upgrading = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='credentials'").fetchone()
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS credentials (
                     id TEXT PRIMARY KEY, public_key TEXT UNIQUE NOT NULL,
@@ -126,6 +147,11 @@ class Wallet:
                     credential TEXT PRIMARY KEY REFERENCES credentials(id),
                     person TEXT NOT NULL REFERENCES persons(id), version TEXT UNIQUE NOT NULL,
                     sealed TEXT NOT NULL, verified INTEGER NOT NULL, document_expires INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS passport_evidence (
+                    credential TEXT PRIMARY KEY REFERENCES profiles(credential) ON DELETE CASCADE,
+                    policy TEXT NOT NULL, signer_key TEXT NOT NULL, anchor_key TEXT NOT NULL,
+                    cms_digest TEXT NOT NULL, cms_signature TEXT NOT NULL, signer_signature TEXT NOT NULL, anchor_signature TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS passport_issuance (id INTEGER PRIMARY KEY CHECK(id=1), policy TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)));
                 CREATE TABLE IF NOT EXISTS document_links (
                     document_tag TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES persons(id));
                 CREATE TABLE IF NOT EXISTS retired_documents (document_tag TEXT PRIMARY KEY);
@@ -156,6 +182,7 @@ class Wallet:
                     document_expires INTEGER NOT NULL, purged INTEGER NOT NULL);
             ''')
             db.execute('CREATE TABLE IF NOT EXISTS biometric_failures (document_tag TEXT NOT NULL, time INTEGER NOT NULL)')
+            db.execute("INSERT OR IGNORE INTO passport_issuance VALUES(1,?,?)", ('60607fd9358f61e1b51d13448638eb2a37d3149285c7121610181a1237f2fcd0', 0 if upgrading else 1))
             db.execute('CREATE TABLE IF NOT EXISTS enrollment_quarantine (id INTEGER PRIMARY KEY CHECK(id=1), until_epoch INTEGER NOT NULL CHECK(until_epoch>=0))')
             # Security code: HMAC with the separate identity key; the database alone does not reveal the 6 digits.
             db.execute('''CREATE TABLE IF NOT EXISTS security_codes (credential TEXT PRIMARY KEY REFERENCES credentials(id),
@@ -221,7 +248,7 @@ class Wallet:
         if self.state(row) != 'ACTIVE': raise ValueError('credential inactive')
         return row
 
-    def enroll(self, public_key, document=None, *, acceptance_receipt=None):
+    def enroll(self, public_key, document=None, *, acceptance_receipt=None, meeting_read_at=None):
         if document is not None:
             if not isinstance(document, VerifiedDocument): raise ValueError('verified document required')
             document.require_current_revocation(self.clock())
@@ -229,6 +256,11 @@ class Wallet:
         der = base64.b64decode(public_key, validate=True)
         self.crypto('validate', publicKey=public_key)
         ident = hashlib.sha256(der).hexdigest()
+        metadata = None
+        if meeting_read_at is not None:
+            if self.meetings is None or document is None:
+                raise ValueError('meeting registration unavailable')
+            metadata = self.meetings.evidence(ident, document, meeting_read_at)
         with self.transaction() as db:
             self.enrollment_open(db)
             if db.execute('SELECT 1 FROM erasure_subjects WHERE credential=?', (ident,)).fetchone():
@@ -261,8 +293,17 @@ class Wallet:
                 sealed = self.vault.crypt('seal', ident, person_id, document.profile())
                 db.execute('INSERT INTO profiles VALUES(?,?,?,?,?,?)',
                     (ident, person_id, secrets.token_hex(32), json.dumps(sealed), int(self.clock()), expiry))
+                evidence = passport_evidence(document.evidence)
+                db.execute('INSERT INTO passport_evidence VALUES(?,?,?,?,?,?,?,?)',
+                           (ident, evidence['policy'], evidence['signerKey'], evidence['anchorKey'], evidence['cmsDigest'],
+                            evidence['cmsSignature'], evidence['signerSignature'], evidence['anchorSignature']))
                 if getattr(self, 'document_links_enabled', False):
                     db.execute('INSERT INTO profile_documents VALUES(?,?)', (ident, tag))
+                if metadata is not None:
+                    profile = db.execute('SELECT * FROM profiles WHERE credential=?', (ident,)).fetchone()
+                    meeting_store.store(db, self.vault, profile, document.portrait, metadata)
+                    self.meetings.verify_evidence(metadata['proof'], metadata['query'], int(self.clock()))
+                    if expiry <= self.clock(): raise ValueError('expired document')
             # Recheck after profile encryption; expiry during work must roll back
             # the entire enrollment, including PostgreSQL's inherited path.
             if document is not None: document.require_current_revocation(self.clock())
@@ -290,6 +331,9 @@ class Wallet:
         expires = int(self.clock())+hours*3600
         profile = db.execute('SELECT * FROM profiles WHERE credential=?', (ident,)).fetchone()
         if profile is not None:
+            proof = db.execute('SELECT policy FROM passport_evidence WHERE credential=?', (ident,)).fetchone()
+            if proof is None or proof['policy'] != current_passport_policy():
+                raise ValueError('new passport proof required')
             if db.execute('''SELECT 1 FROM retired_documents r JOIN profile_documents p
                              ON r.document_tag=p.document_tag WHERE p.credential=?''', (ident,)).fetchone():
                 raise ValueError('replaced document cannot be reused')
@@ -313,6 +357,9 @@ class Wallet:
         # Persist remotely first: a local rollback may deny service but must never
         # undo a revocation. Repeating this call is safe, including after restore.
         if getattr(self, 'revocation', None) is not None: self.revocation.revoke(ident)
+        if isinstance(db, sqlite3.Connection):
+            meeting_store.remove(db, ident)
+            if self.meetings is not None: self.meetings.forget(ident)
         if row['state'] != 'REVOKED':
             db.execute('UPDATE credentials SET state=? WHERE id=?', ('REVOKED', ident))
             db.execute("UPDATE requests SET state='CANCELLED' WHERE credential=? AND state IN ('PENDING','APPROVED')", (ident,))
@@ -339,6 +386,9 @@ class Wallet:
         return BIOMETRIC_ATTEMPTS-used-1
 
     def enrollment_open(self, db):
+        control = db.execute('SELECT policy,enabled FROM passport_issuance WHERE id=1').fetchone()
+        if not control or not control['enabled'] or control['policy'] != current_passport_policy():
+            raise EnrollmentQuarantine('passport issuance is on hold')
         row = db.execute('SELECT until_epoch FROM enrollment_quarantine WHERE id=1').fetchone()
         if row is not None and row['until_epoch'] > self.clock():
             raise EnrollmentQuarantine('enrollment paused after restore')
@@ -388,6 +438,10 @@ class Wallet:
             row = db.execute('SELECT subject FROM enrollment_consents WHERE id=?', (receipt,)).fetchone()
             if row is None or row[0] != who: raise ValueError('withdrawal subject')
             acceptance_journal.withdraw(db, receipt, int(self.clock()))
+            if isinstance(db, sqlite3.Connection) and db.execute(
+                    'SELECT 1 FROM credential_consents WHERE credential=? AND receipt=?', (who,receipt)).fetchone():
+                meeting_store.remove(db, who)
+                if self.meetings is not None: self.meetings.forget(who)
         return {'withdrawn': True, 'receipt': receipt}
 
     def start_request(self, ident):
@@ -442,15 +496,22 @@ class Wallet:
     def challenge(self, request):
         if not isinstance(request, dict) or set(request) != {'credentialId', 'action', 'requestId'}: raise ValueError('fields')
         ident, action, req = identifier(request['credentialId']), request['action'], request['requestId']
-        if action not in ('snapshot', 'inspect', 'approve', 'sign', 'reject', 'revoke', 'set-pin'): raise ValueError('action')
+        in_person = action in meeting.ACTIONS
+        if in_person:
+            if self.meetings is None and not (action == 'meeting-delete' and type(self) is Wallet and req is None):
+                raise ValueError('meeting unavailable')
+        elif action not in ('snapshot', 'inspect', 'approve', 'sign', 'reject', 'revoke', 'set-pin'):
+            raise ValueError('action')
         if action == 'set-pin' and not getattr(self, 'security_codes_supported', True): raise ValueError('security codes unavailable')
         if action in ('inspect', 'approve', 'sign', 'reject'): identifier(req)
-        elif req is not None: raise ValueError('unexpected request')
+        elif not in_person and req is not None: raise ValueError('unexpected request')
         with self.transaction() as db:
             self.credential(db, ident)
             if action == 'set-pin': self.verified_profile(db, ident)
             target = None; federation = False
-            if req is not None:
+            if in_person:
+                if self.meetings is not None: target = self.meetings.challenge(db, ident, action, req)
+            elif req is not None:
                 self.active(db, ident)
                 target = db.execute("SELECT * FROM requests WHERE id=? AND credential=? AND state='PENDING' AND expires>?",
                     (req, ident, self.clock())).fetchone()
@@ -462,10 +523,12 @@ class Wallet:
                 if target is None: raise ValueError('request unavailable')
             signing = federation and self.federation_sign_message(target) is not None
             disclosure = self.federation_description(target) if federation else {'relyingParty': RP_NAME, 'purpose': PURPOSE}
+            if in_person: disclosure = target
             # A signing request needs the separate signing action; login approval cannot sign.
             if (action == 'approve' and signing) or (action == 'sign' and not signing): raise ValueError('action')
             challenge = secrets.token_hex(32)
             expires = int(self.clock())+60
+            if in_person and target: expires = min(expires, target['expiresAt'])
             payload = {'version': 1, 'origin': self.origin, 'credentialId': ident, 'action': action,
                 'requestId': req, 'challengeId': challenge, 'expiresAt': expires,
                 'relyingParty': disclosure['relyingParty'] if target is not None and action != 'inspect' else None,
@@ -474,6 +537,8 @@ class Wallet:
             if signing and action != 'inspect': payload['signMessage'] = self.federation_sign_message(target)
             # The holder's signed consent names the verification the service asked for.
             if federation and self.federation_level(target) == 'pin' and action != 'inspect': payload['verification'] = 'pin'
+            if needs_code_binding(action, payload.get('verification')):
+                payload['version'] = 2
             raw = json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()
             self.store_challenge(db, challenge, raw, payload, expires, federation)
             return {'id': challenge, 'signingInput': base64.b64encode(raw).decode()}
@@ -488,9 +553,10 @@ class Wallet:
 
     def execute(self, request):
         if (not isinstance(request, dict) or not {'challengeId', 'signature'} <= set(request)
-                or set(request) - {'challengeId', 'signature', 'pin', 'newPin'}): raise ValueError('fields')
+                or set(request) - {'challengeId', 'signature', 'pin', 'newPin', 'codeNonce'}): raise ValueError('fields')
         challenge = identifier(request['challengeId'])
         failure = None
+        update = status = None
         with self.lock:
             pending = self.take_challenge(challenge) # Consume before every failure.
             if pending is None or pending['expires'] <= self.clock(): raise ValueError('challenge unavailable')
@@ -502,7 +568,8 @@ class Wallet:
             with self.transaction() as db:
                 row = self.credential(db, ident)
                 if pending['expires'] <= self.clock(): raise ValueError('challenge unavailable')
-                self.crypto('verify', publicKey=row['public_key'], payload=base64.b64encode(pending['payload']).decode(), signature=signature)
+                signed = execution_bytes(pending['payload'], payload, request)
+                self.crypto('verify', publicKey=row['public_key'], payload=base64.b64encode(signed).decode(), signature=signature)
                 if action in ('approve', 'sign', 'reject'):
                     self.active(db, ident)
                     decision = 'REJECTED' if action == 'reject' else 'APPROVED'
@@ -532,9 +599,22 @@ class Wallet:
                     failure = self.set_security_code(db, ident, request.get('pin'), request.get('newPin'))
                 elif 'pin' in request or 'newPin' in request: raise ValueError('fields')
                 elif action == 'revoke': self._revoke(db, ident)
+                elif action in meeting.ACTIONS:
+                    if pending['expires'] <= self.clock(): raise ValueError('challenge expired')
+                    if action == 'meeting-delete' and self.meetings is None and type(self) is Wallet:
+                        meeting_store.remove(db, ident)
+                    elif self.meetings is None:
+                        raise ValueError('meeting unavailable')
+                    else:
+                        status, update = self.meetings.apply(db, payload)
                 # Commit a refused code without another key-service call: an outage
                 # while opening the snapshot must not roll back a counted failure.
                 snapshot = self.snapshot(db, ident) if failure is None else None
+                if action in meeting.ACTIONS and action != 'meeting-delete':
+                    if (snapshot['state'] != 'ACTIVE' or pending['expires'] <= self.clock()
+                            or status and status['expiresAt'] <= self.clock()):
+                        raise ValueError('meeting unavailable')
+                    if status: snapshot['meeting'] = status
                 if action == 'inspect':
                     self.active(db, ident)
                     if pending['federation']:
@@ -543,6 +623,9 @@ class Wallet:
                             (payload['requestId'], self.clock())).fetchone()
                         if target is None: raise ValueError('request unavailable')
                         snapshot['requests'] = [self.federation_description(target)] + snapshot['requests'][:4]
+            if update is not None:
+                key, session = update
+                self.meetings.sessions[key] = session
             # Raised only after commit: a wrong code is counted even though the decision is refused.
             if failure is not None: raise failure
             return snapshot
@@ -609,7 +692,8 @@ class Wallet:
                 'attemptsRemaining': SECURITY_CODE_ATTEMPTS-(stored['failures'] if stored else 0)}
         return {'credentialId': ident, 'state': state, 'createdAt': row['created'], 'expiresAt': row['expires'], 'identity': identity,
             'requests': requests, 'events': events, 'environment': 'PRIVATE_PILOT', 'legalIdentityIssued': False,
-            'revocationCode': revocation_code, 'securityCode': code}
+            'revocationCode': revocation_code, 'securityCode': code,
+            **({'hasMeetingPortrait': meeting_store.exists(db, ident)} if isinstance(db, sqlite3.Connection) else {})}
 
     def security_code_status(self, db, ident):
         return db.execute('SELECT failures,locked FROM security_codes WHERE credential=?', (ident,)).fetchone()

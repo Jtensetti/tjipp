@@ -53,6 +53,16 @@ def backup(wallet, destination):
     return backup_database(wallet.path, destination)
 
 
+def _discard_meeting_portraits(db):
+    # Restores revoke every credential. A backup must not resurrect a withdrawn image.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_portraits'").fetchone():
+        validate_snapshot_schema(db)
+        db.execute('PRAGMA secure_delete=ON')
+        if db.execute('PRAGMA secure_delete').fetchone()[0] != 1:
+            raise ValueError('secure deletion unavailable')
+        db.execute('DELETE FROM meeting_portraits')
+
+
 def backup_database(source, destination):
     """Take a SQLite snapshot without opening a Wallet or changing its schema."""
     source = Path(source).absolute()
@@ -65,6 +75,8 @@ def backup_database(source, destination):
         os.close(fd)
         with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True)) as db, closing(sqlite3.connect(target)) as output:
             db.backup(output)
+            _discard_meeting_portraits(output)
+            output.commit()
             if output.execute('PRAGMA integrity_check').fetchone()[0] != 'ok': raise ValueError('Integrity check')
         # Also retain a requirement enabled while the snapshot was being taken.
         if continuity_required(source) or required: save_continuity_requirement(target)
@@ -159,11 +171,14 @@ def restore(source, destination, identity_key=None, *, require_continuity=False,
             db.execute('PRAGMA synchronous=FULL')
             db.execute('BEGIN IMMEDIATE')
             # This also upgrades older backups which predate the attempt ledger.
+            db.execute("CREATE TABLE IF NOT EXISTS passport_issuance(id INTEGER PRIMARY KEY CHECK(id=1), policy TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
+            db.execute("INSERT INTO passport_issuance VALUES(1,?,0) ON CONFLICT(id) DO UPDATE SET enabled=0", ('60607fd9358f61e1b51d13448638eb2a37d3149285c7121610181a1237f2fcd0',))
             db.execute('CREATE TABLE IF NOT EXISTS enrollment_quarantine (id INTEGER PRIMARY KEY CHECK(id=1), until_epoch INTEGER NOT NULL CHECK(until_epoch>=0))')
             db.execute('INSERT INTO enrollment_quarantine VALUES(1,?) ON CONFLICT(id) DO UPDATE SET until_epoch=max(enrollment_quarantine.until_epoch,excluded.until_epoch)',
                 (int(time.time())+86400,))
             db.execute("INSERT INTO events(credential,kind,time,request) SELECT id,'REVOKED',?,NULL FROM credentials WHERE state!='REVOKED'", (int(time.time()),))
             db.execute("UPDATE credentials SET state='REVOKED'")
+            _discard_meeting_portraits(db)
             db.execute("UPDATE requests SET state='CANCELLED' WHERE state IN ('PENDING','APPROVED')")
             db.execute("UPDATE federation_requests SET state='CANCELLED' WHERE state IN ('PENDING','APPROVED')")
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='registry_bindings'").fetchone():

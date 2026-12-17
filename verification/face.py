@@ -16,12 +16,10 @@ class FaceRejected(ValueError):
     pass
 
 def pose_ratio(face):
-    """Signed horizontal nose offset from the eye midpoint, along the eye line, in inter-eye distances.
+    """Nose offset from the eye midpoint, in inter-eye distances.
 
-    A real head turn moves the protruding nose tip relative to the eyes (parallax). A photo or screen that is
-    turned or tilted keeps the nose between the eyes, because all five landmarks lie in one plane.
-    In an unmirrored front-camera image a turn to the subject's right gives a negative value.
-    YuNet landmark order: subject's right eye, left eye, nose tip, right and left mouth corner.
+    A turned head moves the nose (parallax); a turned photo keeps it between the eyes.
+    Negative = turn to the subject's right in an unmirrored front-camera image.
     """
     values = np.asarray(face, dtype=np.float64)
     if values.shape != (15,) or not np.isfinite(values).all(): raise FaceRejected('FACE_QUALITY_REJECTED')

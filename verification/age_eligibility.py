@@ -1,9 +1,7 @@
-"""Conservative 18+ eligibility from an authenticated stored passport profile.
+"""18+ check on an authenticated stored passport profile.
 
-This policy is not identity or credential verification. The caller must obtain
-the profile from the authenticated profile store, enforce active credential and
-current evidence/revocation checks, and choose the service's trusted UTC date.
-Never call it on passport fields supplied by a relying party or a browser.
+Never call it with fields from a relying party or browser; the caller checks
+credential state, revocation and supplies the trusted UTC date.
 """
 
 from collections.abc import Mapping
@@ -12,17 +10,10 @@ import re
 
 
 def eligible_over_18(profile, *, today):
-    """Return only whether every possible, nonfuture MRZ birth date is 18+.
+    """True only if every calendar-valid reading of the two-digit MRZ year is 18+.
 
-    MRZ dates contain a two-digit year. The most recent calendar-valid matching
-    date on or before today gives a conservative lower bound, not the person's
-    actual birth date. Earlier matching centuries cannot make a person younger.
-    This can decline an adult over 100 whose MRZ date also fits a minor.
-
-    A 29 February birth reaches the threshold on 1 March in a non-leap year.
-    The document must expire after today; expiry today is conservatively denied.
-    Invalid/missing fields raise ValueError. No personal number is interpreted,
-    and no inferred date, age, or other identity attribute is returned.
+    May refuse someone over 100. 29 Feb counts from 1 Mar in non-leap years.
+    The document must expire after today. Raises ValueError on bad fields.
     """
     if not isinstance(profile, Mapping) or type(today) is not date:
         raise ValueError('authenticated profile and trusted calendar date required')

@@ -77,6 +77,7 @@ def sweep_sessions(reference,stopped,interval):
 
 
 class NativeSessions:
+    attestation_flag = 'appAttest'
     def __init__(self,attest,passport,matcher,pad,clock=time.monotonic,wallet=None,chip_factory=None,biometrics=None,
                  pose_order=random_pose_order,pose_direction=False,pose_enforced=True,wall_clock=time.time,enrollment_policy=None,
                  cleanup_interval=5):
@@ -149,13 +150,15 @@ class NativeSessions:
             'publicKey':result['publicKey'],'nonce':secrets.token_urlsafe(32),'signCount':0})
         self.keep(ident,pending)
         return {'id':ident,'nonce':pending['nonce']}
-    def signed(self,request,pending,limit):
-        raw=base64.b64decode(request['payload'],validate=True)
-        if len(raw)>limit or not isinstance(request['assertion'],str) or len(request['assertion'])>10000:raise ValueError('size')
+    def verify_assertion(self,request,pending,raw):
         checked=self.attest.check('assertion',assertion=request['assertion'],payload=request['payload'],
             publicKey=pending['publicKey'],signCount=pending['signCount'])
         if type(checked['signCount']) is not int or checked['signCount']<=pending['signCount']:raise ValueError('counter')
         pending['signCount']=checked['signCount']
+    def signed(self,request,pending,limit):
+        raw=base64.b64decode(request['payload'],validate=True)
+        if len(raw)>limit or not isinstance(request['assertion'],str) or len(request['assertion'])>10000:raise ValueError('size')
+        self.verify_assertion(request,pending,raw)
         data=json.loads(raw,object_pairs_hook=unique_object)
         if not isinstance(data,dict) or data.get('id')!=request['id'] or data.get('nonce')!=pending['nonce']:
             raise ValueError('capture binding')
@@ -163,7 +166,10 @@ class NativeSessions:
     @session_operation
     def notice(self,request):
         if request or self.enrollment_policy is None:raise ValueError('enrollment policy required')
-        return self.enrollment_policy.public()
+        response = self.enrollment_policy.public()
+        if self.pose_enforced and getattr(self.wallet, 'meetings', None) is not None:
+            response['meetingPortraitAvailable'] = True
+        return response
     @session_operation
     def consent(self,request):
         if set(request)!={'id','payload','assertion','deviceProof'}:raise ValueError('fields')
@@ -175,7 +181,7 @@ class NativeSessions:
         self.enrollment_policy.acceptance(data['acceptance'])
         if not isinstance(request['deviceProof'],str) or len(request['deviceProof'])>256:
             raise ValueError('device proof size')
-        # The Secure Enclave key signs the exact App Attest-bound choice bytes.
+        # Verify the device signature over the exact attested choice bytes.
         # A substituted public key cannot be enrolled by an attested app instance.
         self.wallet.crypto('verify',publicKey=data['devicePublicKey'],payload=request['payload'],
             signature=request['deviceProof'])
@@ -204,6 +210,12 @@ class NativeSessions:
         if self.chip_factory is None:raise ValueError('server chip authentication required')
         data=self.signed(request,pending,3_000_000)
         expected={'id','nonce','sod','dg1','dg2','dg14'}
+        if 'meetingPortrait' in data:
+            if (data['meetingPortrait'] is not True or 'devicePublicKey' not in data
+                    or getattr(self.wallet, 'meetings', None) is None or not self.pose_enforced):
+                raise ValueError('meeting enrollment unavailable')
+            expected.add('meetingPortrait')
+            pending['meetingReadAt'] = int(self.wall_clock())
         if 'devicePublicKey' in data:
             expected.add('devicePublicKey')
             if self.wallet is None:raise ValueError('wallet not configured')
@@ -304,9 +316,10 @@ class NativeSessions:
         if passed and pending['devicePublicKey'] is not None:
             enrollment = ({'acceptance_receipt': pending['acceptanceReceipt']}
                 if self.enrollment_policy is not None else {})
+            if 'meetingReadAt' in pending: enrollment['meeting_read_at'] = pending['meetingReadAt']
             credential = self.wallet.enroll(pending['devicePublicKey'], document, **enrollment)
         # No raw scores to the client: they would be an oracle for tuning a presentation or morphing attack.
-        return {'checksPassed':passed,'passiveAuthentication':True,'appAttest':True,
+        return {'checksPassed':passed,'passiveAuthentication':True,self.attestation_flag:True,
             'chipAuthentication':'SERVER_VERIFIED_CA','revocation':document.revocation,
             'poseCheck':'PASSED' if pose_passed else 'FAILED',
             'policy':'EXPERIMENTAL_0.5_FACE_0.8_PAD_POSE_V1','issuanceEnabled':False,'credential':credential,

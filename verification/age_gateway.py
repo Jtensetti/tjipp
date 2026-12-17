@@ -1,8 +1,6 @@
-"""Age-only RP sessions, separate from the identity registry and credential issuer.
+"""Age-only RP sessions, separate from the identity registry.
 
-The configured backend verifies credentials. Browser data is never an age verdict.
-This single-process integration keeps short-lived state in memory and fails closed
-on restart. It has no subject, device identifier, birth date or identity database.
+State is in memory and is lost on restart. Browser data is never an age verdict.
 """
 from dataclasses import dataclass
 import hashlib
@@ -95,11 +93,9 @@ class Session:
 
 
 class AgeGateway:
-    """Only the RP's authenticated server can create/consume a session.
+    """Sessions are created and consumed only by the RP's authenticated server.
 
-    The RP keeps binding in its own browser session, never in a URL or wallet
-    request. The browser receives only presentation. A VERIFIED UI result is
-    informational; consume() is the one-use authorization decision.
+    consume() is the one-use decision; a VERIFIED UI result is informational.
     """
     TTL = 120
     MAX_SESSIONS = 256

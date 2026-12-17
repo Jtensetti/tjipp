@@ -166,7 +166,9 @@ class NativeHTTPTests(unittest.TestCase):
             'Origin':origin or self.origin,'X-CSRF-Token':self.token})
         try:
             with urlopen(request) as response:return response.status,json.load(response)
-        except HTTPError as error:return error.code,json.load(error)
+        except HTTPError as error:
+            with error:
+                return error.code, json.load(error)
     def begin(self):
         from test_chip_fixture import signed
         code,start=self.post('/native/start',{});self.assertEqual(200,code)

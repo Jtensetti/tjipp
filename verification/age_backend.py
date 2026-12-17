@@ -1,16 +1,9 @@
-"""Bounded adapter to the EC's separately operated OpenID4VP verifier.
+"""Adapter to the EC's OpenID4VP age verifier (av-srv-verifier-endpoint 787089b).
 
-API source: eu-digital-identity-wallet/av-srv-verifier-endpoint at
-787089b7239e39dceaf31c0274d9de745b880194. This module does not validate CBOR,
-COSE, holder signatures or ZK proofs itself. It requires the pinned service
-with alwaysAcceptWalletResponse=false and, for this ordinary OpenID4VP flow,
-mdoc.redirectUriClientIdInDeviceAuthHandover=false. The operator supplies
-trusted issuer certificates, never the browser or a tenant.
-
-The utility endpoint alone does NOT verify holder/session binding. It is
-used only to extract the very same proof already validated by that service's
-strict session path. The API boundary and negative tests are not a live
-wallet interoperability or independent cryptographic conformance test.
+The service does all CBOR/COSE/signature checks and must run with
+alwaysAcceptWalletResponse=false and
+mdoc.redirectUriClientIdInDeviceAuthHandover=false. Issuer trust comes from the operator only.
+The utility endpoint is used only to re-read a proof the strict session path already accepted.
 """
 from dataclasses import dataclass
 import json
@@ -93,15 +86,11 @@ class _Transaction:
 
 
 class EuAgeVerifierBackend:
-    """One fixed HTTPS verifier, pinned issuer trust and one-use transactions.
+    """One pinned HTTPS verifier, one-use transactions.
 
     begin(origin, nonce) -> {backend_id, authorization_request}
-    poll(backend_id, nonce) -> None (pending), bool (verified age assertion)
-
-    ``transport`` is an optional test seam: (method, path, body, content_type)
-    -> (HTTP status, raw bytes). Production uses strict TLS HTTP framing,
-    bounded bodies and no redirects. API and public wallet routes must share
-    base_url; protect /ui and /utilities from public access independently.
+    poll(backend_id, nonce) -> None while pending, else bool
+    Keep /ui and /utilities on the verifier off the public internet.
     """
     supports_dc_api = False
     TTL = 120

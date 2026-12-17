@@ -35,14 +35,19 @@ for key,name in sets.items():
         deps=ref('dep/'+key)+','
     producttype={'app':'application','unit':'bundle.unit-test','ui':'bundle.ui-testing'}[key]
     packages=f'packageProductDependencies = ({ref("nfcproduct")},);' if key=='app' else ''
-    add('target/'+key,f'isa = PBXNativeTarget; buildConfigurationList = {ref("configlist/"+key)}; buildPhases = ({ref("sources/"+key)},{ref("frameworks/"+key)},{ref("resources/"+key)},); buildRules = (); dependencies = ({deps}); name = {name}; {packages} productName = {name}; productReference = {ref("product/"+key)}; productType = "com.apple.product-type.{producttype}";')
+    pinphase = ''
+    if key == 'app':
+        check = 'if [ "$PLATFORM_NAME" = iphoneos ] && [ "$CONFIGURATION" = Release ]; then /usr/bin/python3 "$SRCROOT/scripts/transport_pins.py" verify "$TARGET_BUILD_DIR/$INFOPLIST_PATH"; fi'
+        add('pincheck', f'isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = ("$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)", "$(SRCROOT)/scripts/transport_pins.py",); outputPaths = (); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = {quoted(check)};')
+        pinphase = ref('pincheck')+','
+    add('target/'+key,f'isa = PBXNativeTarget; buildConfigurationList = {ref("configlist/"+key)}; buildPhases = ({ref("sources/"+key)},{ref("frameworks/"+key)},{ref("resources/"+key)},{pinphase}); buildRules = (); dependencies = ({deps}); name = {name}; {packages} productName = {name}; productReference = {ref("product/"+key)}; productType = "com.apple.product-type.{producttype}";')
     for config in ['Debug','Release']:
         settings='IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = 1; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; '
         settings+=f'PRODUCT_BUNDLE_IDENTIFIER = se.openid.{name}; PRODUCT_NAME = "$(TARGET_NAME)"; '
         settings+='LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"; '
         if config=='Debug':settings+='SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf; ONLY_ACTIVE_ARCH = YES; '
         else:settings+='SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; '
-        if key=='app':settings+='MARKETING_VERSION = 0.2.0; CURRENT_PROJECT_VERSION = 114; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; INFOPLIST_FILE = PassportCapture/Info.plist; CODE_SIGN_ENTITLEMENTS = PassportCapture/PassportCapture.entitlements; '
+        if key=='app':settings+='MARKETING_VERSION = 0.2.0; CURRENT_PROJECT_VERSION = 118; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-skog AppIcon-aprikos AppIcon-lera AppIcon-sol AppIcon-lavendel AppIcon-ros AppIcon-grafit"; INFOPLIST_FILE = PassportCapture/Info.plist; CODE_SIGN_ENTITLEMENTS = PassportCapture/PassportCapture.entitlements; '
         if key=='app':settings+=f'APP_ATTEST_ENVIRONMENT = {"development" if config == "Debug" else "production"}; '
         else:settings+='GENERATE_INFOPLIST_FILE = YES; '
         if key=='unit':settings+='TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PassportCapture.app/PassportCapture"; BUNDLE_LOADER = "$(TEST_HOST)"; '

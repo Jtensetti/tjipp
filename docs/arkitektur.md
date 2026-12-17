@@ -74,6 +74,8 @@ Ett annat pass med samma namn och födelsedatum slås inte ihop med ett
 befintligt ID. Passförnyelse kräver [registerbindning](drift/registerbindning.md),
 som ännu saknar registeranslutning.
 
+[ID på plats](id-pa-plats.md) är ett frivilligt tillägg: originalbilden lagras krypterad separat och lämnas bara ut till en behörig kontrollant, aldrig i inloggnings- eller underskriftssvar.
+
 ## Lagring
 
 - Profil och passfoto krypteras med AES-256-GCM.

@@ -11,6 +11,7 @@ Testantal från äldre revisioner används inte som bevis för den aktuella.
 | Pass, modeller, register och federation | [Verifierarens tester](../verification/README.md#tester). Linux x86_64 och låsta beroenden. |
 | SAML, WebAuthn och dokumentunderskrift | [Protokolllabbens tester](../prototype/README.md#tester-och-beroenden) och [protokollbevis](provningsunderlag.md). JDK, Node och Chromium. |
 | Åldersverifiering | [Avgränsad verifierarintegration](aldersverifiering.md#tester). Python och Node; verifierare och plånbok ersätts av testdubblar i integrationsproven. |
+| Kommunpaket och ombud | [HTTPS- och policyprov](kommunintegration.md). Publik klient, lokal TLS, syntetiska mdoc-bevis och separat ombudskälla. |
 | iPhone | [Bygge och simulatorprov](../ios/README.md#test). macOS och Xcode. |
 | Pilotcontainer | [Drift- och kapacitetsprov](../deployment/README.md#drift-och-kapacitet) samt [export/import av image](../deployment/build/README.md). |
 | PostgreSQL och OpenBao | [Registertester](../deployment/cluster/README.md#tester). Isolerade syntetiska register. |

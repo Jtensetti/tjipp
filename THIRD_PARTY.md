@@ -9,8 +9,7 @@ Underhålls- och sårbarhetsuppgifter nedan avser dessa kontrolltillfällen.
 Maven-grafens JAR-artefakter är låsta med version och SHA-256 i
 [dependencies.lock.json](prototype/dependencies.lock.json).
 [CycloneDX-SBOM](prototype/evidence/bom.json) innehåller paket och deklarerade
-licenser; [OSV-resultatet](prototype/evidence/osv.json) innehåller den daterade
-sårbarhetskontrollen. npm-paketen låses med integritetshash i respektive
+licenser. Sårbarheter kontrolleras med OSV i CI vid varje körning. npm-paketen låses med integritetshash i respektive
 `package-lock.json`. Python- och Swift-lås beskrivs i
 [verification/THIRD_PARTY.md](verification/THIRD_PARTY.md).
 
@@ -154,7 +153,7 @@ Upstream-SBOM har 458 komponentposter och sparas i CI-artefakten; den saknar
 licensdeklarationer per komponent och utgör inte en fullständig licensrevision.
 Vid eventuell egen distribution av verktyget krävs separat transitiv licensgranskning.
 
-### Debianbas, kontrollerad 2026-10-30
+### Debianbas, kontrollerad 2026-12-04
 
 Båda serverimages använder den officiella `python:3.12.16-slim-trixie`.
 Indexdigest, amd64-manifest och receptrevision finns i
@@ -163,8 +162,10 @@ Indexdigest, amd64-manifest och receptrevision finns i
 anger [receptrevision 3d7e95597e56a415d9e4abc0f15877e005d2cb2e](https://github.com/docker-library/python/blob/3d7e95597e56a415d9e4abc0f15877e005d2cb2e/3.12/slim-trixie/Dockerfile).
 Receptets [MIT-licens](deployment/build/licenses/docker-library-python-LICENSE.txt)
 bevaras; Debianpaketen har egna licenser under `/usr/share/doc/`.
-Komponenterna omfattar glibc 2.41, OpenSSL 3.5.7, SQLite 3.46.1 och Python
+Komponenterna omfattar glibc 2.41, OpenSSL 3.5.10, liblzma 5.8.5, SQLite 3.46.1 och Python
 3.12.16 med inbäddad Expat 2.9.0. Versionsrevisioner finns i faktisk dpkg-inventering.
+De separata säkerhetsuppdateringarna och motsvarande Debian-källutgåvor finns i
+[bygginstruktionen](deployment/build/README.md#debianpaket-i-applikationsavbildningarna).
 
 Oanvända administrationsverktyg och Pythonmoduler tas bort med en verifierbar
 filmanifest. PyTorchs oanvända native-testprogram tas också bort;
@@ -289,8 +290,7 @@ CBOR-paketen används inte. De 24 installerade paketen omfattar Apache-2.0,
 MIT, BSD-3-Clause, 0BSD och MIT/Zlib. Fullständiga licenstexter och attribution
 finns i `verification/age_wallet/THIRD_PARTY_LICENSES.txt`.
 `sbom.cdx.json` genereras med `npm sbom --sbom-format=cyclonedx --omit=optional`.
-`dependency-audit.json` innehåller resultat från `npm audit --omit=optional --json`;
-CI:s OSV-kontroll omfattar även det nya låset, inklusive valfria paket.
+CI:s OSV-kontroll omfattar låset, inklusive valfria paket.
 Inga källfiler från EU:s EUPL-licensierade referensapp har kopierats in.
 
 Installations- och uppdateringsansvar samt oberoende kryptografisk granskning

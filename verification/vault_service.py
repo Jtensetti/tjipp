@@ -4,7 +4,6 @@ It never returns the raw key. This is local separation, not an HSM: a
 compromised authorized wallet process could still request decryptions.
 """
 import os
-from pathlib import Path
 import signal
 import threading
 import sys

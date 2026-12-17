@@ -1,8 +1,6 @@
-"""Linux x86-64 image-child policy. Install before native imports and input.
+"""Landlock and seccomp for the image worker (Linux x86-64). Install before native imports.
 
-Landlock confines file contents; a seccomp allowlist restricts system calls.
-This does not replace container limits, kernel updates or independent review.
-UAPI references and deployment requirements: docs/drift/bildarbetare.md.
+See docs/drift/bildarbetare.md.
 """
 import ctypes
 import errno

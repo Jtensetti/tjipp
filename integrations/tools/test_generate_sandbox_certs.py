@@ -1,5 +1,4 @@
 """Local safety tests for the disposable, separate federation certificates."""
-import os
 from pathlib import Path
 import shutil
 import stat

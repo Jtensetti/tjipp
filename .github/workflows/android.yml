@@ -1,0 +1,171 @@
+name: Android
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  TJIPP_CI_MIRROR: 'true'
+  JAVA_TOOL_OPTIONS: '-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/'
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash test.sh
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          for attempt in 1 2 3; do
+            if /tmp/gradle-8.11.1/bin/gradle --no-daemon assembleDebug assembleRelease; then
+              break
+            fi
+            test "$attempt" -lt 3 || exit 1
+            sleep $((attempt * 30))
+          done
+          bash reproducible.sh /tmp/gradle-8.11.1/bin/gradle
+          bash signing-test.sh build/outputs/apk/release/*-unsigned.apk
+          bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tjipp-Demo
+          path: android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Android lifecycle on APIs 28, 31, 35 and 36
+        if: github.event_name == 'pull_request'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          for attempt in 1 2 3; do
+            if /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest --stacktrace; then
+              exit 0
+            fi
+            test "$attempt" -lt 3 || exit 1
+            sleep $((attempt * 30))
+          done
+  cross-build:
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            label: ubuntu22
+          - os: ubuntu-24.04
+            label: ubuntu24
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build unsigned release without caches
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          /tmp/gradle-8.11.1/bin/gradle --no-daemon --no-build-cache --no-configuration-cache assembleRelease
+          sha256sum build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tjipp-Release-${{ matrix.label }}
+          path: android/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+  cross-compare:
+    needs: cross-build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Compare independent release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n Tjipp-Release-ubuntu22 -D /tmp/ubuntu22
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n Tjipp-Release-ubuntu24 -D /tmp/ubuntu24
+          first=$(find /tmp/ubuntu22 -type f -name '*.apk' -print -quit)
+          second=$(find /tmp/ubuntu24 -type f -name '*.apk' -print -quit)
+          test -n "$first" && test -n "$second"
+          sha256sum "$first" "$second"
+          cmp "$first" "$second"
+  smoke:
+    needs: preview
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install preview on stock Android
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ matrix.api }}
+          EXPECTED_API: ${{ matrix.api }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n Tjipp-Demo -D /tmp/preview
+          image="system-images;android-$API;default;x86_64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          sdkmanager "$image" emulator
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name test --package "$image" --device pixel_2
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx test
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/emu.log 2>&1 &
+          trap 'tail -40 /tmp/emu.log; adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb install /tmp/preview/*.apk
+          python3 android/smoke.py
+  registration-lab:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: android/lab
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Test unconfigured and synthetic private lab builds
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          gradle=/tmp/gradle-8.11.1/bin/gradle
+          "$gradle" assembleDebug testDebugUnitTest lintDebug
+          "$gradle" assembleRelease testDebugUnitTest lintDebug \
+            -PlabHost=lab.example.test -PlabPort=8765 \
+            -PlabSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+            -PlabBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

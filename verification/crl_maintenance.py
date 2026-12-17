@@ -1,9 +1,4 @@
-"""Validate and atomically install numbered CSCA CRLs; no network or scheduling.
-
-Rollback protection compares with the installed, signed list under a process
-lock. It does not protect against an administrator replacing both state and
-software, or restoring the whole host to an older snapshot.
-"""
+"""Validate and atomically install numbered CSCA CRLs. Refuses rollback to an older list."""
 import argparse
 import base64
 from contextlib import contextmanager
