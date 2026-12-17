@@ -58,7 +58,6 @@ class SubjectAccessTests(unittest.TestCase):
                 db.execute('INSERT INTO notice_contacts VALUES(?,?,?)', (ident, 'contact-'+credential, 'evidence-'+credential))
                 db.execute('INSERT INTO notice_outbox VALUES(?,?,?,?,?,?,?,?)', (credential+'notice', ident, 'contact-'+credential, 'ACTIVATED_V1', NOW, 'QUEUED', 1, 'receipt-'+credential))
                 db.execute('INSERT INTO revocation_codes VALUES(?,?,?,?)', (ident, 'SECRET_REVOCATION_'+credential, 'contact-'+credential, 'evidence-'+credential))
-                db.execute('INSERT INTO test_beta_revocation_codes VALUES(?,?)', (ident, 'SECRET_BETA_REVOCATION_'+credential))
             db.execute('INSERT INTO retired_documents VALUES(?)', ('x'*64,))
             db.execute('INSERT INTO biometric_failures VALUES(?,?)', ('x'*64, NOW))
             db.execute('INSERT INTO biometric_failures VALUES(?,?)', ('y'*64, NOW))
@@ -88,17 +87,11 @@ class SubjectAccessTests(unittest.TestCase):
         self.assertEqual(['d'*64], data['records']['consent_retention_runs'][0]['protectedReceipts'])
         self.assertIs(data['records']['enrollment_consents'][0]['recordedAcceptance']['biometricsAccepted'], True)
         self.assertEqual(2, len(data['records']['events']))
-        self.assertEqual([{'credential': 'a'*64}, {'credential': 'b'*64}], data['records']['test_beta_revocation_codes'])
         self.assertIn('DynamoDB', str(data['notCovered']))
         for forbidden in ('BOB_PRIVATE', 'SECRET_', 'c'*64, 'e'*64, 'y'*64, 'q'*64):
             self.assertNotIn(forbidden, raw.decode())
         self.assertEqual(0o700, self.dest.stat().st_mode & 0o777)
         self.assertEqual(0o600, (self.dest/'case.json').stat().st_mode & 0o777)
-
-    def test_partial_beta_schema_cannot_silently_omit_revocation_data(self):
-        with self.wallet.transaction() as db: db.execute('DROP TABLE test_beta_revocation_codes')
-        with self.assertRaisesRegex(ValueError, 'schema'): self.export()
-        self.assertFalse(self.dest.exists())
 
     def test_missing_old_registration_or_unrelated_person_rejects_without_output(self):
         for ids in (['b'*64], ['a'*64,'b'*64,'c'*64], ['f'*64]):

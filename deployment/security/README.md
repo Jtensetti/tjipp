@@ -17,8 +17,8 @@ skapas automatiskt. Driftansvarig väljer och bekräftar larmmottagare separat.
   ändra kontrollen. Projektets separata arkiv har en annan uppgift.
 - Dagliga DLM-snapshots av den uttryckligen angivna instansens två volymer,
   inklusive rotvolym, 14 uppsättningar. Schemat är 17:00 UTC och körs inom AWS:s
-  schemaläggningsfönster. Betan kör dygnet runt till kampanjslut: anta därför
-  inte att den är stoppad vid kopiering. En volymsnapshot från körande server
+  schemaläggningsfönster. Anta inte att servern är stoppad vid kopiering. En
+  volymsnapshot från körande server
   är kraschkonsekvent och ersätter inte appens konsekventa registerbackup
   eller en återställningsövning. Stoppa inte drift som bieffekt av detta paket.
 - Sexton standardlarm för tre befintliga funktioners fel/throttling, köfördröjning,
@@ -94,8 +94,7 @@ inte separat nyckelförvaring eller skydd mot kapad kontoadministratör. För en
 annan volym, kundhanterad EBS-nyckel eller ändrad serverarkitektur krävs ny
 behörighets- och återställningsprövning; rättigheter ska inte breddas generellt.
 Managementloggen täcker inte applikationens identitetsbeslut, nginx-trafik,
-alla dataläsningar eller alla fel i externa beroenden. Larm för kampanjens
-slutstopp och intern hälsa måste utformas utifrån verkligt driftlöfte.
+alla dataläsningar eller alla fel i externa beroenden. Larm för intern hälsa måste utformas utifrån verkligt driftlöfte.
 
 ## Primärkällor
 

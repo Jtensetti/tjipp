@@ -101,7 +101,7 @@ jobs:
           .venv/bin/python -m unittest -v test_age_gateway test_age_http test_age_backend test_age_eligibility test_age_dc_backend test_age_issuance
           .venv/bin/python -m unittest -v test_enrollment_policy test_acceptance_journal test_enrollment_consent
           .venv/bin/python -m unittest -v test_sqlite_retention test_consent_retention test_subject_access test_subject_erasure
-          .venv/bin/python -m unittest -v test_test_beta test_crl_maintenance
+          .venv/bin/python -m unittest -v test_native_gates test_crl_maintenance
           .venv/bin/python -m unittest -v test_ingress_client
           .venv/bin/python -m unittest -v test_bounded_process test_profile_worker test_worker_confinement
           .venv/bin/python -m unittest discover -s ../deployment/continuity -p 'test_*.py' -v

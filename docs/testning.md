@@ -46,7 +46,7 @@ byggen och behålls i källträdet; gamla fristående testresultat gör det inte
 | iPhone | Nyckelflöde, nätverksgräns, avbrott, registreringsåterhämtning, kameraguide och UI-fixturer. | Secure Enclave, App Attest, NFC, Face ID och fysisk användbarhet. |
 | Livscykel | Aktivering enligt valt läge, utgång, spärr, engångsbruk och nyckelbyte. | Aktuell serverkonfiguration och sammanhängande telefonprov. |
 | Registreringsval | Exakt text, separata val, signerade kvitton, återkallelse och utgång under automatisk aktivering. | Beslutad information, faktisk app-/serverkombination och deltagarnas tidigare registreringar. |
-| Datahantering | Avgränsade personutdrag, hemliga fält uteslutna, beslutsbunden radering och återspelning vid restore, även i TestFlight-registret. | Riktiga ärenden, lagringstider, externa kopior och operativ återläsning. |
+| Datahantering | Avgränsade personutdrag, hemliga fält uteslutna, beslutsbunden radering och återspelning vid restore. | Riktiga ärenden, lagringstider, externa kopior och operativ återläsning. |
 | Bildarbetare | Formatgränser, resursbudget, pipe-/tidsgränser och Linux fil-/systemanropsisolering. | Faktisk värdkärna och oberoende angreppsprov. |
 | Betans processer | Nyckel-/aviseringssocket, nekade operationer, avbrott utan reservnyckel och leveranskontroll av UID/grupper/monteringar. | Faktiskt ägarskap och innehåll i värdens kataloger samt administrativ rollseparation. |
 | SAML/OIDC | Signatur, mottagare, state, nonce, PKCE, klientintyg, tider, återspelning, nekande och spärr. | Extern OIDC-verifiering och produktionsanslutning; [SAML-sandbox](../integrations) har separat testunderlag. |

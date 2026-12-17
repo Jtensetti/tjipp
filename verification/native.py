@@ -304,14 +304,10 @@ class NativeSessions:
         if passed and pending['devicePublicKey'] is not None:
             enrollment = ({'acceptance_receipt': pending['acceptanceReceipt']}
                 if self.enrollment_policy is not None else {})
-            if getattr(self.wallet, 'test_beta', False) is True:
-                if not self.pose_enforced: raise ValueError('automatic test activation requires pose enforcement')
-                enrollment['activate_test'] = True
             credential = self.wallet.enroll(pending['devicePublicKey'], document, **enrollment)
         # No raw scores to the client: they would be an oracle for tuning a presentation or morphing attack.
         return {'checksPassed':passed,'passiveAuthentication':True,'appAttest':True,
             'chipAuthentication':'SERVER_VERIFIED_CA','revocation':document.revocation,
             'poseCheck':'PASSED' if pose_passed else 'FAILED',
             'policy':'EXPERIMENTAL_0.5_FACE_0.8_PAD_POSE_V1','issuanceEnabled':False,'credential':credential,
-            **({'testBetaEndsAt':1796079600} if getattr(self.wallet, 'test_beta', False) is True else {}),
             **({'attemptsRemaining':remaining} if remaining is not None else {})}

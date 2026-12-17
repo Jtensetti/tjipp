@@ -10,8 +10,7 @@ Uttaget omfattar urvalets registreringar, dekrypterade profiler och lagrat foto,
 
 SQLite använder kvarvarande person-/dokumentlänkar även efter profilgallring. PostgreSQL schema 6 använder kvarvarande `credential_persons` även när profilen har gallrats. Ett känt relaterat ID som saknas i ärendet stoppar uttaget; programmen lägger inte automatiskt till det. Urval som korsar kända registrerade personer stoppas. Andra nycklar utan kvarvarande länk måste utredas av handläggaren. Avsaknad av länk bevisar inte att personen saknar fler uppgifter.
 
-Uttaget stöder även TestFlight-registrets kampanjregler och spärrkodsreferenser.
-PIN-verifierare, spärrkodens krypterade innehåll (inklusive betakoden), förfrågningshemligheter, kontrollkoder och råa attestbevis lämnas inte i standarduttaget. De lagrade ja-valen och deras textdigest följer med efter kontroll mot kvitto/textversion, men Apple-attestsignaturen omprövas inte här. Fälten anges i `securityFieldsForSeparateReview`. Detta är en teknisk avgränsning, inte ett automatiskt rättsligt avslagsbeslut. Handläggaren ska separat pröva ytterligare information och säker leverans. Underskriftstext kan innehålla andra personers uppgifter och måste granskas före utlämnande.
+PIN-verifierare, spärrkodens krypterade innehåll, förfrågningshemligheter, kontrollkoder och råa attestbevis lämnas inte i standarduttaget. De lagrade ja-valen och deras textdigest följer med efter kontroll mot kvitto/textversion, men Apple-attestsignaturen omprövas inte här. Fälten anges i `securityFieldsForSeparateReview`. Detta är en teknisk avgränsning, inte ett automatiskt rättsligt avslagsbeslut. Handläggaren ska separat pröva ytterligare information och säker leverans. Underskriftstext kan innehålla andra personers uppgifter och måste granskas före utlämnande.
 
 ## Körning i tillåten privat miljö
 

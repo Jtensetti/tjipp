@@ -1,10 +1,5 @@
 # Oberoende avisering och spärr
 
-Det valbara [automatiska TestFlight-testläget](testflight-beta.md) kräver
-ingen e-post och visar aktivering i appen. Det behåller den oberoende
-spärrtjänsten men gör inget anspråk på separat kontaktkontroll eller avisering.
-Nedanstående kontakt- och aviseringskedja gäller standardläget.
-
 Den 22 oktober 2026 verifierades att [den separata tjänsten](../../deployment/continuity/README.md)
 var kopplad till den publika SQLite-betan. Verifierare, federationsbrygga och
 operatörskommandon använder samma spärrkontroll. Den aktuella appen innehåller
@@ -55,9 +50,7 @@ behandlas av den separata tjänsten även när testservern är avstängd.
 En statisk projektsida kan visas dygnet runt men kan inte ensam ändra
 spärrstatus. En e-postlåda tar emot ärenden men bevisar varken identitet,
 bemanning eller verkställighet. Vi får inte kalla något av detta en färdig
-spärrtjänst. Testservern för registrering och legitimering är öppen dygnet runt
-till och med 30 november 2026. Den stängs av 1 december 2026 kl. 00.00 svensk
-tid enligt [betans driftplan](../../deployment/README.md#betans-öppettider).
+spärrtjänst.
 
 Den publika spärrfunktionen i Lambda tar emot ett separat återkallelsebevis och
 skriver en permanent spärr i DynamoDB. Den får inte aktivera eller ändra kontakt.

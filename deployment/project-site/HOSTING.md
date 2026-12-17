@@ -43,8 +43,7 @@ en CSP som tillåter den egna stilmallen och formulär till testtjänsten.
    och testresultat inte lämnas ut utan rätt session.
 4. Prova oberoendet från pilotinstansen i en separat testmiljö eller under
    ett beslutat driftprov. Den delade betan ska inte stoppas för detta utan
-   samordning. Testsidan följer [driftplanen](../README.md#betans-öppettider):
-   dygnet runt till 1 december 2026 kl. 00.00 svensk tid.
+   samordning.
 
 Vid återställning kan de två tidigare filerna laddas upp igen. För att
 återgå till den tidigare driften kan `openid` återställas till pilotens
