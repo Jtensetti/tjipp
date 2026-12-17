@@ -62,7 +62,7 @@ class AndroidLabSessions(NativeSessions):
 
     def __init__(self, policy, passport, matcher, pad, **kwargs):
         wallet = kwargs.get('wallet')
-        if (not isinstance(policy, AndroidPolicy) or wallet is None or wallet.test_beta
+        if (not isinstance(policy, AndroidPolicy) or wallet is None
                 or kwargs.get('pose_enforced', True) is not True):
             raise ValueError('private Android lab required')
         self.android_policy = policy

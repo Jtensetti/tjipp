@@ -72,7 +72,7 @@ def load_config(path, *, android_lab=False):
     value = json.loads(Path(path).read_text())
     required = {'bind', 'origin', 'tlsCert', 'tlsKey', 'csca', 'database', 'pairingFile'}
     required.update({'cscaCrl'} if android_lab else {'team', 'bundle', 'developmentAttestation'})
-    if not required <= set(value) or set(value) - required - {'listenPort', 'publicEnrollment', 'cscaCrl', 'poseCheck', 'trustedProxy', 'newRegistrationsEnabled', 'enrollmentPolicyFile'}:
+    if not required <= set(value) or set(value) - required - {'listenPort', 'publicEnrollment', 'cscaCrl', 'poseCheck', 'trustedProxy', 'newRegistrationsEnabled', 'enrollmentPolicyFile', 'meetingConfigFile'}:
         raise ValueError('Configuration fields do not match the example')
     if type(value.get('publicEnrollment', False)) is not bool: raise ValueError('Public enrollment flag')
     if type(value.get('newRegistrationsEnabled', False)) is not bool: raise ValueError('New registration flag')
@@ -97,6 +97,12 @@ def load_config(path, *, android_lab=False):
             raise ValueError('Private Android lab requires dedicated HTTPS and isolated registry')
     if value.get('publicEnrollment', False) and (value['developmentAttestation'] is not False or value['origin'] != 'https://api.openid.tensetti.io'):
         raise ValueError('Public beta requires production App Attest and the canonical origin')
+    if 'meetingConfigFile' in value:
+        if (value.get('publicEnrollment') or value['developmentAttestation'] is not False
+                or value.get('poseCheck', 'enforce') != 'enforce' or 'cscaCrl' not in value
+                or not isinstance(value['meetingConfigFile'], str)
+                or not Path(value['meetingConfigFile']).is_absolute()):
+            raise ValueError('meetings require private runtime, chip CRL and enforced verification')
     origin = validate_origin(value['origin'])
     address = ipaddress.ip_address(value['bind'])
     if address.is_unspecified or not address.is_private or address.is_multicast:
@@ -211,6 +217,11 @@ def main():
         env=image_worker_environment())
     lease = Lease(config['database'])
     wallet = open_wallet(config['database'], config['origin'])
+    if 'meetingConfigFile' in config:
+        from meeting import Meetings
+        from native import unique_object
+        settings = json.loads(private_file(config['meetingConfigFile']), object_pairs_hook=unique_object)
+        wallet.meetings = Meetings(wallet, settings, config['pairing'])
     if args.check:
         lease.close()
         print('Configuration, models and database checked. Physical device verification is separate.')

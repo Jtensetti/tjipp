@@ -14,6 +14,8 @@ Spärrtjänst och kontaktbindning beskrivs i
 
 ## Kom igång (Linux x86_64)
 
+[ID på plats](../docs/id-pa-plats.md) beskriver frivillig lagring av originalbild och [kontrollantens läsare](meeting-reader/README.md). Avstängt som standard; kräver `meetingConfigFile`.
+
 Kräver Java 21, Python 3.12, Node 24 och ett CSCA-paket som du själv har hämtat
 och kontrollerat. Certifikat i en uppladdad SOD används aldrig som tillitsankare.
 

@@ -166,7 +166,10 @@ class NativeSessions:
     @session_operation
     def notice(self,request):
         if request or self.enrollment_policy is None:raise ValueError('enrollment policy required')
-        return self.enrollment_policy.public()
+        response = self.enrollment_policy.public()
+        if self.pose_enforced and getattr(self.wallet, 'meetings', None) is not None:
+            response['meetingPortraitAvailable'] = True
+        return response
     @session_operation
     def consent(self,request):
         if set(request)!={'id','payload','assertion','deviceProof'}:raise ValueError('fields')
@@ -207,6 +210,12 @@ class NativeSessions:
         if self.chip_factory is None:raise ValueError('server chip authentication required')
         data=self.signed(request,pending,3_000_000)
         expected={'id','nonce','sod','dg1','dg2','dg14'}
+        if 'meetingPortrait' in data:
+            if (data['meetingPortrait'] is not True or 'devicePublicKey' not in data
+                    or getattr(self.wallet, 'meetings', None) is None or not self.pose_enforced):
+                raise ValueError('meeting enrollment unavailable')
+            expected.add('meetingPortrait')
+            pending['meetingReadAt'] = int(self.wall_clock())
         if 'devicePublicKey' in data:
             expected.add('devicePublicKey')
             if self.wallet is None:raise ValueError('wallet not configured')
@@ -307,6 +316,7 @@ class NativeSessions:
         if passed and pending['devicePublicKey'] is not None:
             enrollment = ({'acceptance_receipt': pending['acceptanceReceipt']}
                 if self.enrollment_policy is not None else {})
+            if 'meetingReadAt' in pending: enrollment['meeting_read_at'] = pending['meetingReadAt']
             credential = self.wallet.enroll(pending['devicePublicKey'], document, **enrollment)
         # No raw scores to the client: they would be an oracle for tuning a presentation or morphing attack.
         return {'checksPassed':passed,'passiveAuthentication':True,self.attestation_flag:True,

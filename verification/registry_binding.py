@@ -205,6 +205,9 @@ class RegistryBindings:
             profile = self.wallet.vault.crypt('open', replacement, new['person'], json.loads(new['sealed']))
             version = secrets.token_hex(32)
             sealed = self.wallet.vault.crypt('seal', replacement, old['person'], profile)
+            # Changing the person or profile version invalidates the image binding.
+            from meeting_store import remove
+            remove(db, replacement)
             db.execute('UPDATE profiles SET person=?,version=?,sealed=? WHERE credential=?',
                        (old['person'], version, json.dumps(sealed), replacement))
             new = self._profile(db, replacement)
