@@ -9,7 +9,9 @@ Byggkontexten kommer från `git archive HEAD`: bara versionshanterade filer
 följer med, utan Git-inloggning eller lokala filer. Dockerbaser, paket och
 modeller använder befintliga versions- och hashlås. Ingen ny tredjepartsaction
 eller utökad tokenbehörighet införs. Byggjobbet behöver internet för låsta
-beroenden; verifierar- och protokollproven körs utan externt nät.
+beroenden. I CI delar serverjobbet sina hashkontrollerade Mavenberoenden med
+pilotjobbet, som då bygger offline. Verifierar- och protokollproven körs utan
+externt nät.
 
 ## Bygg och hämta
 
