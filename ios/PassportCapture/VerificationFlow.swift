@@ -7,6 +7,7 @@ import LocalAuthentication
 @MainActor final class VerificationFlow: ObservableObject {
     private var configuration: ServerConfiguration?
     private var credential: LocalCredential?
+    private var receipts = EnrollmentReceiptStore()
     @Published var phase = 0
     @Published var completed = false
     @Published var failed = false
@@ -17,10 +18,12 @@ import LocalAuthentication
     @Published private(set) var loadingNotice = false
     @Published var termsAccepted = false
     @Published var biometricsAccepted = false
+    @Published var meetingPortrait = false
     private var noticeGeneration = UUID()
     var canStart: Bool { (try? PassportAccessKey.encode(documentNumber: documentNumber, birth: birth, expiry: expiry)) != nil }
 
-    func retry() { failed = false; phase = 0; passportRead = false; status = ""; stepTitle = "Passuppgifter"; termsAccepted = false; biometricsAccepted = false }
+    func retry() { failed = false; phase = 0; passportRead = false; status = ""; stepTitle = "Passuppgifter"; resetChoices() }
+    private func resetChoices() { termsAccepted = false; biometricsAccepted = false; meetingPortrait = false }
     @Published var documentNumber = ""
     @Published var birth = ""
     @Published var expiry = ""
@@ -34,23 +37,25 @@ import LocalAuthentication
     private var reader: PassportReader?
     private let chipRelay = PassportChipRelay()
 
-    func prepare(configuration: ServerConfiguration, credential: LocalCredential) {
+    func prepare(configuration: ServerConfiguration, credential: LocalCredential,
+                 receipts: EnrollmentReceiptStore = EnrollmentReceiptStore()) {
         self.configuration = configuration; self.credential = credential
-        noticeGeneration = UUID(); notice = nil; noticeText = nil; loadingNotice = false; termsAccepted = false; biometricsAccepted = false
+        self.receipts = receipts
+        noticeGeneration = UUID(); notice = nil; noticeText = nil; loadingNotice = false; resetChoices()
         phase = 0; completed = false; failed = false; passportRead = false; stepTitle = "Passuppgifter"; status = ""
     }
 
     func loadNotice() async {
         guard !busy, !loadingNotice, let configuration else { return }
         let epoch = noticeGeneration
-        loadingNotice = true; notice = nil; noticeText = nil; termsAccepted = false; biometricsAccepted = false
+        loadingNotice = true; notice = nil; noticeText = nil; resetChoices()
         defer { if noticeGeneration == epoch { loadingNotice = false } }
         do {
             #if DEBUG && targetEnvironment(simulator)
             // The recovery preview represents an unavailable wallet service, including its notice endpoint.
             if ProcessInfo.processInfo.arguments.contains("--recovery-preview") { throw WalletError.unavailable }
             #endif
-            let value = try await WalletAPI(configuration: configuration).post("/native/notice", body: [:], as: EnrollmentNotice.self)
+            let value = try await WalletAPI(configuration: configuration, requestTimeout: 10).post("/native/notice", body: [:], as: EnrollmentNotice.self)
             try Task.checkCancellation()
             let text = try value.text(at: Date())
             guard noticeGeneration == epoch else { return }
@@ -67,11 +72,19 @@ import LocalAuthentication
     }
     #endif
 
+    static func chipPayload(_ document: [String: Any], meetingPortrait: Bool) throws -> Data {
+        var fields = document
+        if meetingPortrait { fields["meetingPortrait"] = true }
+        return try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
+    }
+
     func start() {
         guard !busy else { return }
         guard let notice, let acceptance = try? notice.acceptance(terms: termsAccepted, biometrics: biometricsAccepted) else {
             status = "Läs den aktuella informationen och gör båda valen innan du fortsätter."; return
         }
+        let saveOriginal = meetingPortrait && notice.meetingPortraitAvailable == true
+        meetingPortrait = false
         busy = true; failed = false; passportRead = false
         task = Task {
             defer { busy = false; cameraVisible = false; readyForCamera = false; camera.stop(); reader = nil; clearDocument(); failed = !completed && !Task.isCancelled }
@@ -108,13 +121,13 @@ import LocalAuthentication
                 // does not lose the holder's ability to request withdrawal.
                 var receipt = EnrollmentReceipt(id: receiptID, credentialId: credential.id,
                     origin: configuration.origin, notice: notice, state: .submitted)
-                try EnrollmentReceiptStore().save(receipt)
+                try receipts.save(receipt)
                 let accepted = try await api.postObject("/native/consent", body: ["id":id,
                     "payload":choiceBytes.base64EncodedString(), "assertion":choiceAssertion.base64EncodedString(),
                     "deviceProof":deviceProof.base64EncodedString()])
                 guard accepted["id"] as? String == id, accepted["receipt"] as? String == receiptID,
                       let nonce = accepted["nonce"] as? String else { throw FlowError.rejected }
-                receipt.state = .recorded; try EnrollmentReceiptStore().save(receipt)
+                receipt.state = .recorded; try receipts.save(receipt)
                 try Task.checkCancellation()
                 stepTitle = "Läser passets chip"
                 status = "Lägg passet plant och håll telefonens överkant stilla mot passet tills läsningen är klar."
@@ -139,7 +152,7 @@ import LocalAuthentication
                 let document: [String: Any] = ["id": id, "nonce": nonce, "sod": Data(sod).base64EncodedString(),
                     "dg1": Data(dg1).base64EncodedString(), "dg2": Data(dg2).base64EncodedString(),
                     "dg14": Data(dg14).base64EncodedString(), "devicePublicKey": credential.publicKey.base64EncodedString()]
-                let documentBytes = try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
+                let documentBytes = try Self.chipPayload(document, meetingPortrait: saveOriginal)
                 let documentAssertion = try await service.generateAssertion(keyID, clientDataHash: Data(SHA256.hash(data: documentBytes)))
                 try Task.checkCancellation()
                 stepTitle = "Kontrollerar passets äkthet"
@@ -202,7 +215,7 @@ import LocalAuthentication
             }
         }
     }
-    func cancel() { task?.cancel(); noticeGeneration = UUID(); notice = nil; noticeText = nil; loadingNotice = false; termsAccepted = false; biometricsAccepted = false; let pending = cameraStart; cameraStart = nil; readyForCamera = false; pending?.resume(throwing: CancellationError()); chipRelay.cancel(); camera.stop(); clearDocument(); configuration = nil; credential = nil }
+    func cancel() { task?.cancel(); noticeGeneration = UUID(); notice = nil; noticeText = nil; loadingNotice = false; resetChoices(); let pending = cameraStart; cameraStart = nil; readyForCamera = false; pending?.resume(throwing: CancellationError()); chipRelay.cancel(); camera.stop(); clearDocument(); configuration = nil; credential = nil }
     func startCamera() {
         let pending = cameraStart; cameraStart = nil; readyForCamera = false
         pending?.resume()

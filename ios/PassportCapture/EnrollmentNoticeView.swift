@@ -4,7 +4,7 @@ struct EnrollmentNoticeView: View {
     let notice: EnrollmentText
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Innan du registrerar dig").font(.title2.bold())
+            Text("Innan du registrerar dig").font(.title3.weight(.semibold))
             Text("Ansvarig: \(notice.controller)")
             Text("Kontakt: \(notice.contact)").textSelection(.enabled)
             Text("Version: \(notice.version)").font(.caption)
@@ -26,22 +26,22 @@ struct EnrollmentReceiptsView: View {
 
     private func reload() {
         do {
-            guard model.unlocked, let credential = model.credential else { receipts = []; return }
-            receipts = try EnrollmentReceiptStore().read(for: credential.id).reversed()
+            guard model.unlocked, model.credential != nil else { receipts = []; return }
+            receipts = try model.enrollmentReceipts().reversed()
         } catch { issue = "Kvittona kunde inte läsas från telefonen." }
     }
 
     var body: some View {
-        List {
-            Section {
-                Text("Samtycket avser registreringens biometriska kontroll. När en återkallelse bekräftats stoppar den fortsatt registrering med samma kvitto. Redan utförd behandling kan inte göras ogjord. Ditt ID spärras separat under Inställningar.")
+        TjippPage(title: "Dina samtycken") {
+            TjippSection {
+                Text("Samtycket avser registreringens biometriska kontroll. När återkallelsen har bekräftats kan kvittot inte längre användas för registrering. Om en originalbild för id-kontroller på plats är kopplad till kvittot raderas den också. Redan utförd behandling kan inte göras ogjord. Ditt ID spärras separat under Inställningar.")
                 Text("För radering, andra rättigheter eller förlorad telefon använder du kontakten i informationen nedan. Återkallelse kräver att registreringsservern är tillgänglig.")
             }
             if receipts.isEmpty {
                 Text("Inga versionsbundna kvitton finns för den här nyckeln på telefonen. Äldre registreringar behöver kontrolleras separat.")
             }
             ForEach(receipts) { receipt in
-                Section {
+                TjippSection {
                     if let text = try? receipt.notice.text() { EnrollmentNoticeView(notice: text) }
                     Text(receipt.state == .withdrawn ? "Återkallelsen är bekräftad" : receipt.state == .recorded ? "Valet är registrerat" : "Serverns mottagande är inte bekräftat")
                         .font(.headline)
@@ -64,6 +64,6 @@ struct EnrollmentReceiptsView: View {
             .confirmationDialog("Återkalla detta samtycke?", isPresented: Binding(
                 get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
                 if let selected { Button("Återkalla samtycket", role: .destructive) { model.withdrawEnrollmentConsent(selected.id) } }
-            } message: { Text("Pågående registrering med kvittot stoppas när servern bekräftar återkallelsen. Det raderar inte automatiskt tidigare uppgifter eller spärrar ett befintligt ID.") }
+            } message: { Text("Pågående registrering med kvittot stoppas. En eventuell originalbild för id-kontroller på plats kopplad till kvittot raderas. Ditt ID och övriga profiluppgifter finns kvar.") }
     }
 }
