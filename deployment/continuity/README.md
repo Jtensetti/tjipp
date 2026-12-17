@@ -132,7 +132,6 @@ En äldre programversion utan markörkontroll får inte återtas efter migration
 Vid serverstart återstartas de tre containrarna med `unless-stopped`.
 Konfiguration, databas, identitetsnyckel och markör måste finnas kvar på den
 beständiga disken. Kontrollera tjänsternas status efter varje återstart.
-Testserverns aktuella slutdatum finns i [betans driftplan](../README.md#betans-öppettider).
 
 Operatören förbereder en kontakt med `continuity_operator.py`, separat IAM-
 behörighet till de två tabellerna och flaggan `--independently-verified-contact`.

@@ -50,9 +50,7 @@ behandlas av den separata tjänsten även när testservern är avstängd.
 En statisk projektsida kan visas dygnet runt men kan inte ensam ändra
 spärrstatus. En e-postlåda tar emot ärenden men bevisar varken identitet,
 bemanning eller verkställighet. Vi får inte kalla något av detta en färdig
-spärrtjänst. Testservern för registrering och legitimering är öppen dygnet runt
-till och med 30 november 2026. Den stängs av 1 december 2026 kl. 00.00 svensk
-tid enligt [betans driftplan](../../deployment/README.md#betans-öppettider).
+spärrtjänst.
 
 Den publika spärrfunktionen i Lambda tar emot ett separat återkallelsebevis och
 skriver en permanent spärr i DynamoDB. Den får inte aktivera eller ändra kontakt.
