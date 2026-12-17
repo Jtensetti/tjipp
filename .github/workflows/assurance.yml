@@ -20,10 +20,12 @@ jobs:
     uses: ./.github/workflows/aws-validation.yml
   dependencies:
     uses: ./.github/workflows/dependencies.yml
+  municipal:
+    uses: ./.github/workflows/municipal.yml
   gate:
     name: assurance-gate
     if: always()
-    needs: [server, registry, pilot, iphone, infrastructure, dependencies]
+    needs: [server, registry, pilot, iphone, infrastructure, dependencies, municipal]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -34,7 +36,7 @@ jobs:
           python3 - <<'PY'
           import json, os
           results = json.loads(os.environ['RESULTS'])
-          required = {'server','registry','pilot','iphone','infrastructure','dependencies'}
+          required = {'server','registry','pilot','iphone','infrastructure','dependencies','municipal'}
           if set(results) != required or any(item['result'] != 'success' for item in results.values()):
               raise SystemExit('Assurance gate refused: a required component failed, was cancelled or was skipped.')
           print('All required components passed for this revision.')

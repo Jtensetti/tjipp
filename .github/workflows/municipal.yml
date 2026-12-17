@@ -1,0 +1,38 @@
+name: Municipal integration
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  municipal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Jtensetti/Folk-idP
+          ref: e1ee9851658d2009b6c2c98aa2efb5f55cd15505
+          path: integration-client
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.1'
+      - name: Record source revisions
+        run: |
+          git rev-parse HEAD
+          git -C integration-client rev-parse HEAD
+      - name: Install existing locked mdoc dependencies
+        working-directory: verification/age_wallet
+        run: npm ci --ignore-scripts --omit=optional
+      - name: Public client tests
+        working-directory: integration-client
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+      - name: HTTPS presentation and delegation rejection cases
+        working-directory: verification
+        env:
+          FOLK_IDP_PATH: '${{ github.workspace }}/integration-client'
+        run: python3 -m unittest -v test_delegation test_municipal_https
