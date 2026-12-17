@@ -50,6 +50,55 @@ signerad DG2. Filer och kamerabild behandlas i minnet utan externa anrop.
 Kameran stängs när bilden har tagits, när sidan döljs eller när den stängs manuellt.
 Detta analysgränssnitt registrerar ingen nyckel.
 
+## Privat Androidlabb
+
+Androidprovet använder en egen instans av WSGI-servern. Den vanliga starten
+behåller App Attest. Labbet accepterar endast paketet `se.folkidentitet.tjipp.lab`
+med operatörens signerarfingeravtryck. Det finns ingen automatisk aktivering.
+Använd syntetiska testuppgifter och en separat datakatalog.
+
+Efter grundinstallationen ovan kan du köra de syntetiska testerna utan telefon.
+
+```sh
+.venv/bin/pip install -r requirements-android.txt
+.venv/bin/python -m unittest test_android_attestation test_android_lab
+```
+
+Skapa en separat kopia av `runtime.example.json` utanför Git. Ta bort `team`,
+`bundle` och `developmentAttestation`. Ange en privat lyssningsadress,
+en egen HTTPS-adress med samma värdnamn och port som i appen samt en egen
+databas med namnet `android-lab.sqlite`. Använd exempelvis privat DNS och
+port 8765. Behåll kopplingskod, giltigt TLS-certifikat och CSCA-spärrlista.
+Publik registrering, betadrift, betrodd proxy och loggläge för huvudrörelser
+avvisas. Nyregistrering är pausad som standard. Se
+[inställningarna för registreringspaus](../docs/registreringspaus.md).
+
+Skapa även en privat JSON-fil med rättighet 0600 och följande fem fält.
+
+| Fält | Innehåll |
+|---|---|
+| `roots` | Lista med självsignerade, betrodda attesteringsrötter i base64-kodad DER, hämtade oberoende av telefonen |
+| `signingSha256` | APK-signeringens certifikatfingeravtryck som 64 hextecken |
+| `minVersion` | Lägsta tillåtna versionCode, minst 1 |
+| `revokedSerials` | Lista över hexkodade serienummer med status REVOKED eller SUSPENDED för de valda utfärdarna |
+| `statusExpiresAt` | Unixsekunder enligt statuskällans giltighetstid, högst 24 timmar framåt |
+
+Operatören ansvarar för att hämta och kontrollera aktuell status. Servern
+läser filen vid start och avvisar fortsatta registreringssteg efter utgång.
+Starta om med ny fil före nästa testomgång. Utelämna aldrig spärrade
+serienummer för att rymmas i filgränsen på 8 MiB.
+
+```sh
+.venv/bin/python serve.py --config /privat/android.json --android-lab-policy /privat/nyckelpolicy.json --check
+```
+
+Utan `--check` startar testinstansen. Den förbrukar engångsutmaningen vid
+attestering och verifierar nyckelns signatur över utmaningen och varje
+efterföljande signerat underlag. Val, passkontroll, serverstyrt chiputbyte
+och tre ansiktsbilder följer samma ordning som på iPhone. Ett godkänt
+prov ger `androidKeyAttestation` och en registrering i `PENDING_REVIEW`.
+En lyckad syntetisk körning omfattar varken fysisk hårdvara eller riktiga pass.
+
 ## Appens privata pilotregister
 
 För telefonprov med paketerad server används [pilotmiljön](../deployment/README.md).
@@ -655,3 +704,41 @@ Se [operatörsflöde, adapterkontrakt och begränsningar](../docs/registerbindni
 Nyregistrering kräver en privat `enrollmentPolicyFile`; se [information, versionsbundna val och återkallelse](../docs/registreringsinformation.md). Standardläget kräver separat aktivering; [TestFlight-läget](../docs/testflight-beta.md) aktiverar automatiskt efter godkända kontroller. PostgreSQL kräver schema 7. [Gallring av registreringskvitton](../docs/gallring-samtycken.md) kräver separat beslutad policy.
 
 Beslutad radering och aktuell beslutsförteckning vid återställning beskrivs i [radering i rättighetsärende](../docs/radering-rattighetsarende.md). Skyddsreferenser och externa kopior kräver separat prövning.
+
+### Kontroll med den kompilerade Androidklienten
+
+Bygg först klienten med `gradle assembleDebug` i `android/lab`. Kör följande
+från `verification` med Java 17, Node och testberoendena installerade.
+
+```sh
+.venv/bin/python android_interop.py /sökväg/tjipp/android/lab /sökväg/android-all.jar
+```
+
+Använd [Robolectric Android 15, version 12650502](https://repo.maven.apache.org/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar). Skriptet kontrollerar
+SHA-256 före körning. Det använder klientens kompilerade klasser, en syntetisk
+certifikatkedja och serverns WSGI-gränssnitt. Meddelandena går via en lokal
+processkanal. Testet omfattar registrering, status, spärr och återkallelse av
+samtycke. TLS, kameran, Android Keystore och fysisk NFC ingår inte.
+
+För att även testa klientens HTTP-anrop, bygg testvarianten i `android/lab`
+med följande syntetiska värden.
+
+```sh
+gradle assembleDebug -PlabHost=lab.example.test -PlabPort=8765 \
+  -PlabSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+  -PlabBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+```
+
+Kör sedan i `verification` med port 8765 ledig.
+
+```sh
+.venv/bin/python android_interop.py --https /sökväg/tjipp/android/lab /sökväg/android-all.jar
+```
+
+Testet öppnar en lokal HTTPS-server på `127.0.0.1`. Endast testets
+Javaprocesser använder den tillfälliga namnuppslagningen. Den första
+anslutningen ska avvisa ett okänt certifikat före första HTTP-anropet.
+Den andra processen litar på testcertifikatet. Servern ska avvisa fel
+kopplingskod med HTTP 403 innan registrering, status, spärr och återkallelse
+provas med rätt kod. Testet körs på datorns JVM. Kontrollera Androids
+certifikatbindning, hårdvarunyckeln, kameran och NFC separat på telefon.

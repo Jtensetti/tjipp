@@ -2,8 +2,8 @@
 
 Receipts precede identity proofing, so subject is a device-key digest, not yet a
 verified person. Bind only in the same transaction as successful enrollment.
-The caller verifies App Attest before writing; evidence is not an independent
-attestation of legal validity, human understanding or identity.
+The caller verifies platform attestation and device signatures before writing.
+This evidence is not an independent attestation of legal validity, human understanding or identity.
 """
 import base64
 import hashlib
@@ -43,7 +43,7 @@ def epoch(value):
 
 
 def store(db, receipt, public_key, policy, proof, now):
-    """Called after a verified, consumed App Attest assertion, before passport processing."""
+    """Called after a verified, consumed platform assertion, before passport processing."""
     identifier(receipt); who = subject(public_key); epoch(now)
     if not isinstance(policy, EnrollmentPolicy): raise ValueError('enrollment policy required')
     EnrollmentPolicy(policy.archived(), clock=lambda: now)
