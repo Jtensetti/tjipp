@@ -1,0 +1,80 @@
+plugins { id 'com.android.application' version '8.9.2' }
+
+def host = providers.gradleProperty('labHost').getOrElse('unconfigured.invalid')
+def port = providers.gradleProperty('labPort').getOrElse('443').toInteger()
+if ((port != 443 && port < 1024) || port > 65535) throw new GradleException('Invalid lab port')
+def pin = providers.gradleProperty('labSpki').getOrElse('')
+if (!(host ==~ /(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/)
+        || host == 'api.openid.tensetti.io' || host.endsWith('.folkidentitet.se') || host == 'folkidentitet.se') {
+    throw new GradleException('Use a dedicated private test hostname')
+}
+if (host != 'unconfigured.invalid' && (!(pin ==~ /[A-Za-z0-9+\/]{43}=/) || pin.decodeBase64().length != 32)) {
+    throw new GradleException('Set labSpki to the base64 SHA-256 digest of the server public key')
+}
+
+def backup = providers.gradleProperty('labBackupSpki').getOrElse('')
+if (host != 'unconfigured.invalid' && (!(backup ==~ /[A-Za-z0-9+\/]{43}=/) ||
+        backup.decodeBase64().encodeBase64().toString() != backup ||
+        pin.decodeBase64().encodeBase64().toString() != pin || backup == pin)) {
+    throw new GradleException('Provide a distinct labBackupSpki for key rotation')
+}
+def networkConfig = tasks.register('generateLabTrust') {
+    inputs.property('host', host)
+    inputs.property('pin', pin)
+    inputs.property('backup', backup)
+    outputs.dir(layout.buildDirectory.dir('labRes'))
+    doLast {
+        def config = layout.buildDirectory.file('labRes/xml/lab_network.xml').get().asFile
+        config.parentFile.mkdirs()
+        def restriction = host == 'unconfigured.invalid' ? '' : """
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">${host}</domain>
+        <pin-set>
+            <pin digest="SHA-256">${pin}</pin>
+            <pin digest="SHA-256">${backup}</pin>
+        </pin-set>
+    </domain-config>"""
+        config.text = """<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>${restriction}
+</network-security-config>"""
+    }
+}
+def labIcon = tasks.register('labIcon', Copy) {
+    from('../src/main/res') { include 'drawable-nodpi/symbol.png' }
+    into(layout.buildDirectory.dir('labIcon'))
+}
+def shareRelay = tasks.register('shareRelay', Copy) {
+    from('../src/main/java') { include 'se/folkidentitet/tjipp/ChipSession.java' }
+    into(layout.buildDirectory.dir('relay'))
+}
+android {
+    namespace 'se.folkidentitet.tjipp'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'se.folkidentitet.tjipp.lab'
+        minSdk 28
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0-lab'
+        buildConfigField 'int', 'LAB_PORT', port.toString()
+        buildConfigField 'String', 'LAB_HOST', '"' + host + '"'
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main.java.srcDir(layout.buildDirectory.dir('relay'))
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('labRes'))
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('labIcon'))
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions.unitTests.includeAndroidResources = true
+    packaging.resources.excludes += ['META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA']
+}
+tasks.named('preBuild').configure { dependsOn networkConfig, shareRelay, labIcon }
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+}
+apply from: 'passport.gradle'
+tasks.withType(Test).configureEach { testLogging { exceptionFormat = 'full' } }

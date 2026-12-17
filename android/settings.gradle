@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        google()
+        if (System.getenv('TJIPP_CI_MIRROR') == 'true')
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = 'Tjipp'
+dependencyResolutionManagement {
+    repositories {
+        google()
+        if (System.getenv('TJIPP_CI_MIRROR') == 'true')
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        mavenCentral()
+    }
+}
