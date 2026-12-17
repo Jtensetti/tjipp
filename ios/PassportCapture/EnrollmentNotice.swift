@@ -18,6 +18,7 @@ struct EnrollmentText: Codable, Equatable {
 struct EnrollmentNotice: Codable, Equatable {
     let digest: String
     let noticeJSON: String
+    var meetingPortraitAvailable: Bool? = nil
 
     func text(at now: Date? = nil) throws -> EnrollmentText {
         guard digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
@@ -67,7 +68,8 @@ struct EnrollmentReceipt: Codable, Identifiable, Equatable {
 }
 
 struct EnrollmentReceiptStore {
-    private let vault = SecureVault()
+    private let vault: any CredentialVault
+    init(vault: any CredentialVault = SecureVault()) { self.vault = vault }
     func read(for credentialId: String) throws -> [EnrollmentReceipt] {
         let values = try vault.read("enrollment-" + credentialId, as: [EnrollmentReceipt].self) ?? []
         guard values.count <= 32, values.allSatisfy({ $0.credentialId == credentialId }) else { throw WalletError.rejected }
