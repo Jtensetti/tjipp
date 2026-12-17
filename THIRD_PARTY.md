@@ -28,7 +28,7 @@ Inga SDK-versioner eller transitiva beroenden ändras genom denna återanvändni
 | [Yubico Java WebAuthn Server](https://github.com/Yubico/java-webauthn-server) | 2.10.1 / `6c1b6cc19beae08cd6a310a40db1acee3673b98d` | `webauthn-server-core` och `yubico-util`. BSD-2-Clause samt Google-kod under BSD-3-Clause. |
 | [Maven Wrapper](https://github.com/apache/maven-wrapper) | 3.3.4 / `524486aff97d0748926a977665d5befb3251ff17` | Officiella only-script-filer. Apache-2.0. Maven 3.9.11 har fast distributions-SHA-256. |
 | [Apache PDFBox](https://pdfbox.apache.org/) | 3.0.8 (pdfbox, pdfbox-io, fontbox), Maven Central 2026-07-08 | Demodokument och PAdES-B-B-signatur i kontotjänstens underskriftstest. Apache-2.0; NOTICE och bundna tredjepartslicenser (Adobe AFM/glyflistor, Unicode, TwelveMonkeys) i [licenses/PDFBox-3.0.8-NOTICE.txt](prototype/licenses/PDFBox-3.0.8-NOTICE.txt) och [-LICENSE.txt](prototype/licenses/PDFBox-3.0.8-LICENSE.txt). |
-| [Playwright](https://github.com/microsoft/playwright) | 1.62.1, inklusive playwright-core | Webbläsartester, Apache-2.0. Valfritt macOS-beroende fsevents 2.3.2 är MIT. |
+| [Playwright](https://github.com/microsoft/playwright) | 1.66.0, inklusive playwright-core | Webbläsartester, Apache-2.0. |
 
 Delade SAML-funktioner kommer från Sweden Connect `opensaml-addons` 2.2.1,
 `opensaml-security-ext` 4.2.1, `opensaml-swedish-eid` 2.3.1 och OpenSAML 5.2.1.
@@ -282,7 +282,7 @@ integritetshashar. `@owf/mdoc` 0.9.3 kommer från
 [identity-common-ts](https://github.com/openwallet-foundation-labs/identity-common-ts),
 inte de arkiverade föregångarna `auth0-lab/mdl` eller `mdoc-ts`.
 Upstream granskades vid `f6d2c57685b31f9c71fcfa734d023842c9a5bf36`.
-Biblioteket använder Apache-2.0; HPKE-biblioteket `hpke` 1.1.8 från
+Biblioteket använder Apache-2.0; HPKE-biblioteket `hpke` 1.1.10 från
 [panva/hpke](https://github.com/panva/hpke) använder MIT.
 
 Installera med `npm ci --ignore-scripts --omit=optional`; de valfria native-
