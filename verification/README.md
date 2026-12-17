@@ -13,6 +13,10 @@ appens nyckel till passets personuppgifter och använder bibliotek från Sweden 
 [Anslutning med appen till Sweden Connects sandbox](../deployment/sweden-connect-app/README.md)
 aktiveras separat och begränsar mottagarna till federationens testklienter.
 
+[ID på plats](../docs/id-pa-plats.md) beskriver frivillig lagring av
+originalbild, engångskod och separat [läsare för kontrollanten](meeting-reader/README.md).
+Tillägget kräver en egen konfiguration och är avstängt som standard.
+
 [Åldersverifiering](../docs/aldersverifiering.md) har ett separat, avgränsat
 integrationslager för verifierare och koncerners webbplatser. Det lämnar
 engångsbeslut med endast ett 18+-attribut och är inte inkopplat i betans

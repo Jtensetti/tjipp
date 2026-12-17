@@ -28,6 +28,7 @@ from sqlite_retention import database_identity
 COLUMNS = {
     'credentials': 'id public_key state created expires decision subject',
     'profiles': 'credential person version sealed verified document_expires',
+    'meeting_portraits': 'credential sealed',
     'profile_evidence': 'credential version verified document_expires purged',
     'persons': 'id document_tag',
     'document_links': 'document_tag person',
@@ -61,13 +62,14 @@ TEST_BETA = {'test_beta_policy', 'test_beta_deadline', 'test_beta_revocation_cod
 REGISTRY = {'registry_bindings', 'registry_evidence', 'registry_replacements'}
 LATER = {'retention_runs', 'profile_evidence', 'enrollment_policies',
          'enrollment_consents', 'credential_consents', 'consent_retention_runs',
-         'erasure_runs', 'erasure_subjects'} | REGISTRY | TEST_BETA
+         'erasure_runs', 'erasure_subjects', 'meeting_portraits'} | REGISTRY | TEST_BETA
 EXCLUDED = {
     'requests': ['secret_hash', 'code'],
     'federation_requests': ['secret_hash', 'code'],
     'security_codes': ['hash'],
     'revocation_codes': ['sealed'],
     'test_beta_revocation_codes': ['sealed'],
+    'meeting_portraits': ['sealed'],
     'enrollment_consents': ['proof'],
 }
 MAX_BYTES = 4 * 1024 * 1024
@@ -207,6 +209,8 @@ def collect(db, case, vault, end):
     if {r['id'] for r in credentials} | {r['subject'] for r in consents} | {r['credential'] for r in erased} != ids:
         raise ValueError('case key has no retained registration or consent evidence')
     profiles = get('profiles', 'credential', ids)
+    if 'meeting_portraits' in present:
+        get('meeting_portraits', 'credential', ids)
     mappings = get('profile_documents', 'credential', ids)
     tags = {r['document_tag'] for r in mappings}
     links = select(db, 'document_links', 'document_tag', tags, budget)

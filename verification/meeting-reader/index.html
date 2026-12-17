@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Kontroll på plats · Tjipp</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header><strong>Tjipp</strong><span>Privat pilot</span></header>
+  <main>
+    <h1>Kontroll på plats</h1>
+    <p id="status" role="status">Be besökaren vända sitt id-kort i Tjipp. Läs av en ny QR-kod vid varje möte.</p>
+    <section id="start" hidden>
+      <button id="camera" type="button">Skanna med kameran</button>
+      <form autocomplete="off">
+        <label for="qr">Extern QR-läsare</label>
+        <div>
+          <input id="qr" maxlength="128" type="password" autocomplete="off" spellcheck="false" required>
+          <button type="submit">Läs av</button>
+        </div>
+      </form>
+    </section>
+    <video muted playsinline hidden aria-label="Kamera för QR-läsning"></video>
+    <output id="code" hidden></output>
+    <section id="result" hidden>
+      <img alt="Ansiktsbild från utfärdaren" draggable="false">
+      <h2></h2>
+      <p>Kontrollera att personen framför dig är den på bilden. Avbryt om du är osäker.</p>
+    </section>
+    <p id="timer" hidden></p>
+    <button id="stop" type="button" hidden>Avbryt</button>
+    <footer>Endast för test. En bild på besökarens skärm räcker aldrig som kontroll.</footer>
+  </main>
+</body>
+</html>

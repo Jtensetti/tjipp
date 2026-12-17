@@ -122,6 +122,12 @@ slås inte ihop. Passförnyelse har ett separat, registerkontrollerat operatörs
 Det saknar ännu verklig registeradapter och är inte aktiverat i betan.
 Se [registerbindning och ersättning](registerbindning.md).
 
+[ID på plats](id-pa-plats.md) är ett frivilligt tillägg för privat SQLite-drift.
+Originalbilden har egen krypterad lagring, separata signerade åtgärder och en
+behörighetskontrollerad mottagare. Den lämnar aldrig registret i vanliga
+inloggnings- eller underskriftssvar. Testtjänstens befintliga miniatyr hanteras
+separat enligt ovan.
+
 Personprofil och förminskat foto krypteras med Node `crypto` AES-256-GCM.
 Credential- och person-ID ingår i autentiserade kontextdata. En separat
 HMAC-SHA-256-nyckel används för dokumentreferens och tjänstesubjekt.

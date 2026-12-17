@@ -32,7 +32,9 @@ CI använder genererade identiteter. Verkliga pass, bilder, personakter,
 privata nycklar och driftdata ska förvaras utanför repo och publika artefakter.
 En publicerad hemlighet måste återkallas eller roteras; radering av filen räcker inte.
 
-Pilotregistret lagrar profil och förminskat passfoto krypterat. Rå chipdata,
+Pilotregistret lagrar profil och förminskat passfoto krypterat. Vid ett separat
+aktivt val i den privata SQLite-piloten lagras även en krypterad originalbild
+för [kontroll på plats](docs/id-pa-plats.md). Rå chipdata,
 kamerabilder och ansiktsmallar lagras inte i registret. Databas och nyckelfil
 måste skyddas separat. Läs [arkitekturen](docs/arkitektur.md) för dataflöden
 och [raderingsinstruktionen](docs/radering-rattighetsarende.md) för rättighetsärenden.

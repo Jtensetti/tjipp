@@ -11,6 +11,7 @@ import threading
 import time
 from http_transport import configured_url
 
+from meeting import ROUTES as MEETING_ROUTES
 from native import unique_object
 from biometric_worker import CameraImageRejected
 from wallet import BiometricAttemptLimit, SecurityCodeError, EnrollmentQuarantine
@@ -118,7 +119,7 @@ class Runtime:
     def __call__(self, environ, start_response):
         started = time.monotonic()
         path = environ.get('PATH_INFO', '')
-        route = path if path in NATIVE_ROUTES or path in WALLET_ROUTES or path in {
+        route = path if path in NATIVE_ROUTES or path in WALLET_ROUTES or path in MEETING_ROUTES or path in {
             '/health/live', '/health/ready', '/metrics'} else 'other'
         status, result = 500, {'error': 'UNAVAILABLE'}
         try:
@@ -161,13 +162,19 @@ class Runtime:
         # Public app admission does not authenticate identity: NativeSessions still requires
         # production App Attest, authenticated chip/face checks; wallet operations require signatures.
         public_api = self.public_enrollment and method == 'POST' and (path in NATIVE_ROUTES or path in WALLET_ROUTES)
-        if not paired and not public_api:
+        if path in MEETING_ROUTES:
+            service = getattr(self.wallet, 'meetings', None)
+            if service is None or self.public_enrollment or self.role != 'combined':
+                return 404, {'error': 'NOT_FOUND'}
+            audience = service.authenticate(env.get('HTTP_AUTHORIZATION', ''))
+            if not audience: return 403, {'error': 'DENIED'}
+        elif not paired and not public_api:
             return 403, {'error': 'DENIED'}
         if method == 'GET' and path == '/metrics':
             return self.metrics()
         if method != 'POST': return 405, {'error': 'METHOD'}
         if env.get('HTTP_ORIGIN') != self.origin: return 403, {'error': 'DENIED'}
-        if path not in NATIVE_ROUTES and path not in WALLET_ROUTES: return 404, {'error': 'NOT_FOUND'}
+        if path not in NATIVE_ROUTES and path not in WALLET_ROUTES and path not in MEETING_ROUTES: return 404, {'error': 'NOT_FOUND'}
         if (self.role == 'wallet' and path in NATIVE_ROUTES) or (self.role == 'proofing' and path in WALLET_ROUTES):
             return 404, {'error': 'NOT_FOUND'}
         # Admission and permission to collect a new passport are separate decisions.
@@ -198,6 +205,7 @@ class Runtime:
                 parse_constant=lambda _: (_ for _ in ()).throw(ValueError('non-finite JSON')))
             if not isinstance(request, dict): raise ValueError('object required')
             if path == '/native/start' and request: raise ValueError('fields')
+            if path in MEETING_ROUTES: return 200, service.reader(path, audience, request)
             target = self.native if path in NATIVE_ROUTES else self.wallet
             operation = NATIVE_ROUTES[path][0] if path in NATIVE_ROUTES else WALLET_ROUTES[path]
             return 200, getattr(target, operation)(request) if operation != 'start' else target.start()
