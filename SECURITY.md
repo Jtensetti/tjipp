@@ -62,8 +62,8 @@ nyckel- och databasroller än SQLite-piloten, se [klusterdrift](deployment/clust
 
 [Testöversikten](docs/testning.md) anger vad automatiska tester täcker och vad
 som kräver fysisk eller operativ verifiering. OS-paketfynd bedöms enligt
-[bygginstruktionen](deployment/build/README.md#systempaket-och-säkerhetsunderlag);
-råa fynd och versionsbundna beslut ska bevaras.
+[bygginstruktionen](deployment/build/README.md#systempaket);
+råa fynd sparas i rapporten.
 
 Följ [utvecklings- och releasekraven](docs/utveckling.md). En merge visar inte
 vad som är driftsatt. Produktionsutgivning kräver oberoende granskning och

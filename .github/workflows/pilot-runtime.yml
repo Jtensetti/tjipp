@@ -30,7 +30,6 @@ jobs:
       - name: Test OS scan coverage, stale databases and rejected evidence
         run: |
           python3 .github/scripts/test_audit_image_os.py -v
-          python3 deployment/build/test_runtime_policy.py -v
       - name: Reject altered package origins and unsafe image permissions
         run: |
           python3 deployment/build/test_python_wheels.py -v

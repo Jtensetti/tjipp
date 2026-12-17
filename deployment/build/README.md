@@ -29,10 +29,9 @@ beroenden; verifierar- och protokollproven körs utan externt nät.
    dokumentera kopplingen. En manuell serverkörning ersätter inte den grinden.
 
 Paketet innehåller `image.tar.gz`, `source.tar.gz`, `manifest.json`,
-`python-packages.json`, syntetiska `protocol-results.json` och elva `os-*`-filer:
+`python-packages.json`, syntetiska `protocol-results.json` och sju `os-*`-filer:
 OS-bedömning, Trivy-rapport, CycloneDX, dpkg-lista, databasmetadata,
-skannerlås, skanner-SBOM, tillämplighetspolicy, runtimeprov, komponentadvisories
-och tillämplighetsresultat. Manifestet binder filernas storlekar och SHA-256
+skannerlås och skanner-SBOM. Manifestet binder filernas storlekar och SHA-256
 till Git-revision/träd, image-ID, plattform och byggkörning. Exporten nekar
 ofullständig, gammal eller underkänd OS-skanning, fel image-ID/revision och
 paketlistor som inte stämmer. Källarkivet innehåller också låsfiler, SBOM,
@@ -71,9 +70,7 @@ Fritt utrymme i det lagret måste vara minst två gånger image-storleken plus
 512 MiB, utöver det nedladdade paketets plats. Skriptet avvisar fel revision,
 manifest, filhash, saknad fil, symlänk, plattform, ofullständiga
 protokollresultat eller OS-bevis innan Docker ändras. OS-skanningens aktualitet
-kontrolleras mot **paketeringstiden**, men tillämplighetspolicyn måste även
-vara giltig vid import. En utgången bedömning stoppar alltså också ett äldre
-återgångspaket tills en ny granskad kandidat finns.
+kontrolleras mot **paketeringstiden**.
 Efter laddning måste image-ID och plattform stämma. Ingen container startas
 eller ersätts; inga data återläses.
 Operatören måste skydda paketkatalogen mot samtidiga ändringar under import.
@@ -137,74 +134,33 @@ registreringskvitton, ingressens klientadresshuvud och värdens Landlock-stöd.
 Saknade förutsättningar måste ordnas före bytet; stäng inte av kontroller
 eller fabricera tidigare deltagares samtycke för att få starten att passera.
 
-## Systempaket och säkerhetsunderlag
+## Systempaket
 
 Pilot- och registerjobben kör `.github/scripts/audit_image_os.py` mot det
-exakta byggda image-ID:t. Trivy kontrollerar alla Debianpaket, alla
-allvarlighetsgrader och även fynd utan rättning. Paketlistan måste stämma
-exakt med dpkg. Rårapporten sparas ofiltrerad; ingen ignore-fil används.
+byggda image-ID:t. Trivy, låst i [trivy.lock.json](trivy.lock.json), skannar
+alla Debianpaket. Paketlistan måste stämma exakt med dpkg, och databasen får
+vara högst 24 timmar gammal.
 
-[Runtimepolicyn](runtime-policy.json) skiljer råa paketträffar från faktisk
-påverkan i dessa två Linux/amd64-images. Varje beslut anger CVE, paketversion,
-underlag och obligatoriska kontroller. Oanvända paketdelar tas bort fysiskt,
-med filhashar i `removal.json`; dpkg-metadata och licenser bevaras. Därför kan
-en borttagen komponent fortfarande ge en rå paketträff. Glibcs DNS-söklista
-begränsas med tom `LOCALDOMAIN`, även vid Pythonstart. Inga DNS-suffix läggs
-till automatiskt; konfigurera tjänster med fullständiga namn. Compose- och
-driftkontrollen nekar att skyddet ersätts.
+Bygget stoppas av sårbarheter med allvarlighetsgrad HIGH eller CRITICAL som
+har en rättad version. Undantag görs för paket i
+[removed-packages.json](removed-packages.json): deras filer tas bort ur imagen
+vid bygget, men dpkg-posterna och licenserna behålls. Övriga fynd sparas i
+rapporten men stoppar inte bygget. Åtgärden är att bygga om på en nyare
+basimage.
 
-`runtime_evidence.py` provar den färdiga imagen: borttagna filer/moduler,
-Base64-avvisning, temporärkataloger, DNS-initiering med lång sökdomän,
-SQLite och native-symboler. Ett separat C++-prov testar allokeringsgränsen.
-PyTorchs medlevererade testprogram tas bort. FFmpegs videobakände är
-avstängd och ett explicit öppningsförsök ska nekas; JPEG/JP2-avkodningen
-provas separat. Databasklienten kräver TLS/SCRAM och nekar GSS/Kerberos.
-De få kvarvarande native-anropen kräver exakt bibliotekshash och dessa
-körningsskydd. Statisk symbolfrånvaro är stöd för den dokumenterade anropsanalysen,
-inte ensam bevisning för att all kod är oåtkomlig.
+Övrig härdning i imagen:
 
-Python/Expat följs dessutom med Chainguards aktuella komponentfeed och
-CNA-poster från CVE-programmet. Detta är kompletterande upstreambevakning,
-inte ett påstående att Wolfi-paket finns i imagen. Nya/ändrade poster kräver
-ny bedömning. Granskade upstreamfynd behåller sina körningskontroller även
-när Wolfi backportar en fix; det ändrar inte vår installerade runtime.
-Python är 3.12.16, med inbäddad Expat 2.9.0. De öppna
-Expat-fynden bedöms mot JSON-gränserna, de låsta AWS-klienterna och Python-API:t;
-Java-SAML använder en annan parser. Det är inget generellt friskintyg för Expat.
+- Glibcs DNS-söklista stängs av med tom `LOCALDOMAIN`. Använd fullständiga
+  värdnamn.
+- PyTorchs testprogram och FFmpegs videobakände tas bort eller stängs av.
+- De interna HTTP-klienterna i `verification/http_transport.py` kräver strikt
+  framing och nekar kontrolltecken.
+- Återställning av SQLite-snapshots nekar vyer, triggers, virtuella tabeller
+  och separata WAL-filer.
 
-De interna HTTP-klienterna för OpenBao och övervakning använder strikt
-`Content-Length`/chunk-framing i `verification/http_transport.py`. Kontrolltecken
-nekas innan URL-normalisering och namnuppslagning. Slutimagen provar felaktiga
-längder, chunk-storlekar och nulltecken. AWS-klienterna använder tre fasta
-HTTPS-endpoints i eu-north-1, verifierad TLS och inga miljöstyrda HTTP-proxyer.
-De tar inte emot destinationsadresser från publika anrop och förmedlar inte
-HTTP-framing vidare. Modellhämtning är ett byggsteg med fasta URL:er och hashkontroll.
-Bedömningen av CVE-2026-103995 och CVE-2026-116566 gäller dessa anropsgränser;
-den underliggande CPython-versionen är inte patchad och ska inte anges som fri
-från fynden för generell användning. Nya nätverksanrop kräver ny bedömning.
-
-Snapshotåterställning nekar vyer, triggers och virtuella SQLite-tabeller före
-integritetskontrollen. Separata WAL-/journalfiler får inte importeras.
-Negativa prov körs även i slutimagen. Locale är låst till C.UTF-8 och tom
-LANGUAGE, så att HTTP-anrop inte kan välja meddelandekataloger.
-Nya GCC-fynd i kompilatorns headerfiler skiljs från installerade runtimebibliotek;
-den bedömningen intygar inte separat kompilerad kod i Pythonhjul.
-Samtliga berörda CNA-poster är hashbundna till granskningen.
-
-Grinden kräver noll **obearbetade eller tillämpliga** fynd. Nya CVE:er,
-nya versioner, ändrad runtimekod, saknade prov och utgånget granskningsdatum
-stoppar bygget. Besluten gäller till datumet i policyn, längst till betans slut.
-Vid kod- eller beroendeändring måste berörda dataflöden omprövas innan
-`sourceSHA256` uppdateras. Att bara byta hash är inte en säkerhetsgranskning.
-Import/export räknar om besluten från rådata och kräver policyn från den
-betrodda checkouten. Bedömningar är inte oberoende attestation eller riskacceptans.
-
-Skanner och upstream-SBOM verifieras mot [trivy.lock.json](trivy.lock.json).
-Databasen och komponentfeedens index/arkiv får vara högst 24 timmar gamla.
-Ofullständighet och verktygsfel stoppar exporten. `pilot-image-inventory` och
-`cluster-os-inventory` behåller rådata, inventering, källor, prov och beslut
-i 90 dagar även vid fel. Kopierad Node/Temurin, inbäddade hjulbibliotek,
-andra tjänsteimages och värd-OS behöver fortsatt egen kontroll.
+Skanningen omfattar bara Debianpaket. Python-beroenden granskas av
+beroendejobbet; kopierad Node och Temurin, andra tjänsteimages och värdens OS
+kontrolleras inte här.
 
 ### Färdig image och rättigheter
 
@@ -231,9 +187,8 @@ Pilot och register använder samma officiella Debianbaserade
 inte egen Python eller egna Debianpaket och har ingen alternativ runtimebas.
 Ursprung, receptrevision och licenser finns i [komponentregistret](../../THIRD_PARTY.md).
 
-Byt digest först efter upstream-/licens-/advisorykontroll. Kör hela CI och
-ompröva tillämplighetspolicyn mot den nya slutimagen; installera inte paket
-vid serverstart. Debianmetadata beskriver den ursprungliga installationen,
+Byt digest först efter upstream-, licens- och advisorykontroll, och kör hela CI.
+Installera inte paket vid serverstart. Debianmetadata beskriver den ursprungliga installationen,
 med dokumenterad borttagning av oanvänd kod. Licenserna bevaras.
 
 Applikationshjul hämtas via BuildKits `ADD --checksum` från

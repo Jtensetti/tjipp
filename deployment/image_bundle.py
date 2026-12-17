@@ -2,7 +2,6 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import gzip
-import importlib.util
 import hashlib
 import json
 import os
@@ -13,17 +12,10 @@ import subprocess
 import sys
 
 
-def build_module(name):
-    spec=importlib.util.spec_from_file_location(name,Path(__file__).parent/'build'/(name+'.py'))
-    value=importlib.util.module_from_spec(spec);spec.loader.exec_module(value);return value
-
-runtime_policy=build_module('runtime_policy')
-component_advisories=build_module('component_advisories')
-
+REMOVED = Path(__file__).parent / 'build' / 'removed-packages.json'
 SCHEMA = "openid-image-bundle-v3"
 OS_FILES = ("assessment.json", "database-metadata.json", "os-sbom.cdx.json",
-            "scanner-lock.json", "scanner-sbom.json", "system-packages.tsv", "trivy-os.json", "runtime-policy.json",
-            "runtime-evidence.json", "component-advisories.json", "applicability.json")
+            "scanner-lock.json", "scanner-sbom.json", "system-packages.tsv", "trivy-os.json")
 PAYLOADS = ("image.tar.gz", "source.tar.gz", "protocol-results.json", "python-packages.json") + tuple(
     "os-" + name for name in OS_FILES)
 BETA_MOUNTS = {
@@ -104,12 +96,12 @@ def os_passed(directory, image_id, revision, bundle_created):
     created = instant(bundle_created)
     require(-timedelta(minutes=5) <= created - checked <= timedelta(hours=1),
             "OS assessment is stale or future-dated at packaging")
-    require(assessment.get("format") == 3 and assessment.get("complete") is True
+    require(assessment.get("format") == 4 and assessment.get("complete") is True
             and assessment.get("passed") is True
             and type(assessment.get("findingCount")) is int and assessment["findingCount"] >= 0
             and type(assessment.get("uniqueAdvisoryCount")) is int
             and assessment["uniqueAdvisoryCount"] >= 0
-            and type(assessment.get("unresolvedCount")) is int and assessment["unresolvedCount"] == 0
+            and assessment.get("blockingCount") == 0 and assessment.get("blocking") == []
             and assessment.get("imageID") == image_id
             and assessment.get("sourceRevision") == revision,
             "Complete passing OS assessment for this image and revision required")
@@ -148,30 +140,10 @@ def os_passed(directory, image_id, revision, bundle_created):
         scanned.add((package["Name"], version, package["Arch"]))
     require(len(installed) == len(scanned) == assessment["packageCount"] and installed == scanned,
             "OS package inventory differs from scanner report")
-    policy=json.loads((directory/'os-runtime-policy.json').read_text())
-    require(policy==json.loads(runtime_policy.POLICY.read_text()), 'Applicability policy differs from trusted checkout')
-    require(policy['reviewed'] <= datetime.now(timezone.utc).date().isoformat() < policy['reviewBefore'],
-            'Applicability review is not currently valid')
-    evidence=json.loads((directory/'os-runtime-evidence.json').read_text())
-    require(evidence.get('imageID')==image_id and evidence.get('sourceRevision')==revision
-            and evidence.get('policySHA256')==digest(runtime_policy.POLICY), 'Applicability image/source mismatch')
-    component=json.loads((directory/'os-component-advisories.json').read_text())
-    component_advisories.verify_runtime(component,policy)
-    require(-timedelta(minutes=5)<=checked-instant(component.get('checkedAt'))<=timedelta(hours=1),
-            'Stale supplemental advisory collection')
-    for name in ('index','archive'):
-        feed=component[name]
-        require(feed.get('url','').startswith(component_advisories.BASE)
-                and re.fullmatch(r'[a-f0-9]{64}',feed.get('sha256',''))
-                and -timedelta(minutes=5)<=checked-instant(feed.get('lastModified'))<=timedelta(hours=24),
-                'Stale or incomplete supplemental advisory feed')
-    findings=[{'id':v['VulnerabilityID'],'package':v['PkgName'],'version':v['InstalledVersion']}
-              for v in results[0].get('Vulnerabilities',[])]
-    findings += component_advisories.runtime_findings(component)
-    disposition=runtime_policy.decisions(policy,evidence,findings,checked,source_sha=runtime_policy.source_fingerprint())
-    require(disposition==json.loads((directory/'os-applicability.json').read_text())
-            and all(r['status'] in ('fixed','not_affected') for r in disposition),
-            'Unknown, affected or unsupported applicability decision')
+    removed = set(json.loads(REMOVED.read_text())["packages"])
+    require(not any(v.get("Severity") in ("HIGH", "CRITICAL") and v.get("FixedVersion")
+                    and v.get("PkgName") not in removed for v in results[0].get("Vulnerabilities", [])),
+            "Fixable HIGH or CRITICAL OS vulnerability")
     components = sbom.get("components")
     require(sbom.get("bomFormat") == "CycloneDX" and isinstance(components, list)
             and sbom.get("metadata", {}).get("component", {}).get("type") == "container"

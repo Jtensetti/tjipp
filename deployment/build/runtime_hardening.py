@@ -8,7 +8,7 @@ import shutil
 import sys
 
 ROOT = Path('/usr/share/doc/openid-runtime')
-POLICY = Path(__file__).with_name('runtime-policy.json')
+POLICY = Path(__file__).with_name('removed-packages.json')
 
 
 def payload_paths(package, root=Path('/')):
@@ -45,7 +45,7 @@ def remove(paths):
 
 
 def apply(policy):
-    packages = policy['removedPackages']
+    packages = policy['packages']
     paths = set()
     per_package = {}
     for package in packages:
@@ -72,9 +72,7 @@ def apply(policy):
     ROOT.mkdir(parents=True,exist_ok=True)
     (ROOT/'removal.json').write_text(json.dumps({'format':1,'packages':per_package,'removed':records,
         'scope':'Final filesystem only. Original package records and licenses retained; removed code is not available at runtime.'},indent=2)+'\n')
-    shutil.copyfile(POLICY,ROOT/'runtime-policy.json')
-    # Resolver configuration cannot select the vulnerable DNS search-list path.
-    # Python, Node and Java inherit the same empty LOCALDOMAIN value.
+    shutil.copyfile(POLICY,ROOT/'removed-packages.json')
     site = stdlib/'site-packages/sitecustomize.py'
     if site.exists(): raise ValueError('unexpected site customization')
     site.write_text('import os\nos.environ["LOCALDOMAIN"] = ""\nos.environ["OPENCV_VIDEOIO_PRIORITY_FFMPEG"] = "0"\n'
@@ -86,6 +84,6 @@ def apply(policy):
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('action',choices=['apply']);parser.parse_args()
     if (sys.platform!='linux' or os.geteuid()!=0 or sys.version_info[:3]!=(3,12,16)
-            or not Path('/app/verification/serve.py').is_file() or str(POLICY)!='/runtime-build/runtime-policy.json'):
+            or not Path('/app/verification/serve.py').is_file() or str(POLICY)!='/runtime-build/removed-packages.json'):
         raise RuntimeError('requires isolated openID image build')
     apply(json.loads(POLICY.read_text()))

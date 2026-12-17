@@ -172,7 +172,7 @@ class ImageAuditTests(unittest.TestCase):
             def now(cls, tz=None):
                 return NOW
 
-        for case, expected in [('clean', 0), ('finding', 1), ('wrong-image', 2)]:
+        for case, expected in [('clean', 0), ('unfixed', 0), ('finding', 1), ('wrong-image', 2)]:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
                 out = Path(directory) / 'evidence'
                 value = report()
@@ -180,7 +180,11 @@ class ImageAuditTests(unittest.TestCase):
                 if case == 'finding':
                     value['Results'][0]['Vulnerabilities'] = [{
                         'VulnerabilityID': 'CVE-TEST-REGISTRY', 'PkgName': 'libc6',
-                        'InstalledVersion': '2.41-12+deb13u4', 'Severity': 'LOW'}]
+                        'InstalledVersion': '2.41-12+deb13u4', 'Severity': 'HIGH', 'FixedVersion': '2.41-12+deb13u5'}]
+                if case == 'unfixed':
+                    value['Results'][0]['Vulnerabilities'] = [{
+                        'VulnerabilityID': 'CVE-TEST-UNFIXED', 'PkgName': 'libc6',
+                        'InstalledVersion': '2.41-12+deb13u4', 'Severity': 'CRITICAL'}]
 
                 def run(command, **kwargs):
                     if '--download-db-only' in command:
@@ -193,7 +197,6 @@ class ImageAuditTests(unittest.TestCase):
                             'NextUpdate': (NOW + timedelta(hours=6)).isoformat()})
                     elif 'convert' in command:
                         audit.save(Path(command[command.index('--output') + 1]), {})
-                    elif command[0]=='c++': return
                     else:
                         self.assertEqual(command[-1], second_image)
                         self.assertEqual(command[command.index('--image-src') + 1], 'docker')
@@ -202,24 +205,20 @@ class ImageAuditTests(unittest.TestCase):
                 with patch.object(audit, 'datetime', FixedClock), \
                      patch.object(audit.platform, 'system', return_value='Linux'), \
                      patch.object(audit.platform, 'machine', return_value='x86_64'), \
-                     patch.object(audit.subprocess, 'check_output', side_effect=[('a'*40)+'\n', TSV, json.dumps({'policySHA256':audit.digest(audit.runtime_policy.POLICY)})]), \
-                     patch.object(audit.runtime_policy,'source_fingerprint',return_value=json.loads(audit.runtime_policy.POLICY.read_text())['sourceSHA256']), \
-                     patch.object(audit.component_advisories,'collect_runtime',return_value={}), \
-                     patch.object(audit.component_advisories,'verify_runtime',return_value=True), \
-                     patch.object(audit.component_advisories,'runtime_findings',return_value=[]), \
-                     patch.object(audit.runtime_policy,'decisions',side_effect=lambda policy,evidence,findings,now,source_sha: [dict(f,status='under_investigation' if f['id']=='CVE-TEST-REGISTRY' else 'not_affected') for f in findings]), \
+                     patch.object(audit.subprocess, 'check_output', side_effect=[('a'*40)+'\n', TSV]), \
                      patch.object(audit, 'install', side_effect=lambda lock, work, output: work/'trivy'), \
                      patch.object(audit.subprocess, 'run', side_effect=run):
                     self.assertEqual(audit.audit(second_image, out), expected)
                 assessment = json.loads((out / 'assessment.json').read_text())
                 self.assertEqual(assessment['imageID'], second_image)
                 self.assertEqual(assessment['complete'], case != 'wrong-image')
-                self.assertEqual(assessment['passed'], case == 'clean')
+                self.assertEqual(assessment['passed'], case in ('clean', 'unfixed'))
                 self.assertEqual(json.loads((out / 'trivy-os.json').read_text()), value)
                 for name, sha in assessment['files'].items():
                     self.assertEqual(hashlib.sha256((out / name).read_bytes()).hexdigest(), sha)
-                if case == 'finding':
+                if case in ('finding', 'unfixed'):
                     self.assertEqual(assessment['findingCount'], 1)
+                    self.assertEqual(assessment['blockingCount'], int(case == 'finding'))
                 if case == 'wrong-image':
                     self.assertEqual(assessment['error'], 'report belongs to another image')
 

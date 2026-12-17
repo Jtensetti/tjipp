@@ -169,10 +169,8 @@ Komponenterna omfattar glibc 2.41, OpenSSL 3.5.7, SQLite 3.46.1 och Python
 Oanvända administrationsverktyg och Pythonmoduler tas bort med en verifierbar
 filmanifest. PyTorchs oanvända native-testprogram tas också bort;
 inferensbibliotek, paketmetadata och licenser bevaras. Paketmetadata, attributionsfiler och råa skannerresultat bevaras.
-[Bygginstruktionen](deployment/build/README.md#systempaket-och-säkerhetsunderlag)
-beskriver versionbunden tillämplighetsbedömning, källor, prov och stoppvillkor.
-Råa fynd får inte beskrivas som generellt rättade när bedömningen gäller enbart
-vår användning. Upstreambevakning av Python/Expat kompletterar Debians paketdata.
+[Bygginstruktionen](deployment/build/README.md#systempaket) beskriver
+skanningen och stoppvillkoren.
 Den äldre Bookworm-basen används endast för syntetiska SQLite-återläsningsprov.
 Förvaltaren ansvarar för lås, licenser, motsvarande källor och advisorybevakning.
 

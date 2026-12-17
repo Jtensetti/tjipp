@@ -18,4 +18,4 @@
 !deployment/build/remove_build_pip.py
 !deployment/build/python-wheels.lock.json
 !deployment/build/runtime_hardening.py
-!deployment/build/runtime-policy.json
+!deployment/build/removed-packages.json

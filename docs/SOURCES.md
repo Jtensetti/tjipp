@@ -61,10 +61,7 @@ loopbacklyssnare; det provas med förfalskade huvuden genom riktig nginx.
 [Docker Official Images](https://github.com/docker-library/official-images/blob/master/library/python)
 och dess [låsta Pythonrecept](https://github.com/docker-library/python/blob/3d7e95597e56a415d9e4abc0f15877e005d2cb2e/3.12/slim-trixie/Dockerfile)
 är källor för Debianbasen. [Trivy 0.76.1](https://github.com/aquasecurity/trivy/releases/tag/v0.76.1)
-kontrollerar den fullständiga dpkg-inventeringen. Kompletterande
-[komponentfeed](https://advisories.cgr.dev/chainguard/v2/osv/all.json) och
-[CNA-poster](https://github.com/CVEProject/cvelistV5) följer Python/Expat.
-Varje beslut i [runtimepolicyn](../deployment/build/runtime-policy.json) har egna källor.
+kontrollerar den fullständiga dpkg-inventeringen.
 Glibcs resolverbegränsning följer
 [Debians exakta res_init.c](https://sources.debian.org/src/glibc/2.41-12%2Bdeb13u4/resolv/res_init.c/).
 

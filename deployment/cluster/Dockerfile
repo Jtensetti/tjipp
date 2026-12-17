@@ -43,7 +43,7 @@ COPY verification/bounded_process.py verification/profile_worker.py verification
 COPY deployment/cluster/schema.sql /app/deployment/cluster/schema.sql
 COPY deployment/build/remove_build_pip.py /tmp/remove_build_pip.py
 RUN --network=none ["python", "-c", "import runpy; from pathlib import Path; runpy.run_path('/tmp/remove_build_pip.py', run_name='__main__'); Path('/tmp/remove_build_pip.py').unlink()"]
-COPY deployment/build/runtime_hardening.py deployment/build/runtime-policy.json /runtime-build/
+COPY deployment/build/runtime_hardening.py deployment/build/removed-packages.json /runtime-build/
 RUN --network=none ["python", "/runtime-build/runtime_hardening.py", "apply"]
 COPY deployment/build/file_privileges.py /tmp/file_privileges.py
 RUN --network=none ["python", "-c", "import runpy, sys; from pathlib import Path; sys.argv = ['/tmp/file_privileges.py', 'apply']; runpy.run_path('/tmp/file_privileges.py', run_name='__main__'); Path('/tmp/file_privileges.py').unlink()"]

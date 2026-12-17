@@ -6,7 +6,7 @@ ett avbrott i en pågående NFC-session kräver att registreringen startas om.
 Det befintliga SQLite-läget finns kvar för en lokal pilot.
 
 Det befintliga CI-jobbet bygger autentiseringsimagen, provar dess integration
-och skannar därefter samtliga Debianpaket med Trivy och kontrollerar aktuell tillämplighet.
+och skannar därefter samtliga Debianpaket med Trivy.
 Bas, lås och stoppvillkor beskrivs i [bygginstruktionen](../build/README.md).
 Kontrollen binds till den byggda imagens exakta ID och nekar tillämpliga/obehandlade fynd eller
 ofullständig täckning. OS-resultat bevaras i `cluster-os-inventory` även när
