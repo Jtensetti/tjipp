@@ -43,4 +43,4 @@ paus. Använd syntetiska anrop. `test_runtime` och `test_cluster_revocation`
 provar ruttgränsen, strikta flaggtyper och konfiguration. Mottagning,
 iPhone-flöde och verklig driftsättning måste verifieras separat.
 
-Vid misstanke om bruten utfärdartillit behöver även väntande utgivning pausas i databasen. Följ [instruktionen för kryptografisk migration](kryptografisk-migration.md).
+Vid misstanke om bruten utfärdartillit behöver även väntande utgivning pausas i databasen. Följ [instruktionen för kryptografisk migration](../kryptografisk-migration.md).

@@ -1,8 +1,6 @@
-"""Private server-to-server WSGI API for age sessions.
+"""Server-to-server WSGI API for age sessions. Deploy apart from the identity issuer.
 
-Deploy separately from the identity issuer. The RP's own backend must retain
-binding in its authenticated browser session and enforce its normal CSRF policy.
-Never deliver the per-site API key or binding to browser JavaScript.
+The per-site API key and binding must never reach browser JavaScript.
 """
 import json
 import re

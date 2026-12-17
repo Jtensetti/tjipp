@@ -9,8 +9,7 @@ Underhålls- och sårbarhetsuppgifter nedan avser dessa kontrolltillfällen.
 Maven-grafens JAR-artefakter är låsta med version och SHA-256 i
 [dependencies.lock.json](prototype/dependencies.lock.json).
 [CycloneDX-SBOM](prototype/evidence/bom.json) innehåller paket och deklarerade
-licenser; [OSV-resultatet](prototype/evidence/osv.json) innehåller den daterade
-sårbarhetskontrollen. npm-paketen låses med integritetshash i respektive
+licenser. Sårbarheter kontrolleras med OSV i CI vid varje körning. npm-paketen låses med integritetshash i respektive
 `package-lock.json`. Python- och Swift-lås beskrivs i
 [verification/THIRD_PARTY.md](verification/THIRD_PARTY.md).
 
@@ -291,8 +290,7 @@ CBOR-paketen används inte. De 24 installerade paketen omfattar Apache-2.0,
 MIT, BSD-3-Clause, 0BSD och MIT/Zlib. Fullständiga licenstexter och attribution
 finns i `verification/age_wallet/THIRD_PARTY_LICENSES.txt`.
 `sbom.cdx.json` genereras med `npm sbom --sbom-format=cyclonedx --omit=optional`.
-`dependency-audit.json` innehåller resultat från `npm audit --omit=optional --json`;
-CI:s OSV-kontroll omfattar även det nya låset, inklusive valfria paket.
+CI:s OSV-kontroll omfattar låset, inklusive valfria paket.
 Inga källfiler från EU:s EUPL-licensierade referensapp har kopierats in.
 
 Installations- och uppdateringsansvar samt oberoende kryptografisk granskning

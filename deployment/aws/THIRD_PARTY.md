@@ -6,8 +6,7 @@ applikationens runtime och tar inga credentials från repot.
 
 Kontrollerat 2026-10-20. `requirements.lock` låser AWS SDK och hela dess
 installerade Python-graf med hjulhashar. `sbom.cdx.json` innehåller dessa
-sju paket och CI-verktyget CloudFormation Guard. Fullständiga källrevisioner,
-paketmetadata och daterade advisorysvar finns i `dependency-audit.json`.
+sju paket och CI-verktyget CloudFormation Guard. Sårbarheter kontrolleras i CI.
 
 | Komponent | Version | Licens |
 |---|---|---|

@@ -1,9 +1,7 @@
-"""Minimal private enrollment acceptance evidence shared by both registry backends.
+"""Enrollment acceptance receipts, shared by SQLite and PostgreSQL.
 
-Receipts precede identity proofing, so subject is a device-key digest, not yet a
-verified person. Bind only in the same transaction as successful enrollment.
-The caller verifies platform attestation and device signatures before writing.
-This evidence is not an independent attestation of legal validity, human understanding or identity.
+The subject is a device-key digest because receipts precede identity proofing.
+Bind them in the same transaction as a successful enrollment.
 """
 import base64
 import hashlib

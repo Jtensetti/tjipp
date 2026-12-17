@@ -1,63 +1,26 @@
 # Tjipp Labb för Android
 
-Den här testappen har ett eget paketnamn, `se.folkidentitet.tjipp.lab`.
-Den kan bara registrera för granskning i en separat privat testmiljö.
-Använd testhandlingar och syntetiska identiteter. Den vanliga
-[Androiddemon](../README.md) är fortfarande ett eget bygge utan nätverk.
+Registrerar till `PENDING_REVIEW` i en privat testmiljö. Använd testpass och syntetiska identiteter.
 
-## Bygg och testa
-
-Kör i `android/lab` med Java 17, Gradle 8.11.1 och Android SDK 35.
+## Bygg
 
 ```sh
 gradle assembleDebug testDebugUnitTest lintDebug
-```
-
-Utan konfiguration visar appen att en server saknas. Kamera, NFC och
-registrering startar inte. För ett anslutet test anger du den privata
-serverns DNS-namn, port och två olika SHA-256-värden i standard-base64
-för den ordinarie och den förberedda reservnyckelns SPKI. Android måste
-även lita på TLS-kedjan. Värdnamnet och nycklarna bestäms när appen byggs.
-
-```sh
 gradle assembleDebug -PlabHost="$HOSTNAME_LAB" -PlabPort=8765 \
   -PlabSpki="$SPKI" -PlabBackupSpki="$BACKUP_SPKI"
 ```
 
-Servern behöver labbappens signerande certifikats SHA-256, egna
-attesteringsrötter, aktuell spärrinformation, testpassets tillitskedja,
-beslutade testvillkor och en separat databas. Certifikatet som signerar
-APK-filen är skilt från serverns TLS-certifikat och telefonens nyckel.
-Kopplingskoden på 43–128 tecken anges i appen. Bygg aldrig in den i appen.
+Utan värd och två SPKI-hashar (ordinarie och reserv) startar inte registreringen.
+Servern konfigureras enligt [verification/README.md](../../verification/README.md#androidlabb-testmiljö).
+Kopplingskoden (43–128 tecken) anges i appen och byggs aldrig in.
 
 ## Prov på telefon
 
-1. Kontrollera att telefonen har skärmlås, registrerad stark biometri,
-   NFC och främre kamera. Prova även med NFC avstängt.
-2. Ange koden och läs villkoren. Båda valen ska vara tomma från början.
-   Bekräfta nyckeln och därefter samtycket med biometri. Appen sparar ett
-   krypterat kvitto före överföringen. En osäker leverans visas som obekräftad.
-3. Ange testpassets nummer och två datum. Följ [båda chipstegen](PASSPORT.md).
-   Kontrollera att ett avbrott, ett annat testpass eller fel data stoppar provet.
-4. Tillåt kameran och ta tre bilder i serverns ordning. Bekräfta överföringen.
-   Servern kontrollerar ansikte och huvudrörelser. Appen godtar endast
-   `PENDING_REVIEW` för den egna nyckeln och kräver avstängt utfärdande.
-5. Under **Test-ID och samtycken** kan du kontrollera status, spärra ditt
-   test-ID och återkalla ett samtycke. Kontrollera varje åtgärd även efter
-   omstart. Spärr och återkallelse är separata åtgärder.
-6. Avbryt vid varje steg och lägg appen i bakgrunden. Kontrollera att inga
-   uppgifter återställs i formulären och att ett tidigare kvitto kan läsas.
+1. Telefonen behöver skärmlås, stark biometri, NFC och frontkamera.
+2. Ange koden, läs villkoren och bekräfta nyckel och samtycke med biometri.
+3. Ange passnummer och datum och följ [chipstegen](PASSPORT.md).
+4. Ta tre bilder i serverns ordning. Appen godtar bara `PENDING_REVIEW` för sin egen nyckel.
+5. Under **Test-ID och samtycken**: status, spärr och återkallelse, även efter omstart.
+6. Avbryt i varje steg och lägg appen i bakgrunden; inga uppgifter ska ligga kvar.
 
-## Begränsningar
-
-Telefoner utan tillräcklig hårdvaruattestering kan inte registreras.
-Kameran har manuell avtryckare. Serverns bedömning av biometri och
-presentationsattacker behöver utvärderas på fysiska enheter. Passnumret
-och datumen skrivs in manuellt. Ingen OCR ingår. Om telefonnyckeln
-försvinner eller blir ogiltig behövs operatörens hjälp. Kvittona finns
-lokalt, högst 32 per server. Avinstallation raderar lokala nycklar och
-kvitton, men återkallar varken samtycke eller ett test-ID på servern.
-
-Labbet har inga flöden för aktivering, QR-inloggning eller avtalsunderskrift.
-APK-filerna är för intern provning. Se bibliotekens villkor i
-[PASSPORT.md](PASSPORT.md) före eventuell distribution.
+Telefoner utan hårdvaruattestering kan inte registreras. Avinstallation spärrar inte test-ID:t på servern.

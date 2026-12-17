@@ -62,8 +62,7 @@ Projektets egen licens är inte beslutad.
 - [Apple: validera anslutande appar](https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server).
 - [NIST SP800-63A-4: proofing](https://pages.nist.gov/800-63-4/sp800-63a/ial-general/), tekniskt underlag, inte Digg-godkännande.
 
-Versions- och advisorykontroll finns i `dependency-audit.json` och
-`npm-audit.json`. Förvaltningsansvar och releasekrav finns i
+Sårbarheter kontrolleras med OSV i CI. Förvaltningsansvar och releasekrav finns i
 [rotens komponentregister](../THIRD_PARTY.md#projektlicens-och-förvaltning)
 och [SECURITY.md](../SECURITY.md).
 
@@ -119,9 +118,7 @@ Fullständig licenstext/attribution bevaras i `licenses/qrcode-LICENSE` och
 i paketet. Ingen bibliotekskod modifieras. GitHubs automatiska
 licensklassificering var NOASSERTION; bedömningen ovan utgår från filen.
 
-OSV-frågan för exakt version gav inga publicerade fynd 2026-10-19, sparat i
-`rp-dependency-audit.json`; PyPI rapporterade också en tom sårbarhetslista.
-Det är ingen fullständig säkerhetsrevision. `rp-sbom.cdx.json` förtecknar
+`rp-sbom.cdx.json` förtecknar
 detta enda tillkommande paket, inte hela verifierarens befintliga graf.
 QR-koden identifierar den begäran som appen hämtar och godkänner.
 
@@ -162,9 +159,7 @@ Upstreamtaggen pekar på commit `36f2a3c1b80dfa41d70859d12c5bfbbdc23a3c38`.
 Basinstallationen har inga transitiva paketberoenden. MIT-licens och NOTICE
 finns i `licenses/gunicorn-*`; paket-SBOM i `runtime-sbom.cdx.json`.
 [Upstream](https://github.com/benoitc/gunicorn) var inte arkiverat vid kontrollen
-2026-10-20; senaste push 2026-09-06. Den daterade OSV-kontrollen i
-`runtime-audit.json` gav inga fynd för den valda versionen. Det är ingen
-säkerhetsbedömning av den egna integrationen.
+2026-10-20; senaste push 2026-09-06.
 
 [Gunicorns inställningar](https://gunicorn.org/reference/settings/) och
 [ändringslogg](https://gunicorn.org/news/) ligger till grund för körmiljön.
@@ -195,8 +190,7 @@ Release-SBOM `openbao_2.7.1_linux_amd64.tar.gz.sbom.json` har SHA-256
 `96e64e2d8d81158c7e385fbb2d52cc31c5736b3782c2a583027e0804ed977c31`.
 Båda verifierades mot nedladdade bytes. Ingen upstreamkod modifieras.
 
-`cluster-audit.json` redovisar exakta PyPI-/OSV-frågor utan publicerade fynd
-för de fyra Pythonpaketen vid kontrollen. `cluster-sbom.cdx.json` beskriver
+`cluster-sbom.cdx.json` beskriver
 dessa tillägg, inte hela applikationen. `psycopg-binary-sbom.cdx.json` är
 hjulbyggarens inventering av inbäddade systembibliotek. Hjulet använder libpq
 18.6 men innehåller också äldre kompatibilitetsbibliotek; PyPI-kontrollen är

@@ -1,8 +1,7 @@
-"""Operator-side SQLite registry binding. No registry provider or HTTP endpoint is bundled.
+"""Operator-side registry binding in SQLite. No registry provider is bundled.
 
-A lookup adapter must authenticate its registry, resolve the person and verify the
-passport/registry match. A successful Python return value is not that evidence.
-Synthetic identities are opt-in and can never produce national identity attributes.
+The lookup adapter must authenticate the registry and verify the passport/registry match.
+Synthetic identities never produce national identity attributes.
 """
 from dataclasses import dataclass
 from datetime import date

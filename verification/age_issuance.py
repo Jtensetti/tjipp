@@ -1,8 +1,6 @@
-"""Private issuance authorization, deliberately not mounted on any HTTP server.
+"""Age proof issuance authorization. Not mounted on any HTTP server.
 
-The issuer receives public proof keys and a lifetime, never a passport profile,
-credential ID, or target website. Production wiring requires a reviewed live
-evidence checker, fresh app/key attestation, and a protected document signer.
+The issuer gets public proof keys and a lifetime, never a profile, credential ID or target site.
 """
 import base64
 from datetime import datetime, timezone

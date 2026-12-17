@@ -1,8 +1,6 @@
-"""Internal delegation decision. Call only after authenticating the person.
+"""Delegation decision. Call only after the person is authenticated.
 
-The source adapter must verify its response before returning Evidence. This
-module does not verify identity tokens, signatures or Mina ombud responses.
-No default source, HTTP route, cached allowance or age-proof fallback exists.
+The source adapter must verify its own response; there is no default source or fallback.
 """
 from dataclasses import dataclass
 import math

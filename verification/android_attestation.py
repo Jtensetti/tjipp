@@ -1,8 +1,6 @@
-"""Android lab verifier. Only accept keys from an explicitly provisioned issuer policy.
+"""Android key attestation for the lab. Trust anchors and status come from the operator, never the phone.
 
-The caller supplies the original challenge digest, consumes it atomically, and
-verifies possession against the returned SPKI. Trust anchors and fresh status
-data must come from the operator, never from the phone.
+The caller consumes the challenge atomically and checks possession against the returned key.
 """
 from dataclasses import dataclass
 from datetime import datetime, timezone
