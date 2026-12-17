@@ -15,7 +15,7 @@ jobs:
       run:
         working-directory: integrations
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - run: bash -n tools/generate-sandbox-certs.sh
