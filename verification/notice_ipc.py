@@ -2,7 +2,6 @@
 
 No credentials, identity profiles, keys, activation or revocation operations.
 """
-import os
 import re
 from ipc_support import LocalService
 

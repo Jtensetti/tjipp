@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from identity import VerifiedDocument
 from native import NativeSessions
+from test_passport_revocation import synthetic_evidence
 from test_chip_fixture import ChipFixture, capture_ready, fixture_order, pose_matcher, signed
 from test_wallet import crypt
 from wallet import Wallet
@@ -21,7 +22,10 @@ class NativeGateTests(unittest.TestCase):
         self.wallet = Wallet(Path(tmp.name)/'wallet.sqlite', 'https://api.openid.tensetti.io', clock=lambda: self.time)
         self.document = VerifiedDocument(b'synthetic portrait', dict(givenNames='ALICE', familyName='SYNTHETIC',
             birthDateMrz='900101', nationality='UTO', issuingState='UTO', documentNumber='TEST00001',
-            documentExpires='2030-01-01'), revocation='CHECKED_CRL', revocation_valid_until=self.time+86400)
+            documentExpires='2030-01-01'), revocation='CHECKED_CRL', revocation_valid_until=self.time+86400,
+            evidence=synthetic_evidence())
+        with self.wallet.transaction() as db:
+            db.execute('UPDATE passport_issuance SET enabled=1 WHERE id=1')
         p = patch.object(VerifiedDocument, 'profile', return_value={'displayName': 'ALICE SYNTHETIC',
             'birthDateMrz': '900101', 'portraitJpeg': 'c3ludGhldGlj'})
         p.start(); self.addCleanup(p.stop)

@@ -10,7 +10,7 @@ Klona Folk-idP separat och installera befintliga låsta npm-beroenden i
 Kör sedan från `verification/`:
 
 ```sh
-FOLK_IDP_PATH=/absolut/sokvag/till/Folk-idP python3 -m unittest -v test_delegation test_municipal_https
+python3 -m unittest -v test_delegation test_municipal_https
 ```
 
 Provet använder den publika klienten mot en lokal TLS-server med `AgeApplication`,

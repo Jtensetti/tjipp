@@ -1,12 +1,11 @@
 """Exercise the public client over TLS against the real synthetic mdoc chain.
 
-Set FOLK_IDP_PATH to the checked-out public integration revision. The test uses
+Runs the public client in integrations/ against the server. The test uses
 software keys, an in-process WSGI host and a synthetic issuer, not a vendor
 gateway, Apple provider, OpenID4VCI server or an independent implementation.
 """
 import importlib.util
 import json
-import os
 from pathlib import Path
 import ssl
 import subprocess
@@ -34,10 +33,7 @@ class Handler(WSGIRequestHandler):
 class MunicipalHTTPS(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = os.environ.get('FOLK_IDP_PATH')
-        if not root:
-            raise RuntimeError('FOLK_IDP_PATH is required; this test must not silently skip')
-        root = Path(root).resolve()
+        root = Path(__file__).resolve().parent.parent / 'integrations'
         spec = importlib.util.spec_from_file_location('municipal_age_client', root / 'tools/age_client.py')
         cls.client_module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = cls.client_module

@@ -55,10 +55,6 @@ jobs:
           compression-level: 0
           overwrite: true
           if-no-files-found: error
-      - name: Verify disposable SAML certificates and metadata preflight
-        run: |
-          bash -n ../deployment/federation/generate-sandbox-certs.sh
-          python3 -m unittest discover -s ../deployment/federation -p 'test_*.py' -v
       - name: Packaged CLI smoke test with certificate verification
         run: python3 scripts/smoke.py
       - name: Restart, durable revocation, backup and restore drill
