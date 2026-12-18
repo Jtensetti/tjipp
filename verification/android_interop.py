@@ -104,7 +104,7 @@ def check(client, framework, https=False):
             subprocess.run(["javac", "-cp", cp, "-d", tmp, str(SOURCE)], check=True)
             command = ["java", "-cp", cp, "se.folkidentitet.tjipp.Interop", tmp]
             if https:
-                with patch("profile_worker.thumbnail", return_value=b"synthetic thumbnail"):
+                with patch("profile_worker.thumbnail", return_value=b"\xff\xd8synthetic thumbnail\xff\xd9"):
                     return https_check(fixture, Path(tmp), command)
             fixture.setUp()
             with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -115,7 +115,7 @@ def check(client, framework, https=False):
                 seed = fixture.registration | dict(test=lab.b64(key), now=fixture.now,
                     challenge=fixture.native.pending[fixture.ident]["challenge"])
                 print(json.dumps(seed), file=process.stdin, flush=True)
-                with patch("profile_worker.thumbnail", return_value=b"synthetic thumbnail"):
+                with patch("profile_worker.thumbnail", return_value=b"\xff\xd8synthetic thumbnail\xff\xd9"):
                     for line in process.stdout:
                         message = json.loads(line)
                         result = fixture.post(message["path"], message["request"])
