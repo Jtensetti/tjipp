@@ -1,0 +1,9 @@
+# Copy to release.properties and commit it with the release. The values are public.
+# SPKI pins: base64 SHA-256 of each server key, active and standby (see README).
+origin=https://api.folkidentitet.se
+serverSpki=
+serverBackupSpki=
+# Optional separate revocation service. Leave all three empty to revoke through the server.
+revocationUrl=
+revocationSpki=
+revocationBackupSpki=

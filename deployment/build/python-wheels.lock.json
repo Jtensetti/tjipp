@@ -2,7 +2,7 @@
   "format": 1,
   "target": "CPython 3.12 Linux amd64",
   "requirements": {
-    "verification/requirements.lock": "a96f0bad59095365027df96a7402ab1554d81ff1d6f75eb3a4a35cefa39f2144",
+    "verification/requirements.lock": "fcb6d47bf102cb238c1fbe15b15b7cba4b0e9991a31d5f6627d3323bd75c6e65",
     "verification/rp-requirements.lock": "6300949b7c50937bc4e02d99a59ef9edabe33ea0540381c8453055f625b43c24",
     "verification/runtime-requirements.lock": "314fedb6b2fac5bfdeb1228c993cbc3df4fac47f1e5e61020bff4f9c2d70cad6",
     "deployment/aws/requirements.lock": "192e7110f611f6e7156ad1870763461ecd791e6496ff49d789246e424ab8e69a",
@@ -19,6 +19,8 @@
       "packages": [
         "boto3",
         "botocore",
+        "cffi",
+        "cryptography",
         "filelock",
         "fsspec",
         "gunicorn",
@@ -29,6 +31,8 @@
         "networkx",
         "numpy",
         "opencv-python-headless",
+        "pyasn1",
+        "pycparser",
         "python-dateutil",
         "qrcode",
         "s3transfer",
@@ -76,6 +80,26 @@
       "bytes": 16085101,
       "metadataSource": "https://pypi.org/pypi/botocore/1.43.115/json",
       "metadataSHA256": "977deeb3a32c746c58009e494914255ad245f54e26355dc347f73420e6cf4ff2"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "sha256": "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf",
+      "url": "https://files.pythonhosted.org/packages/b1/db/dceb9dd5b231e1da801793f8acc9f3c52a7e1afe40bb1aae37e02b0faad5/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "filename": "cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "bytes": 221822,
+      "metadataSource": "https://pypi.org/pypi/cffi/2.1.1/json",
+      "metadataSHA256": "2255e530e3f80593a354e3d84a29966924d0e10309d1e3a6d50f845ab7d8df66"
+    },
+    {
+      "name": "cryptography",
+      "version": "51.0.1",
+      "sha256": "da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6dd99d4",
+      "url": "https://files.pythonhosted.org/packages/80/8f/a699c0a3342b6768ea37952b741634fc60bf541ded9da81ab92daba1f41a/cryptography-51.0.1-cp311-abi3-manylinux_2_28_x86_64.whl",
+      "filename": "cryptography-51.0.1-cp311-abi3-manylinux_2_28_x86_64.whl",
+      "bytes": 4923092,
+      "metadataSource": "https://pypi.org/pypi/cryptography/51.0.1/json",
+      "metadataSHA256": "53f651e6247078b4b1588591b02e090fb6c1155ddbfd29e8c128228af9cec30b"
     },
     {
       "name": "filelock",
@@ -206,6 +230,26 @@
       "bytes": 40304,
       "metadataSource": "https://pypi.org/pypi/psycopg-pool/3.3.3/json",
       "metadataSHA256": "b4d1d00413587c2f8c439d424eea1d53d0e2d29feb4620fd908148de3a1e199a"
+    },
+    {
+      "name": "pyasn1",
+      "version": "0.6.5",
+      "sha256": "4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587",
+      "url": "https://files.pythonhosted.org/packages/19/1f/3eefd5c84c35cae44549ce1c7f7e58f7945b34f5a6bce07a135438522073/pyasn1-0.6.5-py3-none-any.whl",
+      "filename": "pyasn1-0.6.5-py3-none-any.whl",
+      "bytes": 84807,
+      "metadataSource": "https://pypi.org/pypi/pyasn1/0.6.5/json",
+      "metadataSHA256": "140e8b5c4cad5e5551b1244f4c096f5e32f0ec404cce5be294c5996b8befbbf9"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.12",
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+      "filename": "pycparser-3.12-py3-none-any.whl",
+      "bytes": 62600,
+      "metadataSource": "https://pypi.org/pypi/pycparser/3.12/json",
+      "metadataSHA256": "e919b291615d54a2328a0da6128cd9d95601ad04d27cec48eeb75e0d57c3b6ad"
     },
     {
       "name": "python-dateutil",

@@ -33,19 +33,24 @@ npm ci --ignore-scripts
 `http://localhost:8765` är ett analysgränssnitt för SOD, DG1, DG2 och kamerabild.
 Det registrerar ingen nyckel och gör inga externa anrop.
 
-## Androidlabb (testmiljö)
+## Android
 
-En separat serverinstans som tar emot Android-nyckelattestering i stället för App Attest. Den godtar bara paketet `se.folkidentitet.tjipp.lab` med operatörens signerarfingeravtryck och ger högst `PENDING_REVIEW`. Använd syntetiska uppgifter och en egen databas.
+Samma server tar emot Android-appen när `androidPolicyFile` är satt. Kräver
+samtyckespolicy, `cscaCrl` och skarp pose-kontroll. Appen `se.folkidentitet.tjipp`
+registrerar med Androids hårdvarunyckelattestering och hamnar i `PENDING_REVIEW`
+precis som iPhone; aktivering sker manuellt.
+
+Policyfilen (läge 0600) innehåller `roots` (Googles attesteringsrötter, base64 DER),
+`signingSha256` (releasecertifikatets SHA-256), `minVersion`, `revokedSerials` och
+`statusExpiresAt`. Förnya spärrlistan dagligen; servern läser om filen när den ändras
+och nekar Android-registrering när ögonblicksbilden gått ut:
 
 ```sh
-.venv/bin/pip install -r requirements-android.txt
-.venv/bin/python -m unittest test_android_attestation test_android_lab
-.venv/bin/python serve.py --config /privat/android.json --android-lab-policy /privat/nyckelpolicy.json --check
+.venv/bin/python android_status.py /privat/android-policy.json
 ```
 
-Konfigurationen är en kopia av `runtime.example.json` utan `team`, `bundle` och `developmentAttestation`. Nyckelpolicyn (läge 0600) innehåller `roots` (attesteringsrötter, base64 DER), `signingSha256`, `minVersion`, `revokedSerials` och `statusExpiresAt` (högst 24 timmar fram). Servern nekar registrering efter utgång.
-
-`android_interop.py` kör den kompilerade klienten i `android/lab` mot servern på datorns JVM, med `--https` även via lokal TLS. Kamera, Keystore och NFC måste provas på telefon.
+`android_interop.py` kör appens protokollkod mot servern på datorns JVM.
+Kamera, Keystore och NFC måste provas på telefon.
 
 ## Registrering från appen
 

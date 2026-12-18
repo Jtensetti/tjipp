@@ -1,30 +1,98 @@
 # Tjipp för Android
 
-Två byggen:
+En app, `se.folkidentitet.tjipp`, utan Google-tjänster. Samma bygge går till
+F-Droid, Obtainium och senare Play.
 
-- **Demo** (`se.folkidentitet.tjipp.preview`, denna katalog): påhittade uppgifter, ingen nätverksbehörighet. Kan inte registrera eller skriva under på riktigt.
-- **[Labb](lab/README.md)** (`se.folkidentitet.tjipp.lab`): registrerar mot en privat testserver med Android-nyckelattestering.
+- **Registrering:** samtycke, telefonens hårdvarunyckel med attestering, passets
+  chip via NFC (läses två gånger) och tre ansiktsbilder. Slutar i `PENDING_REVIEW`;
+  ID:t aktiveras manuellt, som på iPhone.
+- **Mitt ID:** status, passfoto och namn, aktivitet.
+- **Legitimera och skriv under:** öppnas via `openid://request/<id>` (QR-kod med
+  telefonens kamera eller länk). Kontrollkod, text att skriva under och vid behov
+  säkerhetskod. Varje godkännande kräver biometri.
+- **Inställningar:** kopplingskod, säkerhetskod, samtycken, spärr, ta bort spärrad
+  nyckel och kontroll av telefonen.
 
-## Bygg demon
+Inte ännu: ID på plats och åldersbevis.
 
-Java 17 (21 för Robolectric), Android SDK 35, Gradle 8.11.1:
+## Bygga
+
+Java 17 (21 för Robolectric), Android SDK 35, Gradle 8.11.1.
 
 ```sh
-bash test.sh
-gradle assembleDebug
-adb install -r build/outputs/apk/debug/*-debug.apk
+gradle assembleDebug testDebugUnitTest lintDebug
 ```
 
-Prova inloggning och underskrift (demokod 628419) under Legitimera. Inställningar → Kontrollera telefonen visar skärmlås, NFC, kameror och StrongBox och provar en tillfällig Keystore-nyckel.
+Utan `release.properties` byggs en okopplad app som inte kontaktar någon server.
+Servern och dess TLS-pinnar anges i `release.properties` (mall:
+`release.properties.example`) eller med `-Ptjipp.origin=... -Ptjipp.serverSpki=...
+-Ptjipp.serverBackupSpki=...`. Bygget vägrar en adress utan två olika pinnar.
 
-## Releasekontroller
+En pinne är base64 av SHA-256 över serverns publika nyckel (SPKI):
 
-| Skript | Kontroll |
+```sh
+openssl pkey -pubin -in active.pub -outform der | openssl dgst -sha256 -binary | base64
+```
+
+Publicera alltid en reservnyckel i appen innan servern byter nyckel.
+
+## Release
+
+1. **Nyckel, en gång.** Skapa signeringsnyckeln på din egen dator och spara en
+   kopia offline. Förlorad nyckel betyder att alla måste installera om.
+   ```sh
+   keytool -genkeypair -keystore tjipp-release.p12 -storetype PKCS12 -alias tjipp \
+     -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Folkidentitet,C=SE"
+   ```
+   Certifikatets SHA-256 (`keytool -list -v -keystore tjipp-release.p12`) blir
+   `signingSha256` i serverns Android-policy och publiceras på folkidentitet.se.
+2. **Version.** Höj `versionCode` och `versionName` i `build.gradle`, uppdatera
+   `release.properties`, committa och tagga `android-vX.Y.Z`.
+3. **Bygge.** Workflowen *Android release* bygger två gånger på olika
+   Ubuntuversioner, kräver identiska APK:er och lägger den osignerade i ett
+   release-utkast.
+4. **Signering lokalt.**
+   ```sh
+   ./release.sh tjipp-X.Y.Z-unsigned.apk tjipp-release.p12 tjipp <certifikatets SHA-256>
+   gh release upload android-vX.Y.Z tjipp-X.Y.Z.apk --repo Jtensetti/tjipp
+   ```
+   Publicera sedan utkastet.
+
+**Obtainium:** lägg till `https://github.com/Jtensetti/tjipp` och filtrera på
+taggar som börjar med `android-v`. Android vägrar uppdateringar med annan nyckel.
+
+**F-Droid:** `python3 fdroid.py tjipp-X.Y.Z.apk --fingerprint <SHA-256> --commit
+<taggens commit>` skriver `metadata/se.folkidentitet.tjipp.yml`. Lägg den i en
+merge request till [fdroiddata](https://gitlab.com/fdroid/fdroiddata). F-Droid
+bygger från källkoden och publicerar vår signerade APK om bygget är identiskt.
+
+## Kontroller i CI
+
+| Kontroll | Vad |
 | --- | --- |
-| `reproducible.sh GRADLE` | Två rena byggen ger byte-identisk APK. CI jämför också Ubuntu 22.04 mot 24.04. |
-| `signing-test.sh APK` | Signering med syntetisk nyckel är deterministisk; fel nyckel avvisas. |
-| `distribution-audit.sh APK` | Ingen debug, ingen nätverksbehörighet, ingen klartext, inga Play Services eller Firebase. |
-| `EXPECTED_API=35 python3 smoke.py` | Navigation och lås på emulator (AOSP API 29 och 35). |
-| `gradle testDebugUnitTest` | Vyer och livscykel på API 28, 31, 35 och 36. |
+| `reproducible.sh` | Två rena byggen i olika tidszoner ger samma APK. CI jämför även Ubuntu 22.04 mot 24.04. |
+| `signing-test.sh` | Signering är deterministisk; fel nyckel avvisas. |
+| `distribution-audit.sh` | Rätt paket, inte debug, bara INTERNET, BIOMETRIC, CAMERA och NFC, nätverkskonfiguration, inga Play-tjänster. |
+| `smoke.py` | Okopplad app på emulator (API 29 och 35) utan Google-tjänster. |
+| `testDebugUnitTest` | Robolectric på API 28 och 35, okopplad och kopplad. |
+| `verification/android_interop.py` | Appens protokollkod mot serverkoden, även över TLS. |
 
-NFC, biometrisk signering och passläsning kräver fysiska prov.
+NFC, Keystore, biometri och kamera måste provas på en riktig telefon.
+
+## Passläsning
+
+PACE (ECDH-GM, AES, parametrar 12–18) med uppgifterna från passets maskinläsbara
+zon; ingen reserv till BAC. JMRTD läser SOD, DG1, DG14 och DG2 som skickas
+oförändrade till servern. Därefter styr servern chipautentiseringen; appen
+godtar bara de kommandon `ChipSession` tillåter. Varje steg väntar högst 45
+sekunder på kontakt och avbryts efter 70.
+
+## Licenser
+
+Appen är EUPL-1.2. I APK:n ingår [JMRTD 0.8.11](https://repo.maven.apache.org/maven2/org/jmrtd/jmrtd/0.8.11/),
+[SCUBA 0.1.2](https://repo.maven.apache.org/maven2/net/sf/scuba/) och
+[cert-cvc 1.4.13](https://repo.maven.apache.org/maven2/org/ejbca/cvc/cert-cvc/1.4.13/)
+(LGPL; källkoden finns i länkarna och appen kan byggas om med ändrade bibliotek),
+samt [Bouncy Castle 1.87](https://repo.maven.apache.org/maven2/org/bouncycastle/) (MIT).
+Testerna använder JUnit 4.13.2 (EPL-1.0), Robolectric 4.16.1 (MIT) och
+JSON-java 20250517; de följer inte med i appen.

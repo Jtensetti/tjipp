@@ -27,34 +27,37 @@ public class RegistrationTest {
         }
         return null;
     }
-    @Test public void credentialsRequireConfiguredBuildAndNeverSurviveBackground() {
-        try (var ctl=Robolectric.buildActivity(Registration.class).setup()) {
+    @Test public void secretsRequireConfiguredBuildAndNeverSurviveBackground() {
+        try (var ctl=Robolectric.buildActivity(Main.class).setup()) {
             var window=ctl.get().getWindow();
             assertTrue((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE)!=0);
             EditText input=code(window.getDecorView());
-            boolean unpaired=BuildConfig.LAB_HOST.equals("unconfigured.invalid");
-            if (unpaired) assertNull(input);
+            if (!Api.configured()) assertNull(input);
             else {
                 assertNotNull(input);
                 assertFalse(input.isSaveEnabled());
                 input.setText("sample");
             }
             ctl.pause().stop();
-            assertNull(code(window.getDecorView()));
             ctl.restart().start().resume();
-            if (!unpaired) assertEquals("",code(window.getDecorView()).getText().toString());
+            if (Api.configured()) assertEquals("",code(window.getDecorView()).getText().toString());
+        }
+    }
+    @Test public void registrationNeedsAPairingCode() {
+        try (var ctl=Robolectric.buildActivity(Registration.class).setup()) {
+            assertTrue(ctl.get().isFinishing());
         }
     }
     @Test public void enforcesStreamingLimitWithoutContentLength() throws Exception {
-        byte[] buf=new byte[LabApi.LIMIT];
+        byte[] buf=new byte[Api.LIMIT];
         Arrays.fill(buf,(byte)' ');
         buf[0]='{'; buf[1]='}';
-        assertEquals(0,LabApi.read(new ByteArrayInputStream(buf)).length());
-        assertThrows(IOException.class,()->LabApi.read(new ByteArrayInputStream(Arrays.copyOf(buf,buf.length+1))));
+        assertEquals(0,Api.read(new ByteArrayInputStream(buf)).length());
+        assertThrows(IOException.class,()->Api.read(new ByteArrayInputStream(Arrays.copyOf(buf,buf.length+1))));
     }
     @Test public void rejectsDuplicateNestedClaimsAndTrailingData() {
         for (String invalid:new String[]{"{\"credential\":{\"id\":1,\"id\":2}}","{}{}","[]","{bad:0}"})
-            assertThrows(IOException.class,()->LabApi.read(new ByteArrayInputStream(
+            assertThrows(IOException.class,()->Api.read(new ByteArrayInputStream(
                 invalid.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }
 }

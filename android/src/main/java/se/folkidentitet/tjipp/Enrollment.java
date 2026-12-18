@@ -43,7 +43,7 @@ final class Enrollment {
         JSONArray certs = new JSONArray();
         for (byte[] cert : chain) certs.put(b64(cert));
         publicKey = b64(spki);
-        credentialId = LabKeyFormat.id(spki);
+        credentialId = KeyFormat.id(spki);
         return new JSONObject().put("id",id).put("platform","android")
             .put("certificateChain",certs).put("devicePublicKey",publicKey).put("proof",b64(signature));
     }
@@ -118,6 +118,11 @@ final class Enrollment {
             frames.put(b64(image));
         }
         return bytes(new JSONObject().put("id",id).put("nonce",nonce).put("frames",frames));
+    }
+
+    String credential() {
+        require(stage == Stage.FINISHED);
+        return credentialId;
     }
 
     void finish(JSONObject response) throws Exception {

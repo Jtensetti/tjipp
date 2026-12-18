@@ -59,7 +59,7 @@ public class EnrollmentTest {
         return new JSONObject().put("checksPassed",true).put("androidKeyAttestation",true)
             .put("passiveAuthentication",true).put("chipAuthentication","SERVER_VERIFIED_CA")
             .put("poseCheck","PASSED").put("issuanceEnabled",false)
-            .put("credential",new JSONObject().put("id",LabKeyFormat.id(KEY)).put("state","PENDING_REVIEW"));
+            .put("credential",new JSONObject().put("id",KeyFormat.id(KEY)).put("state","PENDING_REVIEW"));
     }
 
     @Test public void acceptsOnlyPendingAndStopsOnce() throws Exception {
@@ -98,9 +98,9 @@ public class EnrollmentTest {
         assertThrows(IllegalArgumentException.class,()->flow.capture(verified().put("nonce","n".repeat(43))));
     }
     @Test public void cannotPairDefaultBuild() {
-        if (BuildConfig.LAB_HOST.equals("unconfigured.invalid"))
-            assertThrows(IllegalArgumentException.class,()->new LabApi("x".repeat(43)));
-        assertThrows(IllegalArgumentException.class,()->new LabApi("x".repeat(42)));
-        assertThrows(IllegalArgumentException.class,()->new LabApi("x".repeat(43)+"\n"));
+        if (!Api.configured())
+            assertThrows(IllegalArgumentException.class,()->new Api("x".repeat(43)));
+        assertThrows(IllegalArgumentException.class,()->new Api("x".repeat(42)));
+        assertThrows(IllegalArgumentException.class,()->new Api("x".repeat(43)+"\n"));
     }
 }

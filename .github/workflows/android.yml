@@ -1,9 +1,9 @@
 name: Android
 on:
   push:
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'verification/android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'verification/android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -13,9 +13,9 @@ env:
   TJIPP_CI_MIRROR: 'true'
   JAVA_TOOL_OPTIONS: '-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/'
 jobs:
-  preview:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: android
@@ -25,37 +25,78 @@ jobs:
           persist-credentials: false
       - run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          bash test.sh
-          curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
           echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
           unzip -q /tmp/g.zip -d /tmp
+          gradle="/tmp/gradle-8.11.1/bin/gradle --no-daemon"
           for attempt in 1 2 3; do
-            if /tmp/gradle-8.11.1/bin/gradle --no-daemon assembleDebug assembleRelease; then
-              break
-            fi
+            if $gradle assembleDebug assembleRelease lintDebug; then break; fi
             test "$attempt" -lt 3 || exit 1
             sleep $((attempt * 30))
           done
           bash reproducible.sh /tmp/gradle-8.11.1/bin/gradle
           bash signing-test.sh build/outputs/apk/release/*-unsigned.apk
           bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
+          # A configured build must carry its pins; an invalid configuration must not build.
+          $gradle assembleRelease -Ptjipp.origin=https://lab.example.test:8765 -Ptjipp.serverSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= -Ptjipp.serverBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
+          if $gradle assembleRelease -Ptjipp.origin=https://lab.example.test 2>/dev/null; then
+            echo "Built without TLS pins" >&2; exit 1
+          fi
+          $gradle assembleDebug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Tjipp-Demo
+          name: Tjipp-Unconfigured
           path: android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Android lifecycle on APIs 28, 31, 35 and 36
-        if: github.event_name == 'pull_request'
+  unit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Robolectric on APIs 28 and 35, unconfigured and configured
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          for attempt in 1 2 3; do
-            if /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest --stacktrace; then
-              exit 0
-            fi
-            test "$attempt" -lt 3 || exit 1
-            sleep $((attempt * 30))
+          curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          for flags in "" "-Ptjipp.origin=https://lab.example.test:8765 -Ptjipp.serverSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= -Ptjipp.serverBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="; do
+            for attempt in 1 2 3; do
+              if /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest $flags; then break; fi
+              test "$attempt" -lt 3 || exit 1
+              sleep $((attempt * 30))
+            done
           done
+  interop:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: App protocol against the real server code, plain and over TLS
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          (cd android && /tmp/gradle-8.11.1/bin/gradle --no-daemon compileDebugJavaWithJavac -Ptjipp.origin=https://lab.example.test:8765 -Ptjipp.serverSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= -Ptjipp.serverBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=)
+          python3.12 -m venv /tmp/venv
+          grep -E '^(cffi|cryptography|pyasn1|pycparser)==' verification/requirements.lock > /tmp/android-requirements.txt
+          /tmp/venv/bin/pip install --require-hashes --only-binary=:all: -r /tmp/android-requirements.txt
+          curl --retry 3 -fsSL https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all/15-robolectric-12650502/android-all-15-robolectric-12650502.jar -o /tmp/android-all.jar
+          cd verification
+          /tmp/venv/bin/python -m unittest -v test_android_enrollment test_android_attestation
+          /tmp/venv/bin/python android_interop.py ../android /tmp/android-all.jar
+          /tmp/venv/bin/python android_interop.py --https ../android /tmp/android-all.jar
   cross-build:
     if: github.event_name == 'pull_request'
     timeout-minutes: 15
@@ -110,7 +151,7 @@ jobs:
           sha256sum "$first" "$second"
           cmp "$first" "$second"
   smoke:
-    needs: preview
+    needs: build
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -125,13 +166,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Install preview on stock Android
+      - name: Install on stock Android
         env:
           GH_TOKEN: ${{ github.token }}
           API: ${{ matrix.api }}
           EXPECTED_API: ${{ matrix.api }}
         run: |
-          gh run download "$GITHUB_RUN_ID" -n Tjipp-Demo -D /tmp/preview
+          gh run download "$GITHUB_RUN_ID" -n Tjipp-Unconfigured -D /tmp/preview
           image="system-images;android-$API;default;x86_64"
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -146,26 +187,3 @@ jobs:
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
           adb install /tmp/preview/*.apk
           python3 android/smoke.py
-  registration-lab:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    defaults:
-      run:
-        working-directory: android/lab
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - name: Test unconfigured and synthetic private lab builds
-        run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
-          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
-          unzip -q /tmp/g.zip -d /tmp
-          gradle=/tmp/gradle-8.11.1/bin/gradle
-          "$gradle" assembleDebug testDebugUnitTest lintDebug
-          "$gradle" assembleRelease testDebugUnitTest lintDebug \
-            -PlabHost=lab.example.test -PlabPort=8765 \
-            -PlabSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
-            -PlabBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

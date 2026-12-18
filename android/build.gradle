@@ -1,27 +1,81 @@
 plugins { id 'com.android.application' version '8.9.2' }
 
+// Server address and TLS pins. release.properties is committed for each release so that
+// F-Droid and anyone else can rebuild the identical APK; -Ptjipp.<key> overrides it in tests.
+def release = new Properties()
+if (file('release.properties').exists()) file('release.properties').withInputStream { release.load(it) }
+def setting = { String key -> providers.gradleProperty("tjipp.$key").getOrElse(release.getProperty(key, '')) }
+def origin = setting('origin')
+def revocation = setting('revocationUrl')
+def host = { String url -> new URI(url).host }
+def pinPair = { String name ->
+    def pins = [setting(name + 'Spki'), setting(name + 'BackupSpki')]
+    pins.each { pin ->
+        if (!(pin ==~ /[A-Za-z0-9+\/]{43}=/) || pin.decodeBase64().length != 32)
+            throw new GradleException("Set tjipp.${name}Spki and tjipp.${name}BackupSpki to base64 SHA-256 SPKI digests")
+    }
+    if (pins[0] == pins[1]) throw new GradleException('The backup pin must differ from the active pin')
+    pins
+}
+def hostPattern = /(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/
+def domains = [:]
+if (origin) {
+    if (!(origin ==~ /https:\/\/${hostPattern}(:[1-9][0-9]{2,4})?/)) throw new GradleException('tjipp.origin must be https://host[:port]')
+    domains[host(origin)] = pinPair('server')
+}
+if (revocation) {
+    if (!origin || !(revocation ==~ /https:\/\/${hostPattern}\/revoke/) || host(revocation) == host(origin))
+        throw new GradleException('tjipp.revocationUrl must be https://<other host>/revoke')
+    domains[host(revocation)] = pinPair('revocation')
+}
+
+def networkConfig = tasks.register('generateNetworkConfig') {
+    inputs.property('domains', domains.toString())
+    outputs.dir(layout.buildDirectory.dir('networkRes'))
+    doLast {
+        def file = layout.buildDirectory.file('networkRes/xml/network.xml').get().asFile
+        file.parentFile.mkdirs()
+        file.text = '<network-security-config>\n    <base-config cleartextTrafficPermitted="false"/>\n' +
+            domains.collect { name, pins -> """    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">${name}</domain>
+        <pin-set>
+            <pin digest="SHA-256">${pins[0]}</pin>
+            <pin digest="SHA-256">${pins[1]}</pin>
+        </pin-set>
+    </domain-config>
+""" }.join('') + '</network-security-config>\n'
+    }
+}
+
 android {
     namespace 'se.folkidentitet.tjipp'
     compileSdk 35
     defaultConfig {
-        applicationId 'se.folkidentitet.tjipp.preview'
+        applicationId 'se.folkidentitet.tjipp'
         minSdk 28
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
+        buildConfigField 'String', 'ORIGIN', '"' + origin + '"'
+        buildConfigField 'String', 'REVOCATION_URL', '"' + revocation + '"'
     }
+    buildFeatures { buildConfig true }
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('networkRes'))
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    testOptions.unitTests.includeAndroidResources = true
+    // Reproducible: no signing data or build timestamps in the unsigned artifact.
+    packaging.resources.excludes += ['META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA']
+    dependenciesInfo { includeInApk = false; includeInBundle = false }
 }
+tasks.named('preBuild').configure { dependsOn networkConfig }
 
-android.testOptions.unitTests.includeAndroidResources = true
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
     testImplementation 'org.robolectric:robolectric:4.16.1'
 }
-
-tasks.withType(Test).configureEach {
-    testLogging { exceptionFormat = 'full' }
-}
+apply from: 'passport.gradle'
+tasks.withType(Test).configureEach { testLogging { exceptionFormat = 'full' } }

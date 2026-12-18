@@ -74,7 +74,7 @@ final class ConsentReceipt {
 
     // One encrypted, atomically replaced file per origin. No pass, face or pairing data.
     static final class Store {
-        private static final String ALIAS = "tjipp.lab.consent.v1";
+        private static final String ALIAS = "tjipp.consent.v1";
         private static final int LIMIT = 32;
         private final File file;
         private final String origin;

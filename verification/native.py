@@ -77,13 +77,16 @@ def sweep_sessions(reference,stopped,interval):
 
 
 class NativeSessions:
-    attestation_flag = 'appAttest'
     def __init__(self,attest,passport,matcher,pad,clock=time.monotonic,wallet=None,chip_factory=None,biometrics=None,
                  pose_order=random_pose_order,pose_direction=False,pose_enforced=True,wall_clock=time.time,enrollment_policy=None,
-                 cleanup_interval=5):
+                 cleanup_interval=5,android=None):
         if (type(cleanup_interval) not in (int,float) or not math.isfinite(cleanup_interval)
                 or not .01<=cleanup_interval<=60):raise ValueError('cleanup interval')
         self.attest,self.passport,self.matcher,self.pad,self.clock=attest,passport,matcher,pad,clock
+        # Android needs consent, a wallet and enforced pose checks: there is no App Attest counter or pilot path.
+        if android is not None and (wallet is None or enrollment_policy is None or pose_enforced is not True):
+            raise ValueError('Android enrollment requires consent, wallet and enforced checks')
+        self.android=android
         self.wallet=wallet
         self.enrollment_policy=enrollment_policy
         self.wall_clock=wall_clock
@@ -128,6 +131,7 @@ class NativeSessions:
         self.pending[ident]=pending
     def live(self,pending):
         if self.stopped.is_set() or pending['expires']<=self.clock():raise ValueError('session expired')
+        if 'androidKey' in pending:self.android.current()
     def close(self):
         self.stopped.set()
         with self.session_lock:
@@ -141,7 +145,8 @@ class NativeSessions:
         return value
     @session_operation
     def register(self,request):
-        if set(request)!={'id','keyId','attestation'}:raise ValueError('fields')
+        if request.get('platform')=='android':return self.register_android(request)
+        if set(request)!={'id','keyId','attestation'} or self.attest is None:raise ValueError('fields')
         ident=request['id'];pending=self.current(ident,'attestation')
         self.pending.pop(ident) # Consume on all validation failures.
         if not isinstance(request['attestation'],str) or len(request['attestation'])>50000:raise ValueError('size')
@@ -150,7 +155,23 @@ class NativeSessions:
             'publicKey':result['publicKey'],'nonce':secrets.token_urlsafe(32),'signCount':0})
         self.keep(ident,pending)
         return {'id':ident,'nonce':pending['nonce']}
+    def register_android(self,request):
+        import android_enrollment
+        ident=request.get('id');pending=self.current(ident,'attestation')
+        self.pending.pop(ident) # Consume on all validation failures.
+        if self.android is None or self.enrollment_policy is None:raise ValueError('Android enrollment unavailable')
+        self.enrollment_policy.require_current()
+        key=android_enrollment.register(request,pending,self.android.current(),int(self.wall_clock()))
+        pending.update(phase='consent',publicKey=request['devicePublicKey'],androidKey=key,nonce=secrets.token_urlsafe(32))
+        self.keep(ident,pending)
+        return {'id':ident,'nonce':pending['nonce']}
     def verify_assertion(self,request,pending,raw):
+        if 'androidKey' in pending:
+            # No App Attest counter: each phase consumes its nonce, which is inside these exact bytes.
+            import android_enrollment
+            self.live(pending)
+            android_enrollment.verify_signature(pending['androidKey'],request['assertion'],raw)
+            return
         checked=self.attest.check('assertion',assertion=request['assertion'],payload=request['payload'],
             publicKey=pending['publicKey'],signCount=pending['signCount'])
         if type(checked['signCount']) is not int or checked['signCount']<=pending['signCount']:raise ValueError('counter')
@@ -162,6 +183,9 @@ class NativeSessions:
         data=json.loads(raw,object_pairs_hook=unique_object)
         if not isinstance(data,dict) or data.get('id')!=request['id'] or data.get('nonce')!=pending['nonce']:
             raise ValueError('capture binding')
+        # The attested Android key is the holder key; a different one cannot be enrolled.
+        if ('androidKey' in pending and pending['phase'] in ('consent','document')
+                and data.get('devicePublicKey')!=pending['publicKey']):raise ValueError('Android attested key substitution')
         return data
     @session_operation
     def notice(self,request):
@@ -319,7 +343,8 @@ class NativeSessions:
             if 'meetingReadAt' in pending: enrollment['meeting_read_at'] = pending['meetingReadAt']
             credential = self.wallet.enroll(pending['devicePublicKey'], document, **enrollment)
         # No raw scores to the client: they would be an oracle for tuning a presentation or morphing attack.
-        return {'checksPassed':passed,'passiveAuthentication':True,self.attestation_flag:True,
+        return {'checksPassed':passed,'passiveAuthentication':True,
+            ('androidKeyAttestation' if 'androidKey' in pending else 'appAttest'):True,
             'chipAuthentication':'SERVER_VERIFIED_CA','revocation':document.revocation,
             'poseCheck':'PASSED' if pose_passed else 'FAILED',
             'policy':'EXPERIMENTAL_0.5_FACE_0.8_PAD_POSE_V1','issuanceEnabled':False,'credential':credential,

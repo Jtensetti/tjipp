@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT HUP INT TERM
 copy_project() {
     destination=$1
     mkdir -p "$destination"
-    tar -C "$project" --exclude='./lab' --exclude='./.gradle' --exclude='./build' -cf - . \
+    tar -C "$project" --exclude='./.gradle' --exclude='./build' -cf - . \
         | tar -C "$destination" -xf -
 }
 

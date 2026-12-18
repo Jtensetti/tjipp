@@ -7,8 +7,8 @@ import java.security.PublicKey;
 import java.security.Signature;
 import java.security.SignatureException;
 
-final class LabKeyFormat {
-    private LabKeyFormat() {}
+final class KeyFormat {
+    private KeyFormat() {}
 
     static byte[] challenge(String challenge) throws GeneralSecurityException {
         if (challenge == null || challenge.isEmpty() || challenge.length() > 1024)
