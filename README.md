@@ -6,7 +6,7 @@ Tjipp är inte granskad av Digg och har ingen godkänd tillitsnivå.
 | Mapp | Innehåll |
 |---|---|
 | `ios/` | iPhone-appen |
-| `android/` | Android-demo och testlabb |
+| `android/` | Android-appen |
 | `verification/` | Pass- och bildkontroll, register, spärr |
 | `prototype/` | IdP och testtjänst för SAML och OIDC, underskrift |
 | `deployment/` | Containrar, drift, backup och spärrtjänst |

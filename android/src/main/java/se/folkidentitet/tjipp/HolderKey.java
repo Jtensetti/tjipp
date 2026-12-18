@@ -22,9 +22,9 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /** One enrollment or restored credential. Public methods and callbacks run on the UI thread. */
-final class LabKey implements AutoCloseable {
+final class HolderKey implements AutoCloseable {
     private static final String STORE = "AndroidKeyStore";
-    private static final String PREFIX = "tjipp.lab.sign.v1.";
+    private static final String PREFIX = "tjipp.holder.v1.";
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     private static boolean swept;
 
@@ -35,7 +35,7 @@ final class LabKey implements AutoCloseable {
 
         Evidence(PublicKey key, Certificate[] certificates) throws GeneralSecurityException {
             publicKey = key.getEncoded();
-            credentialId = LabKeyFormat.id(publicKey);
+            credentialId = KeyFormat.id(publicKey);
             if (certificates == null || certificates.length < 2 || certificates.length > 8 ||
                 !Arrays.equals(publicKey, certificates[0].getPublicKey().getEncoded()))
                 throw new InvalidKeyException();
@@ -54,9 +54,9 @@ final class LabKey implements AutoCloseable {
     private CancellationSignal pending;
     private byte[] message;
 
-    LabKey(Activity host) {
+    HolderKey(Activity host) {
         this.host = host;
-        index = host.getSharedPreferences("lab-key-index-v1", Context.MODE_PRIVATE);
+        index = host.getSharedPreferences("holder-key-index-v1", Context.MODE_PRIVATE);
     }
 
     private static KeyStore store() throws Exception {
@@ -88,7 +88,7 @@ final class LabKey implements AutoCloseable {
                 KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
                     .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
                     .setDigests(KeyProperties.DIGEST_SHA256)
-                    .setAttestationChallenge(LabKeyFormat.challenge(challenge))
+                    .setAttestationChallenge(KeyFormat.challenge(challenge))
                     .setUserAuthenticationRequired(true)
                     .setInvalidatedByBiometricEnrollment(true);
                 if (Build.VERSION.SDK_INT >= 30)
@@ -129,7 +129,7 @@ final class LabKey implements AutoCloseable {
                 KeyStore store = store();
                 validate((PrivateKey)store.getKey(alias, null));
                 byte[] spki = store.getCertificate(alias).getPublicKey().getEncoded();
-                if (!LabKeyFormat.id(spki).equals(credentialId)) throw new InvalidKeyException();
+                if (!KeyFormat.id(spki).equals(credentialId)) throw new InvalidKeyException();
                 host.runOnUiThread(() -> {
                     if (closed) return;
                     id = credentialId;
@@ -151,7 +151,7 @@ final class LabKey implements AutoCloseable {
             try {
                 KeyStore store = store();
                 PublicKey key = store.getCertificate(alias).getPublicKey();
-                if (!id.equals(LabKeyFormat.id(key.getEncoded()))) throw new InvalidKeyException();
+                if (!id.equals(KeyFormat.id(key.getEncoded()))) throw new InvalidKeyException();
                 Signature signer = Signature.getInstance("SHA256withECDSA");
                 signer.initSign((PrivateKey)store.getKey(alias, null));
                 host.runOnUiThread(() -> prompt(operation, purpose, signer, key, ok, error));
@@ -166,7 +166,7 @@ final class LabKey implements AutoCloseable {
         if (closed || pending != op) return;
         try {
             BiometricPrompt.Builder builder = new BiometricPrompt.Builder(host)
-                .setTitle("Tjipp · Testmiljö").setDescription(purpose)
+                .setTitle("Tjipp").setDescription(purpose)
                 .setNegativeButton("Avbryt", host.getMainExecutor(), (d,w) -> {
                     if (pending == op) fail(error, "Du avbröt kontrollen.");
                 });
@@ -189,7 +189,7 @@ final class LabKey implements AutoCloseable {
                         WORK.execute(() -> {
                             try {
                                 if (op.isCanceled()) return;
-                                byte[] signed = LabKeyFormat.sign(signer, key, bytes);
+                                byte[] signed = KeyFormat.sign(signer, key, bytes);
                                 host.runOnUiThread(() -> {
                                     if (closed || pending != op) return;
                                     pending = null;
@@ -214,6 +214,14 @@ final class LabKey implements AutoCloseable {
             close();
             error.accept(reason);
         });
+    }
+
+    /** Remove a revoked credential's key. Its receipts stay readable but can no longer be withdrawn. */
+    static void forget(Context context, String credentialId) throws Exception {
+        SharedPreferences index = context.getSharedPreferences("holder-key-index-v1", Context.MODE_PRIVATE);
+        String alias = index.getString(credentialId, "");
+        if (alias.startsWith(PREFIX)) store().deleteEntry(alias);
+        if (!index.edit().remove(credentialId).commit()) throw new IllegalStateException();
     }
 
     @Override public void close() {

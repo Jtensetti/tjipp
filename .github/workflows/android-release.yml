@@ -1,0 +1,59 @@
+name: Android release
+# Tag android-vX.Y.Z after committing android/release.properties. Two clean builds on different
+# Ubuntu versions must match; the unsigned APK goes to a draft release for local signing (release.sh).
+on:
+  push:
+    tags: ['android-v*']
+permissions:
+  contents: read
+env:
+  TJIPP_CI_MIRROR: 'true'
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          test -f release.properties
+          version=$(sed -n "s/^ *versionName '\(.*\)'$/\1/p" build.gradle)
+          test "android-v$version" = "$GITHUB_REF_NAME"
+          curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          /tmp/gradle-8.11.1/bin/gradle --no-daemon --no-build-cache --no-configuration-cache assembleRelease
+          bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
+          cp build/outputs/apk/release/*-unsigned.apk "/tmp/tjipp-$version-unsigned.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-${{ matrix.os }}
+          path: /tmp/tjipp-*-unsigned.apk
+          if-no-files-found: error
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n unsigned-ubuntu-22.04 -D /tmp/a
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n unsigned-ubuntu-24.04 -D /tmp/b
+          first=$(find /tmp/a -name '*.apk'); second=$(find /tmp/b -name '*.apk')
+          cmp "$first" "$second"
+          (cd "$(dirname "$first")" && sha256sum -- *.apk) > /tmp/SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Tjipp för Android ${GITHUB_REF_NAME#android-v}" \
+            --notes "Osignerad APK från två oberoende byggen. Signeras lokalt med android/release.sh innan utgivning." \
+            "$first" /tmp/SHA256SUMS

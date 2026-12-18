@@ -1,4 +1,4 @@
-"""Run the compiled lab client's protocol against the synthetic WSGI fixture."""
+"""Run the compiled Android client's protocol against the synthetic WSGI fixture."""
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -17,7 +17,7 @@ from wsgiref.simple_server import make_server, WSGIRequestHandler
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-import test_android_lab as lab
+import test_android_enrollment as lab
 import test_enrollment_policy
 
 FRAMEWORK_SHA256 = "6c0670454f6fcee9f1b17aa393e81d71bf26e7e6ae7c5777ed3924b062191d5b"
@@ -96,7 +96,7 @@ def check(client, framework, https=False):
         if hashlib.file_digest(jar, "sha256").hexdigest() != FRAMEWORK_SHA256:
             raise ValueError("Unexpected Android framework JAR")
     lab.NOW = test_enrollment_policy.NOW = int(time.time())
-    fixture = lab.AndroidLabTests()
+    fixture = lab.AndroidEnrollmentTests()
     try:
         with tempfile.TemporaryDirectory() as tmp:
             classes = client / "build/intermediates/javac/debug/compileDebugJavaWithJavac/classes"
@@ -121,15 +121,15 @@ def check(client, framework, https=False):
                         result = fixture.post(message["path"], message["request"])
                         print(json.dumps(result), file=process.stdin, flush=True)
                 if process.wait(timeout=15):
-                    raise RuntimeError("Client rejected the Android lab transaction")
+                    raise RuntimeError("Client rejected the Android transaction")
     finally:
         fixture.doCleanups()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("client", type=Path, help="Compiled android/lab directory")
+    parser.add_argument("client", type=Path, help="Compiled android directory")
     parser.add_argument("framework", type=Path, help="Uninstrumented Robolectric Android 15 JAR")
-    parser.add_argument("--https", action="store_true", help="Exercise LabApi over TLS on loopback port 8765")
+    parser.add_argument("--https", action="store_true", help="Exercise Api over TLS on loopback port 8765")
     args = parser.parse_args()
     check(args.client, args.framework, args.https)

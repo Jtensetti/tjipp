@@ -1,4 +1,4 @@
-"""Private WSGI lab with synthetic CA, real EC signatures, SQLite and synthetic inputs."""
+"""Android enrollment over WSGI with a synthetic CA, real EC signatures, SQLite and synthetic inputs."""
 import base64
 from dataclasses import replace
 import hashlib
@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from android_lab import AndroidLabSessions, policy_from_bytes
+from android_enrollment import PACKAGE, PolicyFile, policy_from_bytes
 from enrollment_policy import EnrollmentPolicy
 from native import NativeSessions
 from runtime import Runtime
@@ -34,25 +34,34 @@ def spki(key):
                                            serialization.PublicFormat.SubjectPublicKeyInfo))
 
 
+class Fixed:
+    def __init__(self, policy, clock): self.policy, self.clock = policy, clock
+    def current(self):
+        if self.clock() >= self.policy.status_expires_at: raise ValueError('expired')
+        return self.policy
+
+
 def sign(key, message):
     return b64(key.sign(message, ec.ECDSA(hashes.SHA256())))
 
 
-class AndroidLabTests(unittest.TestCase):
+class AndroidEnrollmentTests(unittest.TestCase):
     def make_lab(self, origin, pairing):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.now = NOW
-        self.wallet = Wallet(self.root/'android-lab.sqlite', origin, clock=lambda: self.now)
+        self.wallet = Wallet(self.root/'wallet.sqlite', origin, clock=lambda: self.now)
         self.notice = EnrollmentPolicy(fixture_policy(), clock=lambda: self.now)
         self.passport = Mock(return_value=synthetic_document())
         self.biometry = Mock(return_value=([.9]*3, [.9]*3, [0, -.25, .25]))
         self.challenge = secrets.token_urlsafe(32)
         self.policy, self.chain, self.key = fixture(hashlib.sha256(self.challenge.encode()).digest(), NOW)
-        self.native = AndroidLabSessions(self.policy, self.passport, None, None, wallet=self.wallet,
+        self.apple = Mock()
+        self.android = Fixed(self.policy, lambda: self.now)
+        self.native = NativeSessions(self.apple, self.passport, None, None, wallet=self.wallet,
             enrollment_policy=self.notice, clock=lambda: self.now, wall_clock=lambda: self.now,
-            chip_factory=ChipFixture, biometrics=self.biometry, pose_order=fixture_order)
+            chip_factory=ChipFixture, biometrics=self.biometry, pose_order=fixture_order, android=self.android)
         self.addCleanup(self.native.close)
         self.app = Runtime(self.native, self.wallet, self.wallet.origin, pairing, new_registrations_enabled=True)
 
@@ -108,15 +117,20 @@ class AndroidLabTests(unittest.TestCase):
             'signature':sign(self.key,base64.b64decode(challenge['signingInput']))})
         self.assertEqual('PENDING_REVIEW',snapshot['state'])
 
-    def test_no_platform_fallback_or_public_admission(self):
+    def test_no_public_admission_and_no_android_without_policy(self):
         self.post('/native/attest',self.registration,403,token='')
-        self.post('/native/attest',dict(id=self.ident, keyId='ios',attestation='ios'),400)
-        self.post('/native/attest',self.registration,400)
         apple = NativeSessions(Mock(),None,None,None)
         self.addCleanup(apple.close)
         with self.assertRaises(ValueError):
             apple.register(self.registration | {'id':apple.start()['id']})
         apple.attest.check.assert_not_called()
+        with self.assertRaises(ValueError):
+            NativeSessions(Mock(),None,None,None,wallet=self.wallet,android=self.android)
+
+    def test_android_session_cannot_continue_as_apple(self):
+        self.post('/native/attest',self.registration)
+        self.post('/native/consent',{'id':self.ident,'payload':'e30=','assertion':'x','deviceProof':'x'},400)
+        self.apple.check.assert_not_called()
 
     def test_key_substitution_even_with_a_signed_choice(self):
         other = ec.generate_private_key(ec.SECP256R1())
@@ -165,29 +179,62 @@ class AndroidLabTests(unittest.TestCase):
         self.passport.assert_not_called()
 
     def test_status_expiry_stops_pending_consent(self):
-        self.native.android_policy = replace(self.policy,status_expires_at=NOW+20)
+        self.android.policy = replace(self.policy,status_expires_at=NOW+20)
         request = self.consent()
         self.now += 20
         self.post('/native/consent',request,400)
 
-    def test_configuration_rejects_mixed_modes(self):
+    def test_configuration_requires_the_strict_path(self):
         config = dict(bind='127.0.0.1',origin=self.wallet.origin,tlsCert='/missing',tlsKey='/missing',
-                      csca='/missing',cscaCrl='/missing',database='/private/android-lab.sqlite',pairingFile='/missing')
+                      csca='/missing',cscaCrl='/missing',database='/private/wallet.sqlite',pairingFile='/missing',
+                      team='ABCDE12345',bundle='se.folkidentitet.tjipp',developmentAttestation=False,
+                      enrollmentPolicyFile='/private/policy.json',androidPolicyFile='/private/android.json')
         path = self.root/'config.json'
-        path.write_text(json.dumps(config))
-        with self.assertRaisesRegex(ValueError,'do not match'):
-            load_config(path)
-        for change in (dict(publicEnrollment=True),dict(poseCheck='log'),dict(database='/private/wallet.sqlite'),
-                       dict(trustedProxy='127.0.0.1'),dict(origin='https://api.openid.tensetti.io:8765')):
-            path.write_text(json.dumps(config | change))
-            with self.assertRaisesRegex(ValueError,'Private Android lab'):
-                load_config(path,android_lab=True)
+        for change in (dict(publicEnrollment=True),dict(poseCheck='log'),dict(cscaCrl=None),
+                       dict(enrollmentPolicyFile=None),dict(androidPolicyFile='relative.json')):
+            path.write_text(json.dumps({k:v for k,v in (config | change).items() if v is not None}))
+            with self.assertRaisesRegex(ValueError,'Android requires'):
+                load_config(path)
+
+    def test_policy_file_reloads_and_must_be_private(self):
+        value = {'roots':list(map(b64,self.policy.roots)), 'signingSha256':self.policy.signing_sha256.hex(),
+                 'statusExpiresAt':NOW+100,'revokedSerials':[], 'minVersion':1}
+        path = self.root/'android.json'
+        path.write_text(json.dumps(value)); path.chmod(0o600)
+        source = PolicyFile(path, clock=lambda: self.now)
+        self.assertEqual(NOW+100, source.current().status_expires_at)
+        self.now += 100
+        with self.assertRaises(ValueError): source.current()
+        path.write_text(json.dumps(value | {'statusExpiresAt': self.now+3600, 'minVersion': 2}))
+        self.assertEqual(2, source.current().min_version)
+        path.chmod(0o644)
+        with self.assertRaises(ValueError): source.current()
 
     def test_policy_snapshot(self):
         value = {'roots':list(map(b64,self.policy.roots)), 'signingSha256':self.policy.signing_sha256.hex(),
                  'statusExpiresAt':self.policy.status_expires_at,'revokedSerials':[], 'minVersion':1}
         self.assertEqual(self.policy,policy_from_bytes(json.dumps(value),now=NOW))
+        self.assertEqual('se.folkidentitet.tjipp', PACKAGE)
         for change in (dict(roots=[]),dict(signingSha256='bad'),dict(minVersion=True),dict(statusExpiresAt=NOW),
                        dict(statusExpiresAt=NOW+86401),dict(revokedSerials=['junk']),dict(package='other')):
             with self.assertRaises(ValueError):
                 policy_from_bytes(json.dumps(value | change),now=NOW)
+
+
+class AndroidStatusTests(unittest.TestCase):
+    def test_refresh_keeps_operator_fields_and_lists_every_status(self):
+        import android_status
+        policy, _, _ = fixture(b'c'*32, NOW)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'android.json'
+            path.write_text(json.dumps({'roots': list(map(b64, policy.roots)), 'signingSha256': 'ab'*32,
+                'minVersion': 3, 'revokedSerials': [], 'statusExpiresAt': NOW+10}))
+            status = json.dumps({'entries': {'00C0FFEE': {'status': 'REVOKED'}, 'a1': {'status': 'SUSPENDED'}}})
+            android_status.refresh(path, status, NOW)
+            value = json.loads(path.read_text())
+            self.assertEqual(['a1', 'c0ffee'], value['revokedSerials'])
+            self.assertEqual((3, NOW+86400, 0o600), (value['minVersion'], value['statusExpiresAt'], path.stat().st_mode & 0o777))
+            for bad in ({'entries': {'xyz': {'status': 'REVOKED'}}}, {'entries': {'a': {'status': 'OK'}}}, {}):
+                with self.assertRaises(ValueError):
+                    android_status.refresh(path, json.dumps(bad), NOW)
+            self.assertEqual(['a1', 'c0ffee'], json.loads(path.read_text())['revokedSerials'])

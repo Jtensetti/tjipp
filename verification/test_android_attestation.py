@@ -68,7 +68,7 @@ def fixture(challenge, now, *, mutate=lambda data: data, extra=False, provisioni
         return builder.sign(signing_key, hashes.SHA256()).public_bytes(Encoding.DER)
 
     root = cert(1, root_key, root_key, True)
-    policy = AndroidPolicy((root,), "se.folkidentitet.tjipp.lab", b"S" * 32, 1, frozenset(), now + 7200)
+    policy = AndroidPolicy((root,), "se.folkidentitet.tjipp", b"S" * 32, 1, frozenset(), now + 7200)
     data = _description(challenge, policy)
     issuer = cert(2, intermediate, root_key, ca, data if extra else None)
     leaf = cert(3, key, intermediate, False, mutate(data))

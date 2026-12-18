@@ -24,7 +24,7 @@ expect_line() {
   }
 }
 
-grep -q "^package: name='se\.folkidentitet\.tjipp\.preview' versionCode='1' versionName='0\.1\.0'" <<<"$badging" || {
+grep -q "^package: name='se\.folkidentitet\.tjipp' versionCode='[0-9]*' versionName='[0-9.]*'" <<<"$badging" || {
   echo "Unexpected application id or version." >&2
   exit 1
 }
@@ -35,10 +35,16 @@ if grep -q "^application-debuggable" <<<"$badging"; then
   echo "Release APK is debuggable." >&2
   exit 1
 fi
-if grep -Eq "uses-permission[^:]*: name='android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)'" <<<"$badging"; then
-  echo "Release APK unexpectedly has network permission." >&2
+extra=$(grep -Eo "uses-permission: name='[^']+'" <<<"$badging" | sed "s/.*name='//; s/'//" \
+  | grep -Fvx -e android.permission.INTERNET -e android.permission.USE_BIOMETRIC -e android.permission.CAMERA -e android.permission.NFC || true)
+if test -n "$extra"; then
+  echo "Release APK requests unexpected permissions: $extra" >&2
   exit 1
 fi
+grep -q 'android:networkSecurityConfig=' <<<"$manifest" || {
+  echo "Network security configuration is missing." >&2
+  exit 1
+}
 grep -Eq 'android:usesCleartextTraffic="false"' <<<"$manifest" || {
   echo "Cleartext traffic is not explicitly disabled." >&2
   exit 1
@@ -50,4 +56,4 @@ if grep -Eq '(^|[[:space:]])com\.google\.(android\.gms|firebase)([[:space:].]|$)
   exit 1
 fi
 
-echo "Release audit passed: preview package, API 28–35, non-debuggable, offline and free of Play Services/Firebase classes."
+echo "Release audit passed: se.folkidentitet.tjipp, API 28–35, non-debuggable, expected permissions, no Play Services or Firebase."

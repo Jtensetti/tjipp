@@ -11,17 +11,26 @@ import java.util.Arrays;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
-/** One paired session. The build fixes the host and pins its public key. */
-final class LabApi {
-    static final String ORIGIN = "https://" + BuildConfig.LAB_HOST + (BuildConfig.LAB_PORT==443 ? "" : ":" + BuildConfig.LAB_PORT);
+/** One paired client. The build fixes the server and pins its public key. */
+final class Api {
+    static final String ORIGIN = BuildConfig.ORIGIN;
     static final int LIMIT = 262144;
     private final String pairing;
     private volatile HttpsURLConnection active;
     private volatile boolean closed;
 
-    LabApi(String pairing) {
-        if (BuildConfig.LAB_HOST.equals("unconfigured.invalid") ||
-                !pairing.matches("[A-Za-z0-9_-]{43,128}")) throw new IllegalArgumentException();
+    /** A decision the holder may see, such as a wrong security code. */
+    static final class Refused extends IOException {
+        final String code;
+        final int remaining;
+        Refused(String code, int remaining) { super(code); this.code = code; this.remaining = remaining; }
+    }
+
+    static boolean configured() { return !ORIGIN.isEmpty(); }
+    static boolean validPairing(String pairing) { return pairing != null && pairing.matches("[A-Za-z0-9_-]{43,128}"); }
+
+    Api(String pairing) {
+        if (!configured() || !validPairing(pairing)) throw new IllegalArgumentException();
         this.pairing = pairing;
     }
 
@@ -58,6 +67,7 @@ final class LabApi {
                     output.write(body);
                 }
                 int status = conn.getResponseCode();
+                if (status == 403 && !closed) refused(conn);
                 if (status != 200 || closed || conn.getContentLengthLong() > LIMIT ||
                     conn.getContentType() == null ||
                     !"application/json".equalsIgnoreCase(conn.getContentType().split(";",2)[0].trim()))
@@ -68,6 +78,48 @@ final class LabApi {
                 conn.disconnect();
             }
         } finally { Arrays.fill(body,(byte)0); }
+    }
+
+    /** Permanent revocation at the separate authority, which works while the wallet server is down. */
+    static void revokeAtAuthority(String credential, String token) throws Exception {
+        if (BuildConfig.REVOCATION_URL.isEmpty() || !credential.matches("[0-9a-f]{64}") || !token.matches("[A-Za-z0-9_-]{43}"))
+            throw new IllegalArgumentException();
+        byte[] body = new JSONObject().put("credential", credential).put("token", token).put("confirm", true)
+            .toString().getBytes(StandardCharsets.UTF_8);
+        HttpsURLConnection conn = (HttpsURLConnection)new URL(BuildConfig.REVOCATION_URL).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(20000);
+            conn.setFixedLengthStreamingMode(body.length);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Accept", "application/json");
+            try (OutputStream output = conn.getOutputStream()) { output.write(body); }
+            if (conn.getResponseCode() != 200) throw new IOException();
+            JSONObject receipt;
+            try (InputStream input = conn.getInputStream()) { receipt = read(input); }
+            if (!credential.equals(receipt.opt("credential")) || !"REVOKED".equals(receipt.opt("state"))) throw new IOException();
+        } finally { conn.disconnect(); }
+    }
+
+    private static void refused(HttpsURLConnection conn) throws Exception {
+        JSONObject body;
+        try (InputStream error = conn.getErrorStream()) {
+            if (error == null) return;
+            body = read(error);
+        } catch (Exception unreadable) { return; }
+        Object code = body.opt("error"), left = body.opt("attemptsRemaining");
+        if (code instanceof String name && name.matches("PIN_(REQUIRED|INCORRECT|LOCKED|WEAK)|ATTEMPT_LIMIT"))
+            throw new Refused(name, left instanceof Integer n && n >= 0 && n <= 5 ? n : -1);
+    }
+
+    /** Strict JSON: one object, no duplicate keys, nothing after it. */
+    static JSONObject parse(byte[] data) throws Exception {
+        if (data.length > LIMIT) throw new IOException();
+        return read(new ByteArrayInputStream(data));
     }
 
     static JSONObject read(InputStream input) throws Exception {
@@ -121,7 +173,7 @@ final class LabApi {
         HttpsURLConnection conn = active;
         if (conn != null || chip != null) new Thread(() -> {
             if (conn != null) conn.disconnect();
-            if (chip != null) try { new LabApi(pairing).post(Route.CANCEL,chip); }
+            if (chip != null) try { new Api(pairing).post(Route.CANCEL,chip); }
             catch (Exception ignored) { /* Server also expires abandoned sessions. */ }
         }, "tjipp-cancel").start();
     }
