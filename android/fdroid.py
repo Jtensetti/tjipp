@@ -34,18 +34,18 @@ Repo: https://github.com/Jtensetti/tjipp.git
 Binaries: https://github.com/Jtensetti/tjipp/releases/download/android-v%v/tjipp-%v.apk
 
 Builds:
-  - versionName: '{version}'
+  - versionName: {version}
     versionCode: {code}
-    commit: '{commit}'
+    commit: {commit}
     subdir: android
     gradle:
       - yes
 
-AllowedAPKSigningKeys: '{fingerprint.lower()}'
+AllowedAPKSigningKeys: {fingerprint.lower()}
 
 AutoUpdateMode: Version android-v%v
 UpdateCheckMode: Tags ^android-v
-CurrentVersion: '{version}'
+CurrentVersion: {version}
 CurrentVersionCode: {code}
 """
 
