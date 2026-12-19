@@ -1,0 +1,17 @@
+Tjipp är en mobil e-legitimation som utfärdas från passets chip.
+
+<b>Så fungerar det</b>
+<ul>
+<li>Läs passet med telefonens NFC. Chipets äkthet kontrolleras av servern.</li>
+<li>Ta tre ansiktsbilder som jämförs med passfotot i chipet.</li>
+<li>Telefonens hårdvarunyckel, skyddad av biometri, blir ditt ID.</li>
+<li>Legitimera dig och skriv under genom att skanna en QR-kod. Varje godkännande kräver biometri, och tjänster kan även kräva din säkerhetskod.</li>
+</ul>
+
+<b>Viktigt att veta</b>
+<ul>
+<li>Tjipp är i en privat pilot. Du behöver en kopplingskod från Folkidentitet.</li>
+<li>Tjipp är ännu inte en godkänd e-legitimation enligt Diggs tillitsramverk.</li>
+<li>Appen kräver Android 9, NFC, kamera, skärmlås och stark biometri.</li>
+<li>Inga Google-tjänster, ingen reklam och ingen spårning. Källkoden är öppen (EUPL-1.2).</li>
+</ul>
