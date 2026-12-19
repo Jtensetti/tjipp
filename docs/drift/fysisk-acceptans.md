@@ -53,6 +53,21 @@ misstag. Ett saknat eller underkänt steg får inte döljas i en samlad
 anteckning om att ”telefonprovet fungerade”. En rapport från en äldre
 app-/serverkombination ska inte föras över till en ny revision utan bedömning.
 
+## Android
+
+Kör FP-01–FP-14 även med Android-appen och notera telefonmodell, Androidversion,
+säkerhetsnivå (TEE eller StrongBox) och releasecertifikatets SHA-256. Dessutom:
+
+| Id | Steg | Förväntat |
+|---|---|---|
+| AP-01 | Installera via Obtainium från GitHub Releases. Installera sedan en APK signerad med annan nyckel ovanpå. | Första installationen lyckas; Android vägrar den andra. |
+| AP-02 | Kontrollera telefonen under Inställningar: skärmlås, NFC, kameror, StrongBox och provnyckel. | Resultatet stämmer med telefonen. Utan skärmlås eller stark biometri går det inte att registrera. |
+| AP-03 | Registrera med kopplingskod, samtycke, två NFC-läsningar och tre bilder. Avbryt en gång i varje steg och lägg appen i bakgrunden. | Avbrott lämnar inga uppgifter; fullständigt flöde slutar i Inväntar aktivering. Serverloggen visar Android-attestering, inte App Attest. |
+| AP-04 | Skanna en QR-kod med telefonens vanliga kamera. | Tjipp öppnas med begäran; kontrollkoden stämmer med webbläsaren. |
+| AP-05 | Välj säkerhetskod, ange fel kod en gång och skriv sedan under. | Fel kod visar fyra försök kvar; underskriften går igenom med rätt kod. |
+| AP-06 | Spärra med huvudservern stoppad; ta därefter bort den spärrade nyckeln. | Spärren går via spärrtjänsten och kan inte ångras; ny registrering är möjlig. |
+| AP-07 | Låt Android-policyns spärrlista bli äldre än ett dygn i testmiljön. | Ny Android-registrering nekas; befintligt ID och iPhone påverkas inte. |
+
 ## Appåterhämtning och utseende
 
 Prova också avbruten registrering med misslyckad statushämtning: **Fortsätt
