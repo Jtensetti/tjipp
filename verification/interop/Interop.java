@@ -21,7 +21,12 @@ public class Interop {
             throw new IllegalArgumentException("Unrecognized route");
         }
         System.out.println(new JSONObject().put("path",path).put("request",request));
-        return new JSONObject(input.readLine());
+        JSONObject reply=new JSONObject(input.readLine());
+        JSONObject body=reply.getJSONObject("body");
+        if(reply.getInt("status")==403 && body.optString("error").startsWith("PIN_"))
+            throw new Api.Refused(body.getString("error"),body.optInt("attemptsRemaining",-1));
+        if(reply.getInt("status")!=200) throw new IOException("HTTP "+reply.getInt("status"));
+        return body;
     }
     static byte[] sign(byte[] data) throws Exception {
         Signature op=Signature.getInstance("SHA256withECDSA");
@@ -30,6 +35,25 @@ public class Interop {
     }
     static JSONObject signed(Enrollment f,String path,byte[] data) throws Exception {
         return post("/native/"+path,f.signed(data,sign(data)));
+    }
+    static void check(boolean value) { if(!value) throw new IllegalStateException("Unexpected wallet state"); }
+    static Holder.Request find(Holder.Snapshot s,String id) {
+        for(Holder.Request r:s.requests()) if(r.id().equals(id)) return r;
+        throw new IllegalStateException("Request missing");
+    }
+    static Holder.Snapshot holder(String origin,String id,String action,Holder.Request request,String inspect,
+                                  String pin,String newPin,long now) throws Exception {
+        Holder.Operation w=new Holder.Operation(origin,id,action,request,inspect);
+        byte[] raw=w.validate(post("/wallet/challenge",w.challengeRequest()),now);
+        byte[] nonce=null,toSign=raw;
+        if(w.usesCode()) {
+            nonce=new byte[32];
+            new SecureRandom().nextBytes(nonce);
+            toSign=Holder.Operation.codeBytes(raw,nonce,pin,newPin);
+        }
+        Holder.Snapshot result=w.result(post("/wallet/execute",w.execute(sign(toSign),nonce,pin,newPin,now)),now);
+        System.err.println(action+": "+result.state());
+        return result;
     }
     static void requireLoopbackBuild() {
         if(!Api.ORIGIN.equals("https://lab.example.test:8765"))
@@ -82,12 +106,27 @@ public class Interop {
         JSONObject result=new PassportRelay(first).exchange(b->new byte[]{(byte)144,0},q->post("/native/chip/step",q));
         f.capture(result);
         f.finish(signed(f,"finish",f.frames(Arrays.asList(new byte[]{97},new byte[]{98},new byte[]{99}))));
-        for(String action:new String[]{"snapshot","revoke"}){
-            Holder.Operation w=new Holder.Operation(origin,id,action,null,null);
-            long now=fixture.getLong("now");
-            byte[] toSign=w.validate(post("/wallet/challenge",w.challengeRequest()),now);
-            System.err.println(w.result(post("/wallet/execute",w.execute(sign(toSign),null,null,null,now)),now).state());
+        long now=fixture.getLong("now");
+        check(holder(origin,id,"snapshot",null,null,null,null,now).state().equals("PENDING_REVIEW"));
+        if(api==null) {
+            // The operator activates; a local login and a federated signature with security code follow.
+            System.out.println(new JSONObject().put("control","activate").put("credential",id));
+            JSONObject ids=new JSONObject(input.readLine());
+            Holder.Snapshot s=holder(origin,id,"snapshot",null,null,null,null,now);
+            check(s.active() && s.identity()!=null);
+            holder(origin,id,"approve",find(s,ids.getString("login")),null,null,null,now);
+            holder(origin,id,"set-pin",null,null,null,"482916",now);
+            Holder.Request signing=find(holder(origin,id,"inspect",null,ids.getString("sign"),null,null,now),ids.getString("sign"));
+            check(signing.signing() && signing.needsCode());
+            try {
+                holder(origin,id,"sign",signing,null,"135790",null,now);
+                throw new IllegalStateException("Wrong code accepted");
+            } catch(Api.Refused expected) { check(expected.code.equals("PIN_INCORRECT") && expected.remaining==4); }
+            Holder.Snapshot signed=holder(origin,id,"sign",signing,null,"482916",null,now);
+            check(signed.codeSet() && !signed.codeLocked());
+            System.err.println("Login, security code and signature confirmed");
         }
+        check(holder(origin,id,"revoke",null,null,null,null,now).revoked());
         byte[] withdrawal=store.read().get(0).withdrawalPayload(origin);
         store.update(r,post("/native/withdraw",new JSONObject().put("publicKey",Enrollment.b64(pub.getEncoded()))
             .put("payload",Enrollment.b64(withdrawal)).put("signature",Enrollment.b64(sign(withdrawal)))),true);

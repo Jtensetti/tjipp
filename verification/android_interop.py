@@ -118,8 +118,16 @@ def check(client, framework, https=False):
                 with patch("profile_worker.thumbnail", return_value=b"\xff\xd8synthetic thumbnail\xff\xd9"):
                     for line in process.stdout:
                         message = json.loads(line)
-                        result = fixture.post(message["path"], message["request"])
-                        print(json.dumps(result), file=process.stdin, flush=True)
+                        if message.get("control") == "activate":
+                            credential = message["credential"]
+                            fixture.wallet.activate(credential, "interop-decision")
+                            reply = {"login": fixture.wallet.start_request(credential)["id"],
+                                     "sign": fixture.wallet.federation_start("interop", "https://sp.example.test",
+                                                                             "Jag godkänner avtalet.", "pin")["id"]}
+                        else:
+                            status, body = fixture.app.dispatch(fixture.request(message["path"], message["request"]))
+                            reply = {"status": status, "body": body}
+                        print(json.dumps(reply), file=process.stdin, flush=True)
                 if process.wait(timeout=15):
                     raise RuntimeError("Client rejected the Android transaction")
     finally:

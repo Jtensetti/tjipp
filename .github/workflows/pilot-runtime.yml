@@ -82,6 +82,13 @@ jobs:
             -v "$PWD/verification/test_profile_worker.py:/app/verification/test_profile_worker.py:ro" \
             -v "$PWD/verification/test_worker_confinement.py:/app/verification/test_worker_confinement.py:ro" \
             --entrypoint python openid-pilot:ci -m unittest -v test_verification.FaceTests test_image_input test_bounded_process test_profile_worker test_worker_confinement
+      - name: Android attestation in the packaged image
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 32 --memory 256m --cpus 1 \
+            --tmpfs /tmp:size=16m,mode=1777 -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD/verification/test_android_attestation.py:/app/verification/test_android_attestation.py:ro" \
+            --entrypoint python openid-pilot:ci -c "import android_enrollment, android_status, unittest, sys; sys.exit(not unittest.main(module='test_android_attestation', exit=False).result.wasSuccessful())"
       - name: Read a previous SQLite database and restore its stale backup safely
         run: |
           mkdir -m 700 "$RUNNER_TEMP/sqlite-transition"

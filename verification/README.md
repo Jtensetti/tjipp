@@ -49,6 +49,8 @@ och nekar Android-registrering när ögonblicksbilden gått ut:
 .venv/bin/python android_status.py /privat/android-policy.json
 ```
 
+Driftsättning: [docs/drift/android.md](../docs/drift/android.md).
+
 `android_interop.py` kör appens protokollkod mot servern på datorns JVM.
 Kamera, Keystore och NFC måste provas på telefon.
 

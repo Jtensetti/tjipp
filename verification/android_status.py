@@ -1,8 +1,12 @@
-"""Refresh the Android policy file from Google's attestation status list. Run daily, e.g. from a timer.
+"""Create or refresh the Android policy file. Refresh daily, e.g. from a timer.
 
-The roots, signing digest and minimum version come from the existing file and are never fetched.
+`init` takes Google's attestation roots as a PEM file that the operator downloaded and checked
+against developer.android.com, and the release certificate's SHA-256. `refresh` (default) only
+replaces the revocation list; roots, signing digest and minimum version are never fetched.
 """
 import argparse
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,8 +38,25 @@ def revoked_serials(raw):
     return sorted(set(serials))
 
 
-def refresh(path, raw_status, now):
-    current = json.loads(Path(path).read_bytes(), object_pairs_hook=unique_object)
+def roots_from_pem(raw):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    certs = x509.load_pem_x509_certificates(raw)
+    if not 1 <= len(certs) <= 8: raise ValueError('roots')
+    for cert in certs:
+        spki = cert.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        print(f'{cert.subject.rfc4514_string()}  SPKI SHA-256 {hashlib.sha256(spki).hexdigest()}', file=sys.stderr)
+    return [base64.b64encode(c.public_bytes(serialization.Encoding.DER)).decode() for c in certs]
+
+
+def initial(roots_pem, signing_sha256, min_version):
+    if not re.fullmatch('[0-9a-fA-F]{64}', signing_sha256.replace(':', '')): raise ValueError('signing digest')
+    return {'roots': roots_from_pem(roots_pem), 'signingSha256': signing_sha256.replace(':', '').lower(),
+            'minVersion': min_version, 'revokedSerials': [], 'statusExpiresAt': 0}
+
+
+def refresh(path, raw_status, now, current=None):
+    if current is None: current = json.loads(Path(path).read_bytes(), object_pairs_hook=unique_object)
     current.update(revokedSerials=revoked_serials(raw_status), statusExpiresAt=int(now) + VALID_FOR)
     data = json.dumps(current, indent=1, sort_keys=True).encode()
     policy_from_bytes(data, now=int(now))
@@ -46,15 +67,28 @@ def refresh(path, raw_status, now):
     os.replace(temp.name, path)
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('policy', type=Path)
-    args = parser.parse_args()
+def download():
     with urllib.request.urlopen(STATUS_URL, timeout=30) as response:
         if response.status != 200: raise ValueError('status download')
         raw = response.read(64 * 1024 * 1024 + 1)
     if len(raw) > 64 * 1024 * 1024: raise ValueError('status size')
-    refresh(args.policy, raw, time.time())
+    return raw
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', nargs='?', choices=['refresh', 'init'], default='refresh')
+    parser.add_argument('policy', type=Path)
+    parser.add_argument('--roots', type=Path, help='init: PEM with Google attestation roots')
+    parser.add_argument('--signing-sha256', help='init: release certificate SHA-256')
+    parser.add_argument('--min-version', type=int, default=1)
+    args = parser.parse_args()
+    if args.command == 'init':
+        if args.policy.exists() or not args.roots or not args.signing_sha256: raise ValueError('init arguments')
+        start = initial(args.roots.read_bytes(), args.signing_sha256, args.min_version)
+        refresh(args.policy, download(), time.time(), start)
+    else:
+        refresh(args.policy, download(), time.time())
 
 
 if __name__ == '__main__':

@@ -73,13 +73,15 @@ class AndroidEnrollmentTests(unittest.TestCase):
         self.registration = {'id': self.ident, 'platform': 'android', 'certificateChain': list(map(b64,self.chain)),
                              'devicePublicKey': spki(self.key), 'proof': sign(self.key, start['challenge'].encode())}
 
-    def post(self, path, body, expected=200, token='a'*43):
+    def request(self, path, body, token='a'*43):
         raw = json.dumps(body).encode()
-        env = {'REQUEST_METHOD':'POST','PATH_INFO':path,'HTTP_HOST':'127.0.0.1:8765',
-               'HTTP_ORIGIN':self.wallet.origin,'HTTP_X_CSRF_TOKEN':token,'wsgi.url_scheme':'https',
-               'CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),
-               'REMOTE_ADDR':'127.0.0.1','wsgi.input':io.BytesIO(raw)}
-        status, response = self.app.dispatch(env)
+        return {'REQUEST_METHOD':'POST','PATH_INFO':path,'HTTP_HOST':'127.0.0.1:8765',
+                'HTTP_ORIGIN':self.wallet.origin,'HTTP_X_CSRF_TOKEN':token,'wsgi.url_scheme':'https',
+                'CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),
+                'REMOTE_ADDR':'127.0.0.1','wsgi.input':io.BytesIO(raw)}
+
+    def post(self, path, body, expected=200, token='a'*43):
+        status, response = self.app.dispatch(self.request(path, body, token))
         self.assertEqual(expected, status, path)
         return response
 
@@ -116,6 +118,42 @@ class AndroidEnrollmentTests(unittest.TestCase):
         snapshot = self.post('/wallet/execute', {'challengeId':challenge['id'],
             'signature':sign(self.key,base64.b64decode(challenge['signingInput']))})
         self.assertEqual('PENDING_REVIEW',snapshot['state'])
+
+    def enroll(self):
+        accepted = self.post('/native/consent', self.consent())
+        document = {'id':self.ident,'nonce':accepted['nonce'],'devicePublicKey':spki(self.key),
+                    'sod':'YQ==','dg1':'YQ==','dg2':'YQ==','dg14':'YQ=='}
+        chip = self.post('/native/chip/start', self.signed(document))
+        capture = self.post('/native/chip/step', {'id': self.ident, 'chipToken': chip['chipToken'],
+                                                 'sequence': chip['sequence'], 'response':'kAA='})
+        frames = self.signed({'id':self.ident,'nonce':capture['nonce'],'frames':['YQ==','Yg==','Yw==']})
+        with patch('profile_worker.thumbnail',return_value=b'\xff\xd8synthetic\xff\xd9'):
+            return self.post('/native/finish',frames)['credential']['id']
+
+    def holder(self, credential, action, request=None, pin=None, new=None, expected=200):
+        from wallet import execution_bytes
+        challenge = self.post('/wallet/challenge', {'credentialId':credential,'action':action,'requestId':request})
+        raw = base64.b64decode(challenge['signingInput'])
+        envelope = json.loads(raw)
+        body = {'challengeId':challenge['id']}
+        if envelope['version'] == 2:
+            body |= {'codeNonce':'ab'*32} | ({'pin':pin} if pin else {}) | ({'newPin':new} if new else {})
+            raw = execution_bytes(raw, envelope, body)
+        return self.post('/wallet/execute', body | {'signature':sign(self.key, raw)}, expected)
+
+    def test_android_holder_logs_in_and_signs_with_security_code(self):
+        credential = self.enroll()
+        self.wallet.activate(credential, 'test-decision')
+        login = self.wallet.start_request(credential)['id']
+        signing = self.wallet.federation_start('test', 'https://sp.example.test', 'Jag godkänner avtalet.', 'pin')['id']
+        self.assertEqual('ACTIVE', self.holder(credential, 'approve', login)['state'])
+        self.assertTrue(self.holder(credential, 'set-pin', new='482916')['securityCode']['set'])
+        inspected = self.holder(credential, 'inspect', signing)['requests'][0]
+        self.assertEqual(('pin', 'Jag godkänner avtalet.'), (inspected['verification'], inspected['signMessage']))
+        refused = self.holder(credential, 'sign', signing, pin='135790', expected=403)
+        self.assertEqual({'error':'PIN_INCORRECT','attemptsRemaining':4}, refused)
+        # The app retries straight away with the request it is showing.
+        self.assertEqual('ACTIVE', self.holder(credential, 'sign', signing, pin='482916')['state'])
 
     def test_no_public_admission_and_no_android_without_policy(self):
         self.post('/native/attest',self.registration,403,token='')
@@ -238,3 +276,17 @@ class AndroidStatusTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     android_status.refresh(path, json.dumps(bad), NOW)
             self.assertEqual(['a1', 'c0ffee'], json.loads(path.read_text())['revokedSerials'])
+
+    def test_init_from_operator_roots(self):
+        import android_status
+        from cryptography.hazmat.primitives.serialization import Encoding
+        from cryptography import x509
+        policy, _, _ = fixture(b'c'*32, NOW)
+        pem = b''.join(x509.load_der_x509_certificate(r).public_bytes(Encoding.PEM) for r in policy.roots)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'android.json'
+            start = android_status.initial(pem, 'AB:'*31 + 'AB', 2)
+            android_status.refresh(path, json.dumps({'entries': {}}), NOW, start)
+            loaded = policy_from_bytes(path.read_bytes(), now=NOW)
+            self.assertEqual((policy.roots, bytes.fromhex('ab'*32), 2), (loaded.roots, loaded.signing_sha256, loaded.min_version))
+            with self.assertRaises(ValueError): android_status.initial(pem, 'xyz', 1)

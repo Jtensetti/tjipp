@@ -1,9 +1,9 @@
 name: Android
 on:
   push:
-    paths: ['android/**', 'verification/android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'verification/android_*', 'verification/test_android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', 'verification/android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'verification/android_*', 'verification/test_android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

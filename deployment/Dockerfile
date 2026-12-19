@@ -126,6 +126,7 @@ COPY verification/ipc_support.py verification/vault_service.py verification/noti
 COPY verification/subject_access.py verification/audit_archive.py verification/crl_maintenance.py verification/ingress_client.py verification/sqlite_retention.py verification/recovery_binding.py ./
 COPY verification/enrollment_policy.py verification/acceptance_journal.py verification/consent_retention.py ./
 COPY verification/erasure_policy.py verification/subject_erasure.py ./
+COPY verification/android_attestation.py verification/android_enrollment.py verification/android_status.py ./
 COPY verification/rp_web ./rp_web
 COPY deployment/probe.py ./probe.py
 COPY deployment/build/remove_build_pip.py /tmp/remove_build_pip.py
