@@ -332,9 +332,22 @@ final class WalletUITests: XCTestCase {
     func testNationalIDChoiceShowsCardBackInstructionsAndUsesCardNumber() {
         let app = openDocumentForm()
         let choice = app.segmentedControls["enrollment.documentType"].buttons["Nationellt id-kort"]
-        for _ in 0..<5 { if choice.isHittable { break }; app.swipeUp() }
+        let read = app.buttons["enrollment.read"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertTrue(read.waitForExistence(timeout: 5))
+        // XCTest can mark a segment as hittable under the bottom inset.
+        // Scroll in small steps so the whole segment clears the fixed action bar.
+        for _ in 0..<5 {
+            if choice.frame.maxY < read.frame.minY && choice.isHittable { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.68))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.36))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThan(choice.frame.maxY, read.frame.minY, app.debugDescription)
+        XCTAssertTrue(choice.isHittable, app.debugDescription)
         choice.tap()
-        XCTAssertTrue(app.staticTexts["enrollment.idCardPrivacy"].waitForExistence(timeout: 3))
+        XCTAssertTrue(choice.isSelected, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["enrollment.idCardPrivacy"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.switches["enrollment.meetingPortrait"].exists)
         XCTAssertTrue(app.buttons["Skanna id-kortets baksida"].exists)
         XCTAssertEqual(app.textFields["enrollment.number"].label, "Kortnummer")
