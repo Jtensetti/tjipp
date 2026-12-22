@@ -232,6 +232,21 @@ class BoundaryTests(unittest.TestCase):
         self.matcher.compare.assert_called_once_with(b'signed portrait',b'a')
 
 class CliTests(unittest.TestCase):
+    def test_signed_national_id_crosses_java_python_boundary_without_persisting_portrait(self):
+        directory = Path(os.environ['PROOFING_FIXTURES']) / 'national-id'
+        request = {key:base64.b64encode((directory/(key+'.bin')).read_bytes()).decode() for key in ['sod','dg1','dg2']}
+        command = [os.environ['PROOFING_JAVA'],'-jar',str(Path(__file__).parent.parent/'prototype/target/isolated-eid-lab.jar'),
+                   'verify-passport',str(directory/'csca.der'),str(directory/'csca.crl')]
+        document = verify_document(command, request)
+        document.require_current_revocation(time.time())
+        self.assertTrue(document.national_id)
+        self.assertEqual('195704133106', document.identity['passportPersonalNumber'])
+        self.assertEqual((directory.parent/'portrait.jpg').read_bytes(), document.portrait)
+        self.assertNotIn('portraitJpeg', document.profile())
+        self.assertNotIn('documentNumber', document.profile())
+        request['dg1'] = base64.b64encode((directory.parent/'dg1.bin').read_bytes()).decode()
+        with self.assertRaises(ValueError): verify_document(command, request)
+
     def test_real_java_pipeline(self):
         directory=Path(os.environ['PROOFING_FIXTURES'])
         request={key:base64.b64encode((directory/(key+'.bin')).read_bytes()).decode() for key in ['sod','dg1','dg2']}

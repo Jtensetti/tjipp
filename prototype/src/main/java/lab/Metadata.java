@@ -35,10 +35,14 @@ public final class Metadata {
   public static String sp(TestKeys keys, String base) throws Exception {
     return sp(keys, base, false);
   }
-  public static String sp(TestKeys keys, String base, boolean phone) throws Exception {
-    String requested = (phone ? lab.phone.PhoneIdentity.ATTRIBUTES : java.util.List.of(DISPLAY_NAME)).stream()
-        .map(name -> "<md:RequestedAttribute Name=\""+name+"\" NameFormat=\"urn:oasis:names:tc:SAML:2.0:attrname-format:uri\" isRequired=\"true\"/>")
+  static String requestedAttributes(boolean phone) {
+    return (phone ? lab.phone.PhoneIdentity.ATTRIBUTES : java.util.List.of(DISPLAY_NAME)).stream()
+        .map(name -> "<md:RequestedAttribute Name=\""+name+"\" NameFormat=\"urn:oasis:names:tc:SAML:2.0:attrname-format:uri\" isRequired=\""
+            + lab.phone.PhoneIdentity.REQUIRED.contains(name) + "\"/>")
         .collect(java.util.stream.Collectors.joining());
+  }
+  public static String sp(TestKeys keys, String base, boolean phone) throws Exception {
+    String requested = requestedAttributes(phone);
     return header(base + "/sp") + """
         <md:SPSSODescriptor AuthnRequestsSigned="true" WantAssertionsSigned="true" protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
         <md:Extensions><mdui:UIInfo xmlns:mdui="urn:oasis:names:tc:SAML:metadata:ui"><mdui:DisplayName xml:lang="sv">%s</mdui:DisplayName></mdui:UIInfo></md:Extensions>
@@ -51,9 +55,7 @@ public final class Metadata {
   }
   /** The account service's signature service: a separate SAML entity with the sigservice entity category. */
   public static String signService(TestKeys keys, String base) throws Exception {
-    String requested = lab.phone.PhoneIdentity.ATTRIBUTES.stream()
-        .map(name -> "<md:RequestedAttribute Name=\""+name+"\" NameFormat=\"urn:oasis:names:tc:SAML:2.0:attrname-format:uri\" isRequired=\"true\"/>")
-        .collect(java.util.stream.Collectors.joining());
+    String requested = requestedAttributes(true);
     return header(base + "/sign") + """
         <md:Extensions><mdattr:EntityAttributes xmlns:mdattr="urn:oasis:names:tc:SAML:metadata:attribute"><saml:Attribute xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" Name="http://macedir.org/entity-category" NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri"><saml:AttributeValue>%s</saml:AttributeValue></saml:Attribute></mdattr:EntityAttributes></md:Extensions>
         <md:SPSSODescriptor AuthnRequestsSigned="true" WantAssertionsSigned="true" protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">

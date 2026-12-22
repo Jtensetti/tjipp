@@ -94,6 +94,32 @@ public class HolderTest {
         assertThrows(IllegalArgumentException.class, () -> Holder.snapshot(portrait, ID, NOW));
     }
 
+    @Test public void onlyNationalIdOmitsThePortraitAndCannotIncludeOne() throws Exception {
+        JSONObject data = snapshot();
+        JSONObject identity = data.getJSONObject("identity");
+        assertNotNull(Holder.snapshot(data, ID, NOW).identity().portrait());
+        identity.put("documentType", "SWEDISH_NATIONAL_ID");
+        assertThrows(IllegalArgumentException.class, () -> Holder.snapshot(data, ID, NOW));
+        identity.put("portraitJpeg", JSONObject.NULL);
+        assertThrows(IllegalArgumentException.class, () -> Holder.snapshot(data, ID, NOW));
+        identity.remove("portraitJpeg");
+        Holder.Identity card = Holder.snapshot(data, ID, NOW).identity();
+        assertNull(card.portrait());
+        assertEquals("ANNA ANDERSSON", card.name());
+        assertEquals("900101", card.birthDateMrz());
+        identity.put("passportPersonalNumber", "199001010000");
+        assertNull(Holder.snapshot(data, ID, NOW).identity().portrait());
+        identity.put("passportPersonalNumber", "9001010000");
+        assertThrows(IllegalArgumentException.class, () -> Holder.snapshot(data, ID, NOW));
+        identity.remove("passportPersonalNumber");
+        for (Object bad : new Object[]{"PASSPORT", "ID", JSONObject.NULL, true}) {
+            identity.put("documentType", bad);
+            assertThrows(IllegalArgumentException.class, () -> Holder.snapshot(data, ID, NOW));
+        }
+        identity.remove("documentType");
+        assertThrows(Exception.class, () -> Holder.snapshot(data, ID, NOW));
+    }
+
     @Test public void requestLinks() {
         assertEquals(REQ, Holder.requestLink(Uri.parse("openid://request/" + REQ)));
         for (String bad : new String[]{"https://request/" + REQ, "openid://other/" + REQ, "openid://request/" + REQ + "?x=1",

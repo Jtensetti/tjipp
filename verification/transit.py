@@ -50,8 +50,7 @@ class TransitVault:
         return base64.b64encode(f'openid-profile-v1:{credential}:{person}'.encode()).decode()
 
     def document_tag(self, document):
-        identity = document.identity
-        data = 'document-v1\0'+json.dumps([identity[k] for k in ('issuingState', 'documentNumber', 'birthDateMrz')], separators=(',', ':'))
+        data = 'document-v1\0'+document.index_value()
         # This stable blind index has its own key and lifecycle; profile-key rotation never changes identity.
         return self.request('transit/hmac/openid-index/sha2-256',
             {'input': base64.b64encode(data.encode()).decode(), 'key_version': 1})['hmac']

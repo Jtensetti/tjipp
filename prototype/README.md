@@ -2,9 +2,9 @@
 
 Java-processen innehåller två saker:
 
-- **phone-idp och phone-sp**: IdP och testtjänst för appens passbaserade flöde,
+- **phone-idp och phone-sp**: IdP och testtjänst för appen med pass eller nationellt id-kort,
   med testkonsol (`/test`) och underskrift (`/sign`, SignMessage, SAD och
-  PAdES). Se [verifieraren](../verification/README.md#saml-inloggning-med-passets-identitet)
+  PAdES). Se [verifieraren](../verification/README.md#saml-inloggning)
   och [PDF-underskrift](../docs/pdf-underskrift.md).
 - **Ett äldre labb** med simulerad identitet och WebAuthn-nyckel i webbläsaren,
   beskrivet nedan.

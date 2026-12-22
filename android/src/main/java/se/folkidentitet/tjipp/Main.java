@@ -88,8 +88,8 @@ public final class Main extends Page {
         if (message != null) label(message, 17);
         String id = credential();
         if (id == null) {
-            label("Det finns inget ID på den här telefonen. Registrera med ditt pass, telefonens NFC och kamera.", 17);
-            action("Registrera med pass", true, () -> startActivity(new Intent(this, Registration.class)));
+            label("Du kan skaffa Tjipp med svenskt pass eller nationellt id-kort från Polisen. Du behöver NFC och kamera.", 17);
+            action("Skaffa Tjipp", true, () -> startActivity(new Intent(this, Registration.class)));
         } else if (revokedHere()) {
             label("Ditt ID är spärrat permanent. Ta bort den spärrade nyckeln under Inställningar innan du registrerar ett nytt.", 17);
         } else if (busy) {
@@ -107,7 +107,8 @@ public final class Main extends Page {
     private void status() {
         Holder.Identity person = snapshot.identity();
         if (person != null) {
-            Bitmap portrait = BitmapFactory.decodeByteArray(person.portrait(), 0, person.portrait().length);
+            Bitmap portrait = person.portrait() == null ? null
+                : BitmapFactory.decodeByteArray(person.portrait(), 0, person.portrait().length);
             if (portrait != null) {
                 ImageView image = new ImageView(this);
                 image.setImageBitmap(portrait);
@@ -117,7 +118,7 @@ public final class Main extends Page {
             }
             label(person.name(), 22);
             String b = person.birthDateMrz();
-            label("Född " + b.substring(4) + "/" + b.substring(2, 4) + " (" + b.substring(0, 2) + ") enligt passet", 15);
+            label("Född " + b.substring(4) + "/" + b.substring(2, 4) + " (" + b.substring(0, 2) + ") enligt id-handlingen", 15);
         }
         label(title(snapshot.state()), 20);
         label(guidance(snapshot.state()), 17);
@@ -202,7 +203,7 @@ public final class Main extends Page {
             action("Tillbaka", false, this::settings);
         });
         label("Version " + BuildConfig.VERSION_NAME + (Api.configured() ? " · " + Api.ORIGIN : "")
-            + "\nÖppen källkod, EUPL-1.2: github.com/Jtensetti/tjipp. Passläsning med JMRTD och SCUBA (LGPL) och Bouncy Castle (MIT).", 15);
+            + "\nÖppen källkod, EUPL-1.2: github.com/Jtensetti/tjipp. Chipläsning med JMRTD och SCUBA (LGPL) och Bouncy Castle (MIT).", 15);
         action("Tillbaka", true, this::home);
     }
 
@@ -226,7 +227,7 @@ public final class Main extends Page {
     }
 
     private void revokeScreen() {
-        page("Spärra ID?", "Spärren är permanent. Ditt ID kan inte användas igen och du behöver registrera ett nytt med passet.");
+        page("Spärra ID?", "Spärren är permanent. Ditt ID kan inte användas igen och du behöver registrera ett nytt med pass eller nationellt id-kort.");
         action("Spärra permanent", true, this::revoke);
         action("Avbryt", false, this::settings);
     }
@@ -361,7 +362,7 @@ public final class Main extends Page {
     static String refusal(String code, int remaining) {
         return switch (code) {
             case "PIN_INCORRECT" -> "Fel säkerhetskod. Du har " + Math.max(remaining, 0) + " försök kvar innan koden spärras.";
-            case "PIN_LOCKED" -> "Säkerhetskoden är spärrad efter för många fel. Registrera ditt ID på nytt med passet. Inloggning med biometri fungerar fortfarande.";
+            case "PIN_LOCKED" -> "Säkerhetskoden är spärrad efter för många fel. Registrera ditt ID på nytt med pass eller nationellt id-kort. Inloggning med biometri fungerar fortfarande.";
             case "PIN_WEAK" -> "Koden är för lätt att gissa. Undvik samma siffra, följder som 123456, upprepningar och ditt födelsedatum.";
             case "ATTEMPT_LIMIT" -> "Försöksgränsen är nådd. Försök igen senare.";
             default -> "Tjänsten kräver en säkerhetskod. Välj en under Inställningar och försök igen.";
@@ -406,7 +407,7 @@ public final class Main extends Page {
 
     private static String guidance(String state) {
         return switch (state) {
-            case "PENDING_REVIEW" -> "Registreringen är klar och väntar på aktivering. Du behöver inte läsa passet igen.";
+            case "PENDING_REVIEW" -> "Registreringen är klar och väntar på aktivering. Du behöver inte läsa chipet igen.";
             case "ACTIVE" -> "Starta en inloggning hos tjänsten och skanna QR-koden med telefonens kamera.";
             case "REVOKED" -> "Ditt ID är spärrat och kan inte användas. Ta bort den spärrade nyckeln under Inställningar.";
             default -> "Ditt ID har gått ut. Spärra det under Inställningar och registrera ett nytt.";

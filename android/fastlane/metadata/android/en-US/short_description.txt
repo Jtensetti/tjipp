@@ -1,1 +1,1 @@
-Electronic ID from your passport chip, without Google services.
+Electronic ID with a Swedish passport or national ID card. No Google services.

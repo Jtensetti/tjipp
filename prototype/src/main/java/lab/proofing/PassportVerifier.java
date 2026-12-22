@@ -6,20 +6,25 @@ import java.security.cert.*;
 import java.time.*;
 import java.util.*;
 import org.bouncycastle.asn1.*;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x500.style.BCStyle;
 import org.bouncycastle.cms.CMSSignedData;
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.jmrtd.lds.SODFile;
 import org.jmrtd.lds.icao.DG1File;
 import org.jmrtd.lds.icao.DG2File;
+import org.jmrtd.lds.icao.MRZInfo;
 
 /** Passive authentication of SOD, DG1 and DG2 against an operator-provided CSCA. */
 public final class PassportVerifier {
   public record Identity(String givenNames, String familyName, String birthDateMrz, String nationality,
-      String issuingState, String documentNumber, String documentExpires, String passportPersonalNumber) {
+      String issuingState, String documentNumber, String documentExpires, String passportPersonalNumber,
+      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+      String documentType) {
     public Identity(String givenNames, String familyName, String birthDateMrz, String nationality,
         String issuingState, String documentNumber, String documentExpires) {
-      this(givenNames, familyName, birthDateMrz, nationality, issuingState, documentNumber, documentExpires, null);
+      this(givenNames, familyName, birthDateMrz, nationality, issuingState, documentNumber, documentExpires, null, null);
     }
   }
   /** {@code revocation}: CHECKED_CRL when a current, CSCA-signed CRL was consulted; otherwise NOT_CHECKED. */
@@ -153,7 +158,11 @@ public final class PassportVerifier {
       stage = "IDENTITY_FORMAT";
       var dg1Input = new ByteArrayInputStream(dg1Bytes);
       var mrz = new DG1File(dg1Input).getMRZInfo();
-      if (dg1Input.available() != 0 || mrz.getDocumentType() != 3 || !mrz.getDocumentCode().startsWith("P")) throw new Rejected();
+      if (dg1Input.available() != 0) throw new Rejected();
+      var anchor = validation.getTrustAnchor().getTrustedCert();
+      boolean nationalId = mrz.getDocumentType() == MRZInfo.DOC_TYPE_ID1;
+      if (nationalId) verifySwedishCard(dg1Bytes, anchor);
+      else if (mrz.getDocumentType() != MRZInfo.DOC_TYPE_ID3 || !mrz.getDocumentCode().startsWith("P")) throw new Rejected();
       stage = "DOCUMENT_DATE";
       var date = mrz.getDateOfExpiry();
       if (!date.matches("[0-9]{6}")) throw new Rejected();
@@ -174,15 +183,35 @@ public final class PassportVerifier {
       // MRZ does not encode the century. Validate month/day without assigning one.
       LocalDate.of(2000 + Integer.parseInt(birth.substring(0, 2)), Integer.parseInt(birth.substring(2, 4)), Integer.parseInt(birth.substring(4, 6)));
       var identity = new Identity(name(mrz.getSecondaryIdentifier()), name(mrz.getPrimaryIdentifier()), birth,
-          mrz.getNationality(), mrz.getIssuingState(), mrz.getDocumentNumber(), expiry.toString(), personalNumber(mrz));
+          mrz.getNationality(), mrz.getIssuingState(), mrz.getDocumentNumber(), expiry.toString(), personalNumber(mrz),
+          nationalId ? "SWEDISH_NATIONAL_ID" : null);
       if (identity.familyName().isEmpty() && identity.givenNames().isEmpty()) throw new Rejected();
-      var anchor = validation.getTrustAnchor().getTrustedCert();
       var evidence = Map.of("policy", policy.revision, "signerKey", PassportTrustPolicy.fingerprint(certificate.getPublicKey().getEncoded()),
           "anchorKey", PassportTrustPolicy.fingerprint(anchor.getPublicKey().getEncoded()), "cmsSignature", signer.getEncryptionAlgOID(),
           "cmsDigest", signer.getDigestAlgOID(), "signerSignature", certificate.getSigAlgOID(), "anchorSignature", anchor.getSigAlgOID());
       return new Result(image, portrait.getMimeType(), expiry, identity, revocation.status(), revocation.validUntil(), evidence);
     } catch (Rejected e) { throw "REVOKED".equals(e.stage()) ? e : new Rejected(stage); }
     catch (Exception e) { throw new Rejected(stage); } // No untrusted document contents in logs/errors.
+  }
+  /** Swedish national ID, TD1. Validate the original signed bytes before JMRTD's
+   * trimming/normalisation can hide malformed fields. No client type hint. */
+  private static void verifySwedishCard(byte[] dg1, X509Certificate anchor) throws Rejected {
+    var country = X500Name.getInstance(anchor.getSubjectX500Principal().getEncoded()).getRDNs(BCStyle.C);
+    if (country.length != 1 || country[0].isMultiValued() || !"SE".equals(country[0].getFirst().getValue().toString()))
+      throw new Rejected();
+    // EF.DG1 = 61 5D [5F1F 5A <three 30-byte lines>]. No extra TLVs or extended numbers.
+    if (dg1.length != 95 || dg1[0] != 0x61 || dg1[1] != 0x5D || dg1[2] != 0x5F || dg1[3] != 0x1F || dg1[4] != 0x5A)
+      throw new Rejected();
+    String raw = new String(dg1, 5, 90, java.nio.charset.StandardCharsets.US_ASCII);
+    String first = raw.substring(0, 30), second = raw.substring(30, 60);
+    if (!first.matches("I<SWE[A-Z0-9]{8}[A-Z0-9<][0-9](?:[0-9]{12}<<<|<{15})")
+        || !second.matches("[0-9]{7}[MFX<][0-9]{7}SWE<{11}[0-9]")
+        || !raw.substring(60).matches("[A-Z<]{30}")) throw new Rejected();
+    String composite = first.substring(5) + second.substring(0, 7) + second.substring(8, 15) + second.substring(18, 29);
+    if (MRZInfo.checkDigit(first.substring(5, 14)) != first.charAt(14)
+        || MRZInfo.checkDigit(second.substring(0, 6)) != second.charAt(6)
+        || MRZInfo.checkDigit(second.substring(8, 14)) != second.charAt(14)
+        || MRZInfo.checkDigit(composite) != second.charAt(29)) throw new Rejected();
   }
   /** Signed DG1 only. Preserve the supplied century (or its absence); not a registry check. */
   private static String personalNumber(org.jmrtd.lds.icao.MRZInfo mrz) throws Rejected {

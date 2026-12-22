@@ -1,13 +1,14 @@
 # Tjipp
 
-Mobil e-legitimation som utfärdas med passets chip. Under utveckling.
+Mobil e-legitimation under utveckling. Registrering med chipet i ett pass
+eller ett [svenskt nationellt id-kort](docs/nationellt-id-kort.md) från Polisen.
 Tjipp är inte granskad av Digg och har ingen godkänd tillitsnivå.
 
 | Mapp | Innehåll |
 |---|---|
 | `ios/` | iPhone-appen |
 | `android/` | Android-appen |
-| `verification/` | Pass- och bildkontroll, register, spärr |
+| `verification/` | Dokument- och bildkontroll, register, spärr |
 | `prototype/` | IdP och testtjänst för SAML och OIDC, underskrift |
 | `deployment/` | Containrar, drift, backup och spärrtjänst |
 | `integrations/` | Underlag för tjänster som vill ansluta (MIT) |

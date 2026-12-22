@@ -17,15 +17,21 @@ import org.json.JSONObject;
 
 /** Return the exact signed files to the verifier, never locally extracted identity claims. */
 final class PassportDocument {
-    static JSONObject read(CardService card, BACKey access) throws Exception {
+    static JSONObject read(CardService card, DocumentType type, BACKey access) throws Exception {
         PassportService passport = new PassportService(card, PassportService.NORMAL_MAX_TRANSCEIVE_LENGTH,
             PassportService.NORMAL_MAX_TRANSCEIVE_LENGTH, PassportService.DEFAULT_MAX_BLOCKSIZE, false, true);
         try {
             passport.open();
             authenticate(passport, access);
+            byte[] dg1 = bytes(passport, PassportService.EF_DG1, 4096);
+            String encodedDG1;
+            try {
+                type.checkDG1(dg1, access);
+                encodedDG1 = Base64.getEncoder().encodeToString(dg1);
+            } finally { Arrays.fill(dg1, (byte) 0); }
             return new JSONObject()
                 .put("sod", encoded(passport, PassportService.EF_SOD, 65536))
-                .put("dg1", encoded(passport, PassportService.EF_DG1, 4096))
+                .put("dg1", encodedDG1)
                 .put("dg14", encoded(passport, PassportService.EF_DG14, 16384))
                 .put("dg2", encoded(passport, PassportService.EF_DG2, 2_000_000));
         } finally {
@@ -72,7 +78,7 @@ final class PassportDocument {
     private static byte[] bytes(PassportService passport, short file, int maximum) throws Exception {
         try (CardFileInputStream stream = passport.getInputStream(file, PassportService.DEFAULT_MAX_BLOCKSIZE)) {
             int length = stream.getLength();
-            if (length < 1 || length > maximum) throw new IOException("Passport file size");
+            if (length < 1 || length > maximum) throw new IOException("Document file size");
             byte[] data = new byte[length];
             try {
                 new DataInputStream(stream).readFully(data);

@@ -1,10 +1,10 @@
-Tjipp is a mobile electronic ID issued from your passport chip.
+You can set up Tjipp using a Swedish passport or a Swedish national identity card issued by the Police.
 
 <ul>
-<li>Read your passport with NFC; the server checks the chip's authenticity.</li>
-<li>Take three face images that are compared with the chip's photo.</li>
+<li>Read the chip using NFC. The server verifies its authenticity.</li>
+<li>Take three face images for comparison with the chip photo. The national ID card photo is used only for this check.</li>
 <li>A hardware-backed key on the phone, protected by biometrics, becomes your ID.</li>
 <li>Log in and sign by scanning a QR code. Every approval requires biometrics.</li>
 </ul>
 
-Tjipp is in a private pilot and needs a pairing code from Folkidentitet. It is not yet an approved Swedish e-ID. Swedish passports only. Requires Android 9, NFC, a camera, a screen lock and strong biometrics. No Google services, ads or tracking. Open source (EUPL-1.2).
+Tjipp is in a private pilot and needs a pairing code from Folkidentitet. It is not yet an approved Swedish e-ID. Requires Android 9, NFC, a camera, a screen lock and strong biometrics. No Google services, ads or tracking. Open source (EUPL-1.2).

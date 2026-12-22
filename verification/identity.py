@@ -1,4 +1,4 @@
-"""Authenticated passport fields and encrypted credential profiles."""
+"""Authenticated travel document fields and encrypted credential profiles."""
 import base64
 from dataclasses import dataclass
 from datetime import date
@@ -15,6 +15,7 @@ from ipc_support import request as ipc_request
 from passport_policy import policy_revision
 
 FIELDS = {'givenNames', 'familyName', 'birthDateMrz', 'nationality', 'issuingState', 'documentNumber', 'documentExpires'}
+SWEDISH_NATIONAL_ID = 'SWEDISH_NATIONAL_ID'
 
 
 def sqlite_key_history(db):
@@ -48,6 +49,17 @@ class VerifiedDocument:
     revocation_valid_until: int = 0
     evidence: dict | None = None
 
+    @property
+    def national_id(self):
+        return self.identity.get('documentType') == SWEDISH_NATIONAL_ID
+
+    def index_value(self):
+        # Preserve every existing passport index, including revocations and attempt limits.
+        fields = [self.identity[k] for k in ('issuingState', 'documentNumber', 'birthDateMrz')]
+        if self.national_id:
+            fields.insert(0, SWEDISH_NATIONAL_ID)
+        return json.dumps(fields, separators=(',', ':'))
+
     def require_current_revocation(self, now):
         if (self.revocation != 'CHECKED_CRL' or type(self.revocation_valid_until) is not int
                 or self.revocation_valid_until <= now):
@@ -55,9 +67,13 @@ class VerifiedDocument:
 
     @classmethod
     def from_verifier(cls, value):
-        if value.get('passiveAuthentication') is not True or set(value.get('identity', {})) not in (FIELDS, FIELDS | {'passportPersonalNumber'}):
-            raise ValueError('passport identity missing')
-        identity = value['identity']
+        identity = value.get('identity')
+        if value.get('passiveAuthentication') is not True or not isinstance(identity, dict):
+            raise ValueError('document identity missing')
+        card = 'documentType' in identity
+        expected = FIELDS | ({'documentType'} if card else set())
+        if set(identity) not in (expected, expected | {'passportPersonalNumber'}):
+            raise ValueError('document identity fields')
         if any(not isinstance(identity[k], str) for k in FIELDS): raise ValueError('identity fields')
         for field in ('givenNames', 'familyName'):
             if not re.fullmatch('[A-Z ]{0,44}', identity[field]): raise ValueError('name')
@@ -70,6 +86,11 @@ class VerifiedDocument:
         if not re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', identity['documentExpires']): raise ValueError('expiry')
         date.fromisoformat(identity['documentExpires'])
         number = identity.get('passportPersonalNumber')
+        if card and (identity['documentType'] != SWEDISH_NATIONAL_ID
+                     or identity['issuingState'] != 'SWE' or identity['nationality'] != 'SWE'
+                     or len(identity['documentNumber']) not in (8, 9)
+                     or (number is not None and (not isinstance(number, str) or len(number) != 12))):
+            raise ValueError('national ID format')
         if number is not None:
             if identity['issuingState'] != 'SWE' or not isinstance(number, str) or not re.fullmatch(r'(?:[0-9]{10}|[0-9]{12})', number):
                 raise ValueError('passport personal number')
@@ -89,11 +110,13 @@ class VerifiedDocument:
         return cls(portrait, dict(identity), status, valid_until, passport_evidence(value.get('passportEvidence')))
 
     def profile(self):
-        from profile_worker import thumbnail
-        encoded = thumbnail(self.portrait)
-        return {k: v for k, v in self.identity.items() if k != 'documentNumber'} | {
-            'displayName': ' '.join(filter(None, (self.identity['givenNames'], self.identity['familyName']))),
-            'portraitJpeg': base64.b64encode(encoded).decode()}
+        profile = {k: v for k, v in self.identity.items() if k != 'documentNumber'}
+        profile['displayName'] = ' '.join(filter(None, (self.identity['givenNames'], self.identity['familyName'])))
+        # The ID-card photo is transient input to the face check only.
+        if not self.national_id:
+            from profile_worker import thumbnail
+            profile['portraitJpeg'] = base64.b64encode(thumbnail(self.portrait)).decode()
+        return profile
 
 class IdentityVault:
     def __init__(self, path, runner=None, remote_socket=None):
@@ -132,9 +155,7 @@ class IdentityVault:
         return hmac.new(self.key()[32:], (domain+'\0'+value).encode(), hashlib.sha256).hexdigest()
 
     def document_tag(self, document):
-        identity = document.identity
-        return self.reference('document-v1', json.dumps([identity[k] for k in
-            ('issuingState', 'documentNumber', 'birthDateMrz')], separators=(',', ':')))
+        return self.reference('document-v1', document.index_value())
 
     def crypt(self, operation, credential, person, value):
         if self.remote_socket:

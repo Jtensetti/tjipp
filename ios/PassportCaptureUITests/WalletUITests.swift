@@ -313,7 +313,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertEqual(instruction.label, "Vrid huvudet lite åt höger")
         XCTAssertLessThanOrEqual(instruction.frame.maxX, app.frame.maxX)
     }
-    func testPassportFieldsKeepLabelsAndExplainMissingDate() {
+    private func openDocumentForm() -> XCUIApplication {
         let app = makeApp(); app.launchArguments = ["--usability-preview"]; app.launch()
         app.buttons["Passformulär"].tap()
         XCTAssertFalse(app.textFields["enrollment.number"].exists)
@@ -327,6 +327,21 @@ final class WalletUITests: XCTestCase {
         for _ in 0..<6 { if biometrics.isHittable { break }; app.swipeUp() }
         if biometrics.switches.count > 0 { biometrics.switches.firstMatch.tap() } else { biometrics.tap() }
         XCTAssertEqual(biometrics.value as? String, "1", app.debugDescription)
+        return app
+    }
+    func testNationalIDChoiceShowsCardBackInstructionsAndUsesCardNumber() {
+        let app = openDocumentForm()
+        let choice = app.segmentedControls["enrollment.documentType"].buttons["Nationellt id-kort"]
+        for _ in 0..<5 { if choice.isHittable { break }; app.swipeUp() }
+        choice.tap()
+        XCTAssertTrue(app.staticTexts["enrollment.idCardPrivacy"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.switches["enrollment.meetingPortrait"].exists)
+        XCTAssertTrue(app.buttons["Skanna id-kortets baksida"].exists)
+        XCTAssertEqual(app.textFields["enrollment.number"].label, "Kortnummer")
+        XCTAssertEqual(app.buttons["enrollment.read"].label, "Läs id-kortet")
+    }
+    func testPassportFieldsKeepLabelsAndExplainMissingDate() {
+        let app = openDocumentForm()
         let number = app.textFields["enrollment.number"]
         for _ in 0..<5 { if number.isHittable { break }; app.swipeUp() }
         number.tap(); number.typeText("ABC123")

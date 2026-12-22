@@ -206,30 +206,55 @@ public final class Registration extends Page {
         }
 
         void documentFields() {
-            screen("3 av 4 · Passet","Skriv av uppgifterna från sidan med porträttet. Datumen skrivs med två siffror för år, månad och dag.");
-            EditText number=field("Passnummer",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,9);
-            EditText birth=field("Födelsedatum (ÅÅMMDD)",InputType.TYPE_CLASS_NUMBER,6);
-            EditText expiry=field("Giltigt till (ÅÅMMDD)",InputType.TYPE_CLASS_NUMBER,6);
+            screen("3 av 4 · Välj id-handling","Använd ditt svenska pass eller nationella id-kort från Polisen. Du behöver läsa chipet två gånger.");
+            action("Pass",true,()->documentFields(DocumentType.PASSPORT));
+            action("Nationellt id-kort",true,()->documentFields(DocumentType.NATIONAL_ID));
+            cancelButton();
+        }
+
+        void documentFields(DocumentType type) {
+            boolean card=type==DocumentType.NATIONAL_ID;
+            screen(card ? "3 av 4 · Nationellt id-kort" : "3 av 4 · Pass",
+                card ? "Skriv av kortnumret och datumen på framsidan. Kortnumret har åtta eller nio tecken. Använd inte personnumret eller CAN-koden."
+                     : "Skriv av passnumret och datumen från sidan med porträttet.");
+            // Leave room to reject a pasted personal number or long date instead of silently truncating it.
+            EditText number=field(card ? "Kortnummer" : "Passnummer",
+                InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,12);
+            EditText birth=field("Födelsedatum (ÅÅMMDD)",InputType.TYPE_CLASS_NUMBER,8);
+            EditText expiry=field("Giltigt till (ÅÅMMDD)",InputType.TYPE_CLASS_NUMBER,8);
             action("Läs chipet",true,()->{
                 String n=number.getText().toString(), b=birth.getText().toString(), e=expiry.getText().toString();
-                if (!PassportReader.valid(n,b,e)) { expiry.setError("Kontrollera passnumret och båda datumen."); return; }
+                if (!type.validNumber(n)) {
+                    number.setError(card ? "Ange kortnumrets åtta eller nio tecken." : "Kontrollera passnumret.");
+                    number.requestFocus(); return;
+                }
+                if (!DocumentType.validDate(b)) { birth.setError("Skriv födelsedatumet som ÅÅMMDD."); birth.requestFocus(); return; }
+                if (!DocumentType.validDate(e)) { expiry.setError("Skriv sista giltighetsdagen som ÅÅMMDD."); expiry.requestFocus(); return; }
                 number.setText(""); birth.setText(""); expiry.setText("");
-                waitFor("Läser chipet","Håll telefonens baksida mot passet. Låt telefonen ligga stilla tills du får nästa instruktion.");
-                async(()->flow.document(reader.read(n,b,e)),this::proveDocument);
+                waitFor("Läser chipet",card ? "Lägg kortet på ett bord och håll telefonens baksida stilla mot kortet."
+                    : "Håll telefonens baksida stilla mot passet tills du får nästa instruktion.");
+                async(()->flow.document(reader.read(type,n,b,e)),payload->proveDocument(type,payload));
+            });
+            action("Byt id-handling",false,()->{
+                number.setText(""); birth.setText(""); expiry.setText("");
+                documentFields();
             });
             cancelButton();
         }
 
-        void proveDocument(byte[] payload) {
-            waitFor("Kontrollerar passet","Lyft telefonen och bekräfta att du vill skicka passets signerade uppgifter och porträtt till servern.");
-            sign("Skicka passets uppgifter för kontroll.",payload,signature->{
+        void proveDocument(DocumentType type,byte[] payload) {
+            boolean card=type==DocumentType.NATIONAL_ID;
+            waitFor(card ? "Kontrollerar id-kortet" : "Kontrollerar passet",
+                card ? "Lyft telefonen och bekräfta att du vill skicka kortets signerade uppgifter och porträtt till servern. Porträttet används bara för identitetskontrollen och visas inte i Mitt ID."
+                     : "Lyft telefonen och bekräfta att du vill skicka passets signerade uppgifter och porträtt till servern.");
+            sign(card ? "Skicka id-kortets uppgifter för kontroll." : "Skicka passets uppgifter för kontroll.",payload,signature->{
                 JSONObject document=flow.signed(payload,signature);
                 async(()->api.post(DOCUMENT,document),initial->{
                     flow.chip(initial);
-                    waitFor("Läs samma chip igen","Lägg tillbaka telefonen mot samma pass. Vänta medan servern kontrollerar chipet.");
+                    waitFor("Läs samma chip igen","Lägg tillbaka telefonen mot "+(card ? "samma kort" : "samma pass")+". Vänta medan servern kontrollerar chipet.");
                     async(()->reader.relay(initial,request->api.post(RELAY,request)),result->{
                         poses=flow.capture(result);
-                        screen("4 av 4 · Ansiktskontroll","Lägg undan passet. Följ anvisningarna för tre bilder i jämnt ljus. Du får bekräfta innan bilderna skickas till servern.");
+                        screen("4 av 4 · Ansiktskontroll","Lägg undan id-handlingen. Följ anvisningarna för tre bilder i jämnt ljus. Du får bekräfta innan bilderna skickas till servern.");
                         action("Öppna kameran",true,this::requestCamera);
                         cancelButton();
                     });
@@ -261,7 +286,7 @@ public final class Registration extends Page {
                         if (!saved(Registration.this).edit().putString("credential",flow.credential()).commit())
                             throw new IllegalStateException();
                         clear();
-                        page("Inväntar aktivering","Registreringen är klar. Ditt ID aktiveras efter granskning. Du behöver inte läsa passet igen.");
+                        page("Inväntar aktivering","Registreringen är klar. Ditt ID aktiveras efter granskning. Du behöver inte läsa chipet igen.");
                         action("Till Tjipp",true,Registration.this::finish);
                     });
                 }));

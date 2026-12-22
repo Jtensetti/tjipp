@@ -250,6 +250,8 @@ class NativeSessions:
         for key,limit in [('sod',65536),('dg1',4096),('dg2',2_000_000),('dg14',16384)]:
             if not 0<len(base64.b64decode(data[key],validate=True))<=limit:raise ValueError('document size')
         document=self.passport(data)
+        if 'meetingReadAt' in pending and document.national_id:
+            raise ValueError('meeting portrait unavailable for national ID')
         self.live(pending)
         if self.wallet is not None: document.require_current_revocation(self.wall_clock())
         chip=self.chip_factory(data)

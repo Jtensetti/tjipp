@@ -33,7 +33,7 @@ struct ChipRelayCommand {
     private var id = ""
     private var token = ""
 
-    func authenticate(api: WalletAPI, initial: [String: Any]) async throws -> [String: Any] {
+    func authenticate(api: WalletAPI, initial: [String: Any], document: EnrollmentDocument) async throws -> [String: Any] {
         guard continuation == nil, NFCTagReaderSession.readingAvailable,
               let id = initial["id"] as? String, let token = initial["chipToken"] as? String else { throw WalletError.rejected }
         _ = try ChipRelayCommand(initial, expectedSequence: 0)
@@ -44,7 +44,7 @@ struct ChipRelayCommand {
                 self.continuation = continuation
                 self.session = NFCTagReaderSession(pollingOption: .iso14443, delegate: self, queue: nil)
                 guard let session else { finish(.failure(WalletError.rejected)); return }
-                session.alertMessage = "Håll telefonen mot passet igen för säkerhetskontrollen."
+                session.alertMessage = "Håll telefonen mot \(document.noun) igen för säkerhetskontrollen."
                 session.begin()
             }
         }, onCancel: { Task { @MainActor in self.cancel() } })

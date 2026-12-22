@@ -13,7 +13,7 @@ public final class SandboxRelyingParties {
     return NAMES.containsKey(requester) && !requester.endsWith("/testsp2");
   }
   public static String purpose(boolean signing, String requester) {
-    String attributes = requestsPersonalNumber(requester) ? "förnamn, efternamn och personnummer från passet" : "förnamn och efternamn";
+    String attributes = requestsPersonalNumber(requester) ? "förnamn, efternamn och personnummer från id-handlingen" : "förnamn och efternamn";
     return (signing ? "Skriv under testtexten och dela " : "Logga in och dela ") + attributes + " med Sweden Connects testtjänst";
   }
 }

@@ -185,6 +185,28 @@ class EnrollmentConsentTests(unittest.TestCase):
             self.assertEqual(consent['receipt'],db.execute('SELECT receipt FROM credential_consents JOIN profiles '
                 'ON credential_consents.credential=profiles.credential').fetchone()[0])
 
+    def test_card_uses_verified_photo_for_comparison_only_and_rejects_client_type_hints(self):
+        card = synthetic_document()
+        card.identity.update(documentType='SWEDISH_NATIONAL_ID', issuingState='SWE', nationality='SWE')
+        self.passport.return_value = card
+        consent = self.consent()
+        with self.assertRaises(ValueError):
+            self.native.begin_chip(signed(consent['id'], self.document(consent) | {'documentType':'PASSPORT'}))
+        self.passport.assert_not_called()
+        self.wallet.meetings = Mock()
+        consent = self.consent()
+        with self.assertRaisesRegex(ValueError, 'meeting portrait unavailable'):
+            self.native.begin_chip(signed(consent['id'], self.document(consent) | {'meetingPortrait':True}))
+        with self.assertRaises(ValueError):
+            self.wallet.enroll(self.keys[0]['publicKey'], card, meeting_read_at=self.now)
+        self.wallet.meetings.evidence.assert_not_called()
+        self.wallet.meetings = None
+        with patch('profile_worker.thumbnail') as thumbnail:
+            result = self.native.finish(self.complete_capture(self.consent()))
+            thumbnail.assert_not_called()
+        self.assertEqual('PENDING_REVIEW', result['credential']['state'])
+        self.biometry.assert_called_once_with(card.portrait, [b'a', b'b', b'c'])
+
     def test_withdrawal_during_inference_prevents_credential_and_profile_commit(self):
         self.passport.return_value=synthetic_document();consent=self.consent()
         def withdraw_then_score(*args):

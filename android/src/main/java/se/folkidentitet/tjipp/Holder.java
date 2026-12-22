@@ -38,7 +38,7 @@ final class Holder {
     record Event(String kind, long time) {
         String title() {
             return switch (kind) {
-                case "CAPTURE_VERIFIED" -> "Pass- och personkontroll slutförd";
+                case "CAPTURE_VERIFIED" -> "Identitetskontroll slutförd";
                 case "ACTIVATED" -> "ID aktiverat";
                 case "REQUESTED" -> "Ny begäran om legitimering";
                 case "APPROVED" -> "Begäran godkänd";
@@ -147,7 +147,7 @@ final class Holder {
 
     static boolean validCode(String code) { return code != null && code.matches("[0-9]{6}"); }
 
-    /** Same simple rules as the server, which also refuses the passport birth date. */
+    /** Same simple rules as the server, which also refuses the birth date on the document. */
     static boolean weakCode(String code) {
         if (!validCode(code)) return true;
         int[] d = code.chars().map(c -> c - '0').toArray();
@@ -180,12 +180,21 @@ final class Holder {
             require(state.equals("ACTIVE") || state.equals("PENDING_REVIEW"));
             JSONObject person = value.getJSONObject("identity");
             String name = person.getString("displayName"), birth = person.getString("birthDateMrz");
-            byte[] portrait = Base64.getDecoder().decode(person.getString("portraitJpeg"));
-            require(name.matches("[A-Z ]{1,89}") && birth.matches("[0-9]{6}") && portrait.length <= 24000
-                && portrait.length > 4 && (portrait[0] & 255) == 0xff && (portrait[1] & 255) == 0xd8
-                && (portrait[portrait.length - 2] & 255) == 0xff && (portrait[portrait.length - 1] & 255) == 0xd9);
+            require(name.matches("[A-Z ]{1,89}") && birth.matches("[0-9]{6}"));
+            byte[] portrait = null;
+            boolean card = person.has("documentType");
+            if (card) {
+                require("SWEDISH_NATIONAL_ID".equals(person.get("documentType")) && !person.has("portraitJpeg"));
+            } else {
+                // Older passport profiles have no type field and must always include their portrait.
+                portrait = Base64.getDecoder().decode(person.getString("portraitJpeg"));
+                require(portrait.length <= 24000 && portrait.length > 4
+                    && (portrait[0] & 255) == 0xff && (portrait[1] & 255) == 0xd8
+                    && (portrait[portrait.length - 2] & 255) == 0xff && (portrait[portrait.length - 1] & 255) == 0xd9);
+            }
             Object number = person.opt("passportPersonalNumber");
-            require(number == null || number == JSONObject.NULL || (number instanceof String n && n.matches("[0-9]{10}|[0-9]{12}")));
+            require(number == null || number == JSONObject.NULL
+                || (number instanceof String n && n.matches(card ? "[0-9]{12}" : "[0-9]{10}|[0-9]{12}")));
             identity = new Identity(name, birth, portrait);
         }
         List<Request> requests = new ArrayList<>();

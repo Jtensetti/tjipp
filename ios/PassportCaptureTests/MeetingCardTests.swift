@@ -111,6 +111,23 @@ final class MeetingCardTests: XCTestCase {
         try result.validate(for: credential, action: "meeting-delete", now: now)
     }
 
+    @MainActor func testSwitchToNationalIDClearsFormAndNeverRequestsPhotoStorage() throws {
+        let flow = VerificationFlow()
+        flow.documentNumber = "123456789"; flow.birth = "820821"; flow.expiry = "270101"
+        flow.meetingPortrait = true
+        flow.documentType = .nationalID
+        XCTAssertFalse(flow.meetingPortrait)
+        XCTAssertEqual([flow.documentNumber, flow.birth, flow.expiry], ["", "", ""])
+        let payload = try VerificationFlow.chipPayload(["id": id, "meetingPortrait": true], meetingPortrait: true, documentType: .nationalID)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        XCTAssertEqual(Set(fields.keys), ["id"])
+        flow.documentNumber = "123456"
+        XCTAssertEqual(flow.inputIssue, .number)
+        flow.documentType = .passport
+        XCTAssertEqual(flow.documentNumber, "")
+        XCTAssertFalse(flow.meetingPortrait)
+    }
+
     @MainActor func testOriginalIsOptionalAndChoiceDoesNotSurviveANewAttempt() throws {
         let flow = VerificationFlow()
         let legacy = try JSONDecoder().decode(EnrollmentNotice.self, from: Data(#"{"digest":"test","noticeJSON":"test"}"#.utf8))

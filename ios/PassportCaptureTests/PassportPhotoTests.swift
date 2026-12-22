@@ -44,6 +44,11 @@ final class PassportPhotoTests: XCTestCase {
             XCTAssertEqual(frame.width / frame.height, 1.42, accuracy: 0.001)
             XCTAssertEqual(frame.midX, size.width / 2)
             XCTAssertEqual(frame.midY, size.height / 2)
+            let card = PassportPageFrame.rect(in: size, document: .nationalID)
+            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(card))
+            XCTAssertEqual(card.width / card.height, 85.6 / 53.98, accuracy: 0.001)
+            XCTAssertEqual(card.midX, size.width / 2)
+            XCTAssertEqual(card.midY, size.height / 2)
         }
     }
 }

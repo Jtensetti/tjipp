@@ -39,8 +39,8 @@ class ChipAuthenticationTest {
   }
   static X509Certificate certificate(KeyPair key, String subject, KeyPair issuer, String issuerName, boolean root) throws Exception {
     var now = Instant.now();
-    var builder = new JcaX509v3CertificateBuilder(new X500Name("CN=SYNTHETIC-"+issuerName), new BigInteger(96, new SecureRandom()),
-        Date.from(now.minusSeconds(86400)), Date.from(now.plusSeconds(86400)), new X500Name("CN=SYNTHETIC-"+subject), key.getPublic());
+    var builder = new JcaX509v3CertificateBuilder(new X500Name("C=SE,CN=SYNTHETIC-"+issuerName), new BigInteger(96, new SecureRandom()),
+        Date.from(now.minusSeconds(86400)), Date.from(now.plusSeconds(86400)), new X500Name("C=SE,CN=SYNTHETIC-"+subject), key.getPublic());
     builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(root));
     builder.addExtension(Extension.keyUsage, true, new KeyUsage(root ? KeyUsage.keyCertSign : KeyUsage.digitalSignature));
     return new JcaX509CertificateConverter().getCertificate(builder.build(new JcaContentSignerBuilder("SHA256withECDSA").build(issuer.getPrivate())));
@@ -64,6 +64,22 @@ class ChipAuthenticationTest {
     var second = chip(); authenticate(second);
     assertEquals(2,first.proofs.size()); assertEquals(2,second.proofs.size());
     assertFalse(Arrays.equals(first.proofs.getFirst(),second.proofs.getFirst()));
+  }
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings={"XA0000002", "59000002"})
+  void nationalIdUsesSamePaceAndChipProof(String number) throws Exception {
+    dg1 = new DG1File(MRZInfo.createTD1MRZInfo("I", "SWE", number, "195704133106", "570413",
+        Gender.UNSPECIFIED, "301019", "SWE", "", "SYNTHETIC", "ALICE")).getEncoded();
+    sod = sign();
+    var access = new BACKey(number, "570413", "301019");
+    var original = new SoftwarePassportChip(chipKey, dg14, access);
+    authenticate(original);
+    assertEquals(2, original.proofs.size());
+    var otherKey = KeyPairGenerator.getInstance("EC"); otherKey.initialize(256);
+    var copy = new SoftwarePassportChip(otherKey.generateKeyPair(), dg14, access);
+    assertThrows(Exception.class, () -> authenticate(copy));
+    dg14[dg14.length - 1] ^= 1;
+    assertThrows(PassportVerifier.Rejected.class, this::document);
   }
   @Test void rejectsCopiedDataWithoutChipPrivateKey() throws Exception {
     var generator = KeyPairGenerator.getInstance("EC"); generator.initialize(256);
