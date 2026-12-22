@@ -99,10 +99,14 @@ Senaste push var 2026-10-19, 2026-04-24, 2026-10-15, 2026-10-15 respektive
 DataUtilities var inte arkiverade; senaste push var 2026-06-04, 2026-04-20
 respektive 2025-08-11. Aktivitet innebär inget underhålls- eller SLA-löfte.
 
-Spring Boot **4.1.1** och Java **21** kombineras med Tomcat **11.0.26**,
+Spring Boot **4.1.1** och Java **21** kombineras med Tomcat **11.0.30**,
 Jackson **2.21.7/3.1.7** och jsoup **1.23.2** (test). Parentens ursprungliga
 versioner gav OSV-träffar och överstyrs med Maven-koordinater/BOM:er.
-Den låsta grafen gav inga publicerade OSV-fynd vid kontrolltillfället.
+Den 22 december 2026 uppdaterades Tomcat från 11.0.26 för att åtgärda
+[CVE-2026-118028](https://tomcat.apache.org/security-11.html#Fixed_in_Apache_Tomcat_11.0.29).
+De tre inbäddade Tomcat-komponenterna har samma POM-beroenden bortsett
+från versionsbytet. Låsfilen och deras SBOM-poster har uppdaterats från
+JAR-filer kontrollerade mot Maven Centrals SHA-512-värden.
 SQLite-advisoryn [CVE-2023-32697](https://github.com/xerial/sqlite-jdbc/security/advisories/GHSA-6phf-6h5g-97j2)
 är rättad i 3.41.2.2, före den använda versionen.
 

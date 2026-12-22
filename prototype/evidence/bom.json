@@ -1,10 +1,10 @@
 {
   "bomFormat" : "CycloneDX",
   "specVersion" : "1.6",
-  "serialNumber" : "urn:uuid:d9bb8ab0-a34a-3ac5-adfd-5a0d7ff0b173",
+  "serialNumber" : "urn:uuid:75ab6724-0e1b-4ec6-8046-1000c37f74e2",
   "version" : 1,
   "metadata" : {
-    "timestamp" : "2026-10-24T08:34:06Z",
+    "timestamp" : "2026-12-22T14:31:10Z",
     "lifecycles" : [
       {
         "phase" : "build"
@@ -2996,44 +2996,44 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.26?type=jar",
+      "bom-ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.30?type=jar",
       "group" : "org.apache.tomcat.embed",
       "name" : "tomcat-embed-core",
-      "version" : "11.0.26",
+      "version" : "11.0.30",
       "description" : "Core Tomcat implementation",
       "scope" : "required",
       "hashes" : [
         {
           "alg" : "MD5",
-          "content" : "205a9746523f10b8534693765f7868eb"
+          "content" : "d8350f21a04d79ada9889cf32c12a1d2"
         },
         {
           "alg" : "SHA-1",
-          "content" : "69a9d83a248bead83141f0e4215b896ef6639c12"
+          "content" : "f67c05680e2844c427c2a23bc190116140b8b2a7"
         },
         {
           "alg" : "SHA-256",
-          "content" : "062cf4191139c08aef678673039e41ed9d69b6c1b9b30b44820e5a83d0c09cb6"
+          "content" : "0743278a16033d44e83f70dd26f5a7cfad2d8d7f6068c76cfc3201c89a1323a9"
         },
         {
           "alg" : "SHA-512",
-          "content" : "30923abd58a5b8e3e826e4c9ca9ea80420c467e1b471bbeaaf71192dc5fb7ab30526e5c234d0458189afc637cdf73b5343f3e5c1cf28f86d6ec950c3e1d85d0a"
+          "content" : "b099997c7db77d33d75758446f2035691db7baed6bc05f1c4676759bbf45d4991e6eef2cc646639edbbdab9715cad31f42475bcd3a4c9e2b050b6619edb3bace"
         },
         {
           "alg" : "SHA-384",
-          "content" : "bac6b3a8f6dc6be5b689ffdbc222a296ee95f943f04df45fcce351f797fe483121e53e78a11ee87a01f812f52169d88f"
+          "content" : "cba24dff31e52c1e11901828f5429d070b6a50a92811343d37b2c23ed42115f64923bfae08104b7b44aeeae632692f61"
         },
         {
           "alg" : "SHA3-384",
-          "content" : "c88b7c06ed3cf10d763e744f5a178293c96ee5aa3c20585fab6d840b22dd18be1c06d6a117dbb45cdf8c575423c05cfb"
+          "content" : "da671ce7239fe2efacd830c871bffd8c8f5948cc55bafbc821548f0a6ee62d7ef576955c353c11ce3d552293411a98db"
         },
         {
           "alg" : "SHA3-256",
-          "content" : "bfe7d6afe8fdd4950fb587f840317864b9eddfa231ba6c803f970ea8ff16ff36"
+          "content" : "3b7325bded54464747a63f7543aa5af016a892c43ea6183321e4a23f05b67812"
         },
         {
           "alg" : "SHA3-512",
-          "content" : "8f912bfe6a63b6e5596d176077c44f317d2f330a2aef71eaa62901282deed9f3cbe97b9520828fcdc04c533cb58c5d6bbdacbc2e4ce24266c96a2ee37f777097"
+          "content" : "9568cdc5d63ab09d50955364570df90bba50ee064ea234f3f1c50191c6276e32a4dcfe9146c350c35d3d23e00ecca4954e0c8f8364b0622eb292965c9ce1d89f"
         }
       ],
       "licenses" : [
@@ -3043,7 +3043,7 @@
           }
         }
       ],
-      "purl" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.26?type=jar",
+      "purl" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.30?type=jar",
       "externalReferences" : [
         {
           "type" : "website",
@@ -3053,44 +3053,44 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.26?type=jar",
+      "bom-ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.30?type=jar",
       "group" : "org.apache.tomcat.embed",
       "name" : "tomcat-embed-el",
-      "version" : "11.0.26",
+      "version" : "11.0.30",
       "description" : "Core Tomcat implementation",
       "scope" : "required",
       "hashes" : [
         {
           "alg" : "MD5",
-          "content" : "57287057b3781f204a888a638e8a32be"
+          "content" : "9214063162816792636cf739b377b703"
         },
         {
           "alg" : "SHA-1",
-          "content" : "283ad970e57f2d19e4054d8c8cc4ddd41b4ef6ac"
+          "content" : "a2787afe7237920601fa5214b360adc1fa9306a3"
         },
         {
           "alg" : "SHA-256",
-          "content" : "a852c99fb5e4e174c08fb4b13cc6c7cd9de9332d46582020aaa219e95092a309"
+          "content" : "86efcb8abd3a2aba0abafc8cf970fe83a4cbaa74ea81d80e5a55b32a38046396"
         },
         {
           "alg" : "SHA-512",
-          "content" : "75138f2c873af7f2e8f552c033094cc38ffaabadad68b798d4a912e793b01e2c9ddd631bb1479d52c15cd990496f1f88999d5fad0c596f05a091ca77d4801ed1"
+          "content" : "21952b855b04cbd1e8849e5f8f4a98372eef1a0a77ec240a8a0cfa581ecb71b61cdb0f9004c136a1a559f4dc641a5f4f1cbd9288764abec2261265da61482bac"
         },
         {
           "alg" : "SHA-384",
-          "content" : "855d273083a94f36d66bf28eff9f7bd0097fc3052f18ab4a30cb1e5ae6969fea3656cef173395e06d5d93aba997011f0"
+          "content" : "e089b7742d528b14977b91d594c69430f9a83f0c226f4a4f4a62b3478baf16ca2e818cd676de4f19c26f1965de03cf03"
         },
         {
           "alg" : "SHA3-384",
-          "content" : "fb686ed7579a3b2c190bd3bff17a4a24847e6eebc62a4fb724ab91f6e2d11b661a675b8a838f8fd3a24443818b0d11ee"
+          "content" : "a2e488996f5de3c2accd8645437af084b334049188dfffd0120db1496228939c2520052c568475b2d56c534aad08ede9"
         },
         {
           "alg" : "SHA3-256",
-          "content" : "22269b184e05503a98a7cdbd23a06614b3c998a7ed216442aed23bffb4b7a3da"
+          "content" : "e33bab6720e8f396a62c28d21cef3ed782514845da42dc9b96ba46b600a1a13e"
         },
         {
           "alg" : "SHA3-512",
-          "content" : "420099060d60875763bd6dcfee5b924f8a1ddccc5672ecf6662e8c4f4ffd50f6b17f330362d5626af60bbaaecf3681f29759388e57fb49e26e3e71d27b4d9526"
+          "content" : "535f2f2e8254e67e778a17485a9834a23b39ad337f752239a05920c4aa7a8da9865f62b93f1f51ea5b427e3203f286886d265047c030c36858fe33eed0acd5aa"
         }
       ],
       "licenses" : [
@@ -3100,7 +3100,7 @@
           }
         }
       ],
-      "purl" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.26?type=jar",
+      "purl" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.30?type=jar",
       "externalReferences" : [
         {
           "type" : "website",
@@ -3110,44 +3110,44 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.26?type=jar",
+      "bom-ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.30?type=jar",
       "group" : "org.apache.tomcat.embed",
       "name" : "tomcat-embed-websocket",
-      "version" : "11.0.26",
+      "version" : "11.0.30",
       "description" : "Core Tomcat implementation",
       "scope" : "required",
       "hashes" : [
         {
           "alg" : "MD5",
-          "content" : "e9a9de2ca96ebc142228a6910dc3f605"
+          "content" : "edb79597e123b79f97958b221e6113de"
         },
         {
           "alg" : "SHA-1",
-          "content" : "b8146357ac44e31edea405950503616172508e25"
+          "content" : "fa0908856b9e9847de10ff954d4b8c34cb0b6997"
         },
         {
           "alg" : "SHA-256",
-          "content" : "89184380e3c4b0d3c7af828230b179e35123623f2a5b4231c052d6f2eecb5976"
+          "content" : "0c3ec8f4da2fb0235c9d95b2043f08e6966233cb1bc93264fe58a685e37ef0e9"
         },
         {
           "alg" : "SHA-512",
-          "content" : "e39fa20b4ed04d7838d5e407eac83df1681d67487d44222b166560764a0aa509e2938c7b3d4621d6a92af42219c41b5e489884704b2be3a834f13e16f46050fa"
+          "content" : "3a5ff488bbd8106ddaccf555402555ca6fbf8c5682db8e4b38f84f881f2f43767d47cb11706afa36be25fd0b0dc082633a9a05eadfc44e1e1ab9577059cc20e1"
         },
         {
           "alg" : "SHA-384",
-          "content" : "3f05aa8438f0a93c3d5b841b594cc9db822b337fb564cb3076231891aa40dcdcecc1854c9d7f6234f70925eb97c0ef8e"
+          "content" : "d06bf087e649ca3e8f5f0efda451f25e418b55e61559441ebb580437835b9bb91db697e50db4c0d09f6b3a363fbc77f8"
         },
         {
           "alg" : "SHA3-384",
-          "content" : "8434fd7b7e057372bbf5179f270a16a210410605b3e85ed89f857e2c0e76690ad0ba35b41e59a01b8ab7c5be5e5a1394"
+          "content" : "e20750dd3f8062b537c20a2b2b3bd87a0b14e899e253d987683f0af3641a9c7ac6d7e435685f8bf0c015b73702445243"
         },
         {
           "alg" : "SHA3-256",
-          "content" : "4e63ead9e3ee31612ae0f924b89cebf53d636eb183ae5505d38a84e03e05fb7d"
+          "content" : "ac1ae614cc8ee46a5de8659717a5cac0eed216bd5c215d055d500f59aa8bef8b"
         },
         {
           "alg" : "SHA3-512",
-          "content" : "1ad3f2b0166206b97fd0f45ca954356e32ec01dc4c9b33bc40498c727404c8e9bfadd9dea71ac79cfceab01d38fd78d9bd5dba947bb1af5f3ac4db18efddadca"
+          "content" : "7e05a9fc99cf6cd9d4837390eeb35838b3c1038ff188a79f87a163b24dc67b247cd9035cc15ac5cd256d09df4112ab686d7d7795f7f18bb2cb4364089f5c0b5c"
         }
       ],
       "licenses" : [
@@ -3157,7 +3157,7 @@
           }
         }
       ],
-      "purl" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.26?type=jar",
+      "purl" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.30?type=jar",
       "externalReferences" : [
         {
           "type" : "website",
@@ -13304,16 +13304,16 @@
         "pkg:maven/org.springframework.boot/spring-boot-tomcat@4.1.1?type=jar",
         "pkg:maven/org.springframework.boot/spring-boot-web-server@4.1.1?type=jar",
         "pkg:maven/jakarta.annotation/jakarta.annotation-api@3.0.0?type=jar",
-        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.26?type=jar",
-        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.26?type=jar",
-        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.26?type=jar"
+        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.30?type=jar",
+        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.30?type=jar",
+        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.30?type=jar"
       ]
     },
     {
       "ref" : "pkg:maven/org.springframework.boot/spring-boot-tomcat@4.1.1?type=jar",
       "dependsOn" : [
         "pkg:maven/org.springframework.boot/spring-boot-web-server@4.1.1?type=jar",
-        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.26?type=jar",
+        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.30?type=jar",
         "pkg:maven/jakarta.annotation/jakarta.annotation-api@3.0.0?type=jar"
       ]
     },
@@ -13322,17 +13322,17 @@
       "dependsOn" : [ ]
     },
     {
-      "ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.26?type=jar",
+      "ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.30?type=jar",
       "dependsOn" : [ ]
     },
     {
-      "ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.26?type=jar",
+      "ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.30?type=jar",
       "dependsOn" : [ ]
     },
     {
-      "ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.26?type=jar",
+      "ref" : "pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket@11.0.30?type=jar",
       "dependsOn" : [
-        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.26?type=jar"
+        "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.30?type=jar"
       ]
     },
     {
