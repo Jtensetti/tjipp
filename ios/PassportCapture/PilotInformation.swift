@@ -43,6 +43,7 @@ struct PilotPrivacyView: View {
             }
             TjippSection("Vad sparas på telefonen?") {
                 Text("Din privata nyckel är bunden till din iPhone. Telefonens nyckelring skyddar uppgifterna om din anslutning, dina kvitton och en eventuell spärrkod.")
+                Text("Väljer du ett tilltalsnamn sparas valet i telefonens nyckelring. Det gäller hälsningen och kortets framsida. Du kan ta bort valet under Inställningar → Tilltalsnamn → Hela namnet.")
                 Text("Du bekräftar med Face ID, Touch ID eller telefonens kod. Om en tjänst kräver Tjipps sexsiffriga säkerhetskod skickas den krypterat till servern för kontroll. Servern sparar ett kontrollvärde för koden.")
             }
             TjippSection("När du skannar en kod") {
@@ -54,12 +55,12 @@ struct PilotPrivacyView: View {
                 Text("Du kan radera originalbilden under Inställningar → Personuppgifter. Den lilla profilbilden finns kvar. Registrerar du dig med nationellt id-kort sparas ingen profilbild och du kan inte visa en egen kod.")
             }
             TjippSection("Privat visningskort") {
-                Text("Om du har aktiverat ett visningskort sparas ditt namn och en liten passbild i telefonens nyckelring. En separat tjänst hos AWS hanterar en nyckelreferens, kortets status, tidpunkter och kortlivade koder.")
+                Text("När du låser upp Tjipp hämtas ID-status. Om du har aktiverat ett visningskort sparas ditt namn och en liten passbild i telefonens nyckelring. En separat tjänst hos AWS hanterar en nyckelreferens, kortets status, tidpunkter och kortlivade koder.")
                 Text("När du vänder kortet får du en ny QR-kod. Den gäller i högst 90 sekunder. Den som skannar kan kontrollera status och jämföra sex siffror med dig. Varken namn eller foto skickas till den andra telefonen.")
                 Text("Om du spärrar enbart visningskortet raderas kortets lokala kopia av namn och foto. Din registrering finns kvar.")
             }
             TjippSection("Om du ångrar dig") {
-                Text("Du kan när som helst återkalla ditt samtycke till ansiktskontrollen under Inställningar → Dina samtycken. Om du saknar telefonen eller inte får en bekräftelse, kontakta den ansvariga som anges vid registreringen.")
+                Text("Du kan när som helst återkalla ditt samtycke till ansiktskontrollen under Inställningar → Personuppgifter → Dina samtycken. Om du saknar telefonen eller inte får en bekräftelse, kontakta den ansvariga som anges vid registreringen.")
                 Text("När servern har bekräftat återkallelsen kan registreringen med det kvittot inte slutföras. En eventuell originalbild kopplad till kvittot raderas också.")
                 Text("Återkallelsen påverkar inte tidigare behandling. Appen spärrar även ett privat visningskort i samband med återkallelsen. Kontrollera att spärren har bekräftats. Ditt ordinarie ID spärrar du separat.")
             }

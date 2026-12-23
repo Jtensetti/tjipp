@@ -11,7 +11,7 @@ struct WalletRootView: View {
         }
         .tjippTheme()
         .onChange(of: model.selectedTab) { tab in
-            if tab == 0 || tab == 1 { model.refreshMissingCard() }
+            if tab != 2 { model.refreshMissingCard() }
         }
         .sheet(item: $model.requestScan, onDismiss: model.finishRequestScan) { session in
             QRScanView { url in model.receiveScan(url, session: session) }
@@ -87,7 +87,9 @@ struct HomeView: View {
                             Text("Om registreringen avbröts kan du fortsätta med samma nyckel. Du behöver fortfarande läsa chipet och göra ansiktskontrollen.")
                                 .font(.footnote).foregroundStyle(Palette.muted)
                         }
-                        if let message = model.statusMessage { Text(message).font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.statusMessage") }
+                        if let message = model.statusMessage, model.currentOwnerCard == nil {
+                            Text(message).font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.statusMessage")
+                        }
                         if model.busy { ProgressView("Hämtar status…").accessibilityIdentifier("home.progress") }
                         if model.isRefreshingStatus {
                             Button("Avbryt hämtningen") { model.cancelStatusRefresh() }
@@ -532,6 +534,10 @@ private struct CardNameSettings: View {
                 }
                 Text("Valet gäller hälsningen och kortets framsida på den här telefonen. Vid ID-kontroll används hela namnet.")
                     .font(.subheadline).foregroundStyle(Palette.muted)
+            } else if model.busy {
+                ProgressView("Hämtar visningskort…")
+            } else {
+                Text("Gå tillbaka och välj Hämta ID-status för att visa namnet igen.")
             }
         }
         .onChange(of: model.unlocked) { if !$0 { dismiss() } }
@@ -564,7 +570,9 @@ struct SettingsView: View {
             TjippSection("Ditt Tjipp") {
                 if !model.unlocked { Button { model.unlock() } label: { Label("Lås upp Tjipp", systemImage: "faceid") } }
                 else {
-                    if model.credential != nil, model.confirmedRevocationID == nil {
+                    if model.confirmedRevocationID != nil, let message = model.statusMessage {
+                        Text(message).font(.subheadline)
+                    } else if model.credential != nil, model.confirmedRevocationID == nil {
                         if let name = model.cardName, name.words.count > 2 {
                             NavigationLink { CardNameSettings() } label: {
                                 TjippNavigationRow(title: "Tilltalsnamn", symbol: "person.text.rectangle")

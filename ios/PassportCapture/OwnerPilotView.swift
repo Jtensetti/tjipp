@@ -42,6 +42,8 @@ struct OwnerPilotSettings: View {
             if model.ownerPilotEnrolled {
                 if model.ownerPilotBlocked {
                     Text("Visningskortet är dolt. Spärren behöver bekräftas.").font(.subheadline)
+                } else if model.ownerPilotInactive {
+                    Text("Visningskortet har ersatts av ditt ordinarie ID. Spärra visningskortet om du vill ta bort namn och foto från telefonen.").font(.subheadline)
                 }
                 OwnerPilotRevoke()
             } else {

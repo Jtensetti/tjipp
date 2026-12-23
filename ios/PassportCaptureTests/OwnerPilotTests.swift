@@ -99,6 +99,14 @@ final class OwnerPilotTests: XCTestCase {
         XCTAssertEqual(result.qrPayload, OwnerPilotEndpoint.origin + "/p/" + token)
         XCTAssertEqual(result.code, "012345")
         XCTAssertThrowsError(try display(valid, action: .revoke))
+        let data = try JSONEncoder().encode(profile.inactiveCopy())
+        let inactive = try JSONDecoder().decode(OwnerPilotRecord.self, from: data)
+        guard case let .inactive(name, jpeg) = inactive else { return XCTFail("Missing retained profile") }
+        XCTAssertEqual(name, "TEST PERSON")
+        XCTAssertEqual(jpeg, portrait)
+        XCTAssertThrowsError(try display(valid, record: inactive))
+        XCTAssertThrowsError(try OwnerPilotRecord.revoked.inactiveCopy())
+        XCTAssertThrowsError(try OwnerPilotRecord.stopping.inactiveCopy())
         XCTAssertThrowsError(try display(valid, record: .stopping))
         XCTAssertThrowsError(try display(valid, record: .revoked))
         for invalid in [key.id, challenge, token + "/", token.uppercased()] {
