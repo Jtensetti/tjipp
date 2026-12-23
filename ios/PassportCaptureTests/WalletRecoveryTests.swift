@@ -38,6 +38,47 @@ import LocalAuthentication
         XCTAssertNil(model.requestScan)
     }
 
+    func testDisplayCardMayScanButCannotAuthorizeOrReplaceARegistration() throws {
+        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
+        model.configureRecoveryPreview(credential: credential, state: .pending)
+        let expires = Date().timeIntervalSince1970 + 60
+        let card = OwnerPilotDisplay(displayName: "TEST PERSON", portraitJpeg: "/9j/2Q==",
+            expiresAt: expires, qrPayload: OwnerPilotEndpoint.origin + "/p/" + credential.id, code: "012345")
+        model.configureOwnerPreview(card)
+        XCTAssertNotNil(model.currentOwnerCard)
+        XCTAssertFalse(model.canResumeRegistration)
+        XCTAssertFalse(model.canForgetCredential)
+        XCTAssertNil(RequestLink.url(from: card.qrPayload))
+        let request = WalletRequest(id: credential.id, relyingParty: "Test", purpose: "Logga in",
+                                    code: "012345", expiresAt: expires)
+        model.decide(request, approve: true)
+        XCTAssertFalse(model.busy)
+        XCTAssertNil(model.focusedRequest)
+        model.startRequestScan()
+        XCTAssertNotNil(model.requestScan)
+        model.openMeeting()
+        XCTAssertFalse(model.presentingMeeting)
+        model.lock()
+        XCTAssertNil(model.requestScan)
+        XCTAssertNil(model.currentOwnerCard)
+        XCTAssertNil(model.ownerPilot)
+        XCTAssertFalse(model.ownerPilotEnrolled)
+    }
+
+    func testNationalCardCannotReuseThePrivatePassportPortrait() throws {
+        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
+        let identity = PassportIdentity(displayName: "TEST PERSON", birthDateMrz: "990101",
+                                        portraitJpeg: nil, documentType: .nationalID)
+        model.configureRecoveryPreview(credential: credential, state: .pending, identity: identity)
+        XCTAssertThrowsError(try OwnerPilotRecord(snapshot: XCTUnwrap(model.snapshot), credential: credential,
+                                                   now: Date().timeIntervalSince1970))
+        model.configureOwnerPreview(OwnerPilotDisplay(displayName: "TEST PERSON", portraitJpeg: "/9j/2Q==",
+            expiresAt: Date().timeIntervalSince1970 + 60, qrPayload: "test", code: "012345"))
+        XCTAssertNil(model.currentOwnerCard)
+        XCTAssertFalse(model.canPresentMeeting)
+        model.lock()
+    }
+
     func testScanIsBoundToOnePresentationAndLockDropsUnprocessedCode() throws {
         let (model, _) = try prepared(state: .active)
         let link = try XCTUnwrap(RequestLink.url(from: "openid://request/" + String(repeating: "d", count: 64)))

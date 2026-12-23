@@ -3,7 +3,17 @@
 iPhone-app för registrering, inloggning och underskrift med användarens enhetsnyckel.
 Kräver iOS 16 eller senare. Tjänsten är under utveckling och saknar Digg-godkännande.
 
-## Utvecklingsbygge 0.2.0 (121)
+## iPhone 0.2.0 (122)
+
+Bygge 122 förenar 120 och 121 i samma app med oförändrat bundle-ID och
+separata nyckelringar. Nyinstallationer börjar på Folkidentitet. Ett sparat
+val av anslutning behålls. En befintlig privat kortprofil läses under samma
+nyckel som tidigare. Aktivering för en förberedd telefon och separat spärr
+finns i Inställningar. Visningskortets kontroll går enbart till två fasta
+AWS-sökvägar över systembetrodd TLS. Kortet kan öppna skannern men ger
+ingen behörighet att logga in eller skriva under. Endast ordinarie tjänst
+kan returnera ett aktivt ID och en matchande begäran. En egen kod för
+visningskortet gäller i högst 90 sekunder och delar inte foto eller namn.
 
 Med ett aktivt ID öppnar **Skanna QR-kod** bakkameran direkt från både
 Mitt ID och Legitimera. Starta själv inloggningen eller underskriften hos
@@ -110,7 +120,7 @@ En release kräver två förvaltade EC-nycklar per värd. Bygg en release-plist 
 
 ```sh
 python3 scripts/transport_pins.py prepare PassportCapture/Info.plist /tmp/TjippRelease.plist \
-  --host api.folkidentitet.se wallet-active.pub wallet-standby.pub \
+  --host api.folkidentitet.se wallet-active.pub wallet-standby.pub --retired api.openid.tensetti.io \
   --host revoke.example.org revoke-active.pub revoke-standby.pub \
   --revocation-url https://revoke.example.org/revoke
 ```

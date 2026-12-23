@@ -154,6 +154,8 @@ struct WalletEvent: Codable, Identifiable {
         switch kind {
         case "CAPTURE_VERIFIED": return "Id- och personkontroll slutförd"
         case "ACTIVATED": return "ID aktiverat"
+        case "DEVICE_QR_CREATED": return "QR-kod skapad för möte"
+        case "DEVICE_STATUS_CHECKED": return "ID-status kontrollerad"
         case "REQUESTED": return "Ny begäran om legitimering"
         case "APPROVED": return "Begäran godkänd"
         case "SIGNED": return "Underskrift godkänd"

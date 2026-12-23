@@ -36,6 +36,11 @@ final class WalletUITests: XCTestCase {
             let button = app.buttons[id]
             XCTAssertTrue(button.waitForExistence(timeout: 5))
             XCTAssertEqual(button.label, "Skanna QR-kod")
+            if id == "home.identify" {
+                XCTAssertTrue(button.isHittable)
+                XCTAssertLessThan(button.frame.maxY, app.buttons["meeting.open"].frame.minY)
+                XCTAssertFalse(app.staticTexts["Utveckling"].exists)
+            }
             for _ in 0..<4 {
                 if button.isHittable && button.frame.maxY < app.frame.maxY - 90 { break }
                 app.swipeUp()

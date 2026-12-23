@@ -1,11 +1,18 @@
 import SwiftUI
 import LocalAuthentication
 import Security
+import Network
 
 @MainActor final class WalletModel: ObservableObject {
     @Published private(set) var configuration: ServerConfiguration?
     @Published private(set) var credential: LocalCredential?
     @Published private(set) var snapshot: WalletSnapshot?
+    @Published private(set) var ownerPilot: OwnerPilotDisplay?
+    @Published private(set) var ownerPilotEnrolled = false
+    @Published private(set) var ownerPilotBlocked = false
+    @Published private(set) var deviceActivity: [WalletEvent] = []
+    private var pilotExpiry: Task<Void, Never>?
+    private var pilotConnection: NWPathMonitor?
     @Published private(set) var revocationProof: RevocationProof?
     @Published private(set) var unlocked = false
     @Published private(set) var busy = false
@@ -45,7 +52,7 @@ import Security
     }
     static func live() -> WalletModel {
         let selected = UserDefaults.standard.string(forKey: "tjipp.wallet.environment")
-            .flatMap(WalletEnvironment.init(rawValue:)) ?? .original
+            .flatMap(WalletEnvironment.init(rawValue:)) ?? .folkidentitet
         return WalletModel(vault: SecureVault(environment: selected), environment: selected,
             environmentVault: { SecureVault(environment: $0) },
             saveEnvironment: { UserDefaults.standard.set($0.rawValue, forKey: "tjipp.wallet.environment") })
@@ -67,7 +74,7 @@ import Security
         return snapshot?.state
     }
     var canOfferRegistration: Bool {
-        unlocked && configuration != nil && snapshot == nil && confirmedRevocationID == nil
+        unlocked && configuration != nil && snapshot == nil && confirmedRevocationID == nil && !ownerPilotEnrolled
     }
     var canResumeRegistration: Bool { canOfferRegistration && !busy && !verification.busy }
     var isRefreshingStatus: Bool { busy && activeAction == "snapshot" }
@@ -80,7 +87,7 @@ import Security
         statusMessage = "Statuskontrollen avbröts. Ingen ny status har hämtats. Registrering kräver att servern svarar."
     }
     var canForgetCredential: Bool {
-        guard unlocked, !busy, !verification.busy, let credential else { return false }
+        guard unlocked, !busy, !verification.busy, !ownerPilotEnrolled, let credential else { return false }
         return confirmedRevocationID == credential.id
             || (snapshot?.credentialId == credential.id && snapshot?.state == .revoked)
     }
@@ -106,7 +113,11 @@ import Security
             defer {
                 if generation == epoch {
                     busy = false
-                    if unlocked, credential != nil { refresh() } else { pendingLink = nil }
+                    if unlocked, credential != nil {
+                        if ownerPilotEnrolled && !ownerPilotBlocked && pendingLink == nil {
+                            refreshOwnerPilot()
+                        } else { refresh() }
+                    } else { pendingLink = nil }
                 }
             }
             do {
@@ -119,6 +130,10 @@ import Security
                 if saved == nil, let selected { try vault.save(selected, account: "configuration") }
                 credential = try vault.read("credential", as: LocalCredential.self)
                 guard credential == nil || configuration != nil else { throw WalletError.keyUnavailable }
+                if environment == .folkidentitet, let credential {
+                    let record = try vault.read(OwnerPilotRecord.account(credential), as: OwnerPilotRecord.self)
+                    setOwnerPilotFlags(record)
+                }
                 if let configuration = self.configuration, let credential,
                    let proof = try vault.read("revocation-" + credential.id, as: RevocationProof.self),
                    (try? proof.destination(for: credential.id, origin: configuration.origin)) != nil {
@@ -133,6 +148,9 @@ import Security
         }
     }
     func lock() {
+        deviceActivity.removeAll()
+        clearPilotDisplay()
+        setOwnerPilotFlags(nil)
         generation = UUID(); task?.cancel(); context?.invalidate(); context = nil
         operationContext?.invalidate(); operationContext = nil
         verification.cancel(); presentingMeeting = false; snapshot = nil; credential = nil; configuration = nil; revocationProof = nil; confirmedRevocationID = nil
@@ -146,6 +164,7 @@ import Security
         guard environment == .original || value.origin == environment.suggestedOrigin else { throw WalletError.rejected }
         // Only the pairing code may change after enrollment.
         if credential != nil, configuration?.origin != value.origin { throw WalletError.rejected }
+        clearPilotDisplay()
         try vault.save(value, account: "configuration"); configuration = value; snapshot = nil
     }
     func beginRegistration() {
@@ -181,9 +200,11 @@ import Security
         return snapshot.expiresAt.map { $0 > Date().timeIntervalSince1970 } ?? true
     }
 
+    // A display card can open the camera. Only the regular wallet service can
+    // return an active ID and a matching request for review.
     func startRequestScan() {
         guard acceptingRequest else { return }
-        guard activeID else { error = "Du behöver ett aktivt ID. Hämta status under Mitt ID."; return }
+        guard activeID || currentOwnerCard != nil else { error = "Du behöver ett aktivt ID. Hämta status under Mitt ID."; return }
         decisionMessage = nil
         requestScan = RequestScan()
     }
@@ -200,12 +221,13 @@ import Security
         guard requestScan == nil, let id = scannedID else { return }
         scannedID = nil
         guard unlocked, acceptingRequest else { return }
-        guard activeID else { error = "Hämta aktuell status under Mitt ID och skanna igen."; return }
+        guard activeID || currentOwnerCard != nil else { error = "Hämta aktuell status under Mitt ID och skanna igen."; return }
         inspect(id)
     }
 
     var canPresentMeeting: Bool {
-        unlocked && credentialState == .active && credential != nil && selectedTab == 0
+        if usesOwnerCard { return currentOwnerCard != nil && selectedTab == 0 }
+        return unlocked && credentialState == .active && credential != nil && selectedTab == 0
             && snapshot?.identity?.documentType != .nationalID
             && (snapshot?.expiresAt ?? 0) > Date().timeIntervalSince1970
     }
@@ -213,6 +235,12 @@ import Security
 
     func openMeeting() {
         guard canPresentMeeting, acceptingRequest else { return }
+        if usesOwnerCard {
+            guard pilotAvailable else { return }
+            presentingMeeting = true
+            refreshOwnerPilot()
+            return
+        }
         presentingMeeting = true
         if snapshot?.hasMeetingPortrait == true { perform("meeting-open") }
     }
@@ -228,6 +256,11 @@ import Security
     func closeMeeting() {
         guard presentingMeeting else { return }
         presentingMeeting = false
+        if usesOwnerCard {
+            // Rotate the server reference when a displayed code is put away.
+            if !busy && currentOwnerCard != nil { refreshOwnerPilot() }
+            return
+        }
         let session = snapshot?.meeting
         snapshot?.meeting = nil
         // A pending read must not put a dismissed code back on the screen.
@@ -261,6 +294,7 @@ import Security
     func clearSecurityCodeMessage() { securityCodeMessage = nil }
     func withdrawEnrollmentConsent(_ receiptID: String) {
         guard unlocked, !busy, !verification.busy, let configuration, let credential else { return }
+        clearPilotDisplay()
         busy = true; activeAction = "withdraw-consent"; error = nil; statusMessage = nil
         let epoch = generation
         task = Task {
@@ -271,17 +305,23 @@ import Security
                       receipt.origin == configuration.origin else { throw WalletError.rejected }
                 let auth = LAContext(); operationContext = auth
                 defer { auth.invalidate(); if generation == epoch { operationContext = nil } }
-                guard try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Återkalla ditt biometriska samtycke") else { throw WalletError.cancelled }
+                let reason = ownerPilotEnrolled ? "Återkalla samtycket och spärra visningskortet" : "Återkalla ditt biometriska samtycke"
+                guard try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else { throw WalletError.cancelled }
                 try Task.checkCancellation(); guard generation == epoch else { return }
                 let payload = try receipt.withdrawalPayload()
                 let signature = try vault.sign(payload, credential: credential, context: auth)
+                if ownerPilotEnrolled { try blockOwnerPilot(credential) }
                 let result = try await WalletAPI(configuration: configuration).postObject("/native/withdraw", body:
                     ["publicKey":credential.publicKey.base64EncodedString(), "payload":payload.base64EncodedString(), "signature":signature.base64EncodedString()])
                 try Task.checkCancellation(); guard generation == epoch else { return }
                 guard result["withdrawn"] as? Bool == true, result["receipt"] as? String == receipt.id else { throw WalletError.rejected }
                 receipt.state = .withdrawn; try receipts.save(receipt)
+                if ownerPilotEnrolled {
+                    await finishPilotRevocation(credential, auth: auth, epoch: epoch)
+                    guard generation == epoch else { return }
+                }
                 if snapshot?.hasMeetingPortrait == true { refreshAfterBusy(epoch: epoch) }
-                statusMessage = "Återkallelsen är bekräftad."
+                statusMessage = "Återkallelsen är bekräftad." + (ownerPilotEnrolled ? " " + Self.pendingPilotRevocation : "")
             } catch {
                 if generation == epoch, !Self.wasCancelled(error) {
                     self.error = "Återkallelsen kunde inte bekräftas. Försök igen när servern är tillgänglig. Om felet kvarstår, kontakta den ansvarige i kvittot."
@@ -308,6 +348,7 @@ import Security
                 defer { auth.invalidate(); if generation == epoch { operationContext = nil } }
                 guard try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Spärra ditt ID permanent") else { throw WalletError.cancelled }
                 try Task.checkCancellation(); guard generation == epoch else { return }
+                if ownerPilotEnrolled { try blockOwnerPilot(credential) }
                 var request = URLRequest(url: endpoint)
                 request.httpMethod = "POST"; request.timeoutInterval = 20
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -319,6 +360,10 @@ import Security
                       receipt["credential"] == credential.id, receipt["state"] == "REVOKED" else { throw WalletError.unavailable }
                 confirmedRevocationID = credential.id
                 snapshot = nil; focusedRequest = nil
+                if ownerPilotEnrolled {
+                    await finishPilotRevocation(credential, auth: auth, epoch: epoch)
+                    guard generation == epoch, !ownerPilotEnrolled else { return }
+                }
                 statusMessage = "Ditt ID är spärrat permanent. Under Inställningar kan du ta bort den spärrade nyckeln och registrera ett nytt ID med pass eller nationellt id-kort."
             } catch {
                 if generation == epoch, !Self.wasCancelled(error) {
@@ -332,6 +377,11 @@ import Security
         // A permanent revocation confirmed by the separate authority must not
         // be replaced by an older verifier response, including EXPIRED.
         guard confirmedRevocationID != credential.id else { return }
+        if ["approve", "sign", "reject", "set-pin"].contains(action), !activeID {
+            error = "Du behöver ett aktivt ID. Hämta status under Mitt ID."
+            return
+        }
+        if action != "inspect" && action != "snapshot" { clearPilotDisplay() }
         if let request, request.expired {
             focusedRequest = nil
             error = "Tiden har gått ut. Starta om hos tjänsten och skanna den nya koden."
@@ -362,7 +412,7 @@ import Security
                     operationContext = auth
                     let reason: String
                     switch action {
-                    case "revoke": reason = "Spärra ditt ID permanent"
+                    case "revoke": reason = ownerPilotEnrolled ? "Spärra ditt ID och visningskort" : "Spärra ditt ID permanent"
                     case "set-pin": reason = "Spara säkerhetskoden för Tjipp"
                     case "sign": reason = "Skriv under för \(request?.relyingParty ?? "Tjipp")"
                     case "meeting-share": reason = "Dela namn och ansiktsbild med \(request?.relyingParty ?? "")"
@@ -394,6 +444,7 @@ import Security
                     for (key, value) in extra { body[key] = value }
                 } else if !extra.isEmpty { throw WalletError.rejected }
                 body["signature"] = try vault.sign(signed, credential: credential, context: auth).base64EncodedString()
+                if action == "revoke", ownerPilotEnrolled { try blockOwnerPilot(credential) }
                 let result = try await api.post("/wallet/execute", body: body, as: WalletSnapshot.self)
                 try result.validate(for: credential.id, action: action, previous: snapshot?.meeting)
                 try Task.checkCancellation(); guard generation == epoch else { return }
@@ -405,6 +456,14 @@ import Security
                 }
                 // Choosing a code from inside an open request returns to that request.
                 snapshot = result; if action != "set-pin" { focusedRequest = nil }
+                if ownerPilotEnrolled, result.state != .pending || result.identity?.documentType == .nationalID {
+                    if !ownerPilotBlocked { try blockOwnerPilot(credential) }
+                    if action == "revoke", result.state == .revoked {
+                        await finishPilotRevocation(credential, auth: auth, epoch: epoch)
+                        guard generation == epoch else { return }
+                    }
+                    if ownerPilotEnrolled { statusMessage = Self.pendingPilotRevocation }
+                }
                 if action == "meeting-share" {
                     presentingMeeting = false
                     statusMessage = "Du har godkänt delningen. Kontrollanten ska jämföra bilden på sin skärm med dig."
@@ -467,7 +526,7 @@ import Security
         default: break
         }
         if action == "snapshot" {
-            return "Kunde inte hämta aktuell status. Kontrollera internetanslutningen och att servern är tillgänglig. Tryck sedan på Hämta status. En sparad spärrkod kan användas även när testservern är stängd."
+            return "Kunde inte hämta aktuell status. Kontrollera internetanslutningen och att servern är tillgänglig. Tryck sedan på Hämta status. En sparad spärrkod kan användas även när tjänsten är stängd."
         }
         if action == "inspect", let value = error as? WalletError, case .rejected = value {
             return "Begäran kunde inte öppnas. Den kan ha gått ut eller avslutats, eller ditt ID kan vara inaktivt. Hämta status under Mitt ID. Om ditt ID är aktivt kan du starta om hos tjänsten."
@@ -500,6 +559,11 @@ import Security
         // Keep the revocation proof if deleting the key fails. A leftover proof
         // after successful removal can only revoke an already revoked ID.
         try vault.remove("credential")
+        if environment == .folkidentitet {
+            clearPilotDisplay()
+            setOwnerPilotFlags(nil)
+            try? vault.remove(OwnerPilotRecord.account(old))
+        }
         verification.cancel(); credential = nil; snapshot = nil; revocationProof = nil; confirmedRevocationID = nil
         focusedRequest = nil; pendingLink = nil; statusMessage = nil; decisionMessage = nil; error = nil
         securityCodeMessage = nil; selectedTab = 0
@@ -508,6 +572,10 @@ import Security
     }
 
     #if DEBUG && targetEnvironment(simulator)
+    func configureOwnerPreview(_ display: OwnerPilotDisplay) {
+        setOwnerPilotFlags(.enrolled(displayName: display.displayName, portraitJpeg: display.portraitJpeg))
+        ownerPilot = display
+    }
     func configureWaitingStatusPreview() {
         busy = true; activeAction = "snapshot"; statusMessage = nil
         task = Task { try? await Task.sleep(nanoseconds: 60_000_000_000) }
@@ -527,4 +595,222 @@ import Security
         confirmedRevocationID = confirmedRevocation ? credential?.id : nil
     }
     #endif
+}
+
+extension WalletModel {
+    private static let pendingPilotRevocation = "Visningskortet är dolt. Slutför spärren under Inställningar."
+
+    // The card is a presentation only. Wallet authorization still uses the original snapshot.
+    var usesOwnerCard: Bool {
+        unlocked && environment == .folkidentitet && (snapshot == nil || snapshot?.state == .pending) &&
+        snapshot?.identity?.documentType != .nationalID && confirmedRevocationID == nil && ownerPilotEnrolled
+    }
+
+    var currentOwnerCard: OwnerPilotDisplay? {
+        guard usesOwnerCard, ownerPilotEnrolled, !ownerPilotBlocked,
+              credential != nil, confirmedRevocationID == nil,
+              snapshot == nil || snapshot?.state == .pending,
+              let display = ownerPilot, display.isCurrent(at: Date().timeIntervalSince1970)
+        else { return nil }
+        return display
+    }
+
+    private func recordDeviceEvent(_ kind: String) {
+        let event = WalletEvent(id: UUID().uuidString, kind: kind, time: Date().timeIntervalSince1970)
+        deviceActivity = [event] + deviceActivity.prefix(19)
+    }
+
+    private var pilotAvailable: Bool {
+        unlocked && !busy && !verification.busy && !registrationPresented &&
+        environment == .folkidentitet && configuration?.origin == WalletEnvironment.folkidentitet.suggestedOrigin &&
+        credential != nil && context != nil
+    }
+
+    var canStartOwnerPilot: Bool {
+        guard pilotAvailable, !ownerPilotEnrolled, !ownerPilotBlocked,
+              credentialState == .pending, let snapshot, let credential else { return false }
+        return snapshot.credentialId == credential.id && snapshot.identity?.portraitJpeg != nil && snapshot.identity?.documentType != .nationalID &&
+            (snapshot.expiresAt.map { $0 > Date().timeIntervalSince1970 } ?? true)
+    }
+
+    func startOwnerPilot() {
+        guard canStartOwnerPilot else { return }
+        runPilotAction(.start)
+    }
+
+    func refreshOwnerPilot() {
+        guard pilotAvailable, ownerPilotEnrolled, !ownerPilotBlocked else { return }
+        runPilotAction(.status)
+    }
+
+    func revokeOwnerPilot() {
+        guard pilotAvailable, ownerPilotEnrolled else { return }
+        runPilotAction(.revoke)
+    }
+
+    private func setOwnerPilotFlags(_ record: OwnerPilotRecord?) {
+        switch record {
+        case nil: ownerPilotEnrolled = false; ownerPilotBlocked = false
+        case .enrolled: ownerPilotEnrolled = true; ownerPilotBlocked = false
+        case .stopping: ownerPilotEnrolled = true; ownerPilotBlocked = true
+        case .revoked: ownerPilotEnrolled = false; ownerPilotBlocked = true
+        }
+    }
+
+    private func clearPilotDisplay() {
+        pilotExpiry?.cancel()
+        pilotExpiry = nil
+        pilotConnection?.cancel()
+        pilotConnection = nil
+        ownerPilot = nil
+    }
+
+    private func showPilot(_ display: OwnerPilotDisplay) throws {
+        clearPilotDisplay()
+        let remaining = display.expiresAt - Date().timeIntervalSince1970
+        guard remaining > 0, remaining <= 90 else { throw WalletError.rejected }
+        ownerPilot = display
+        let connection = NWPathMonitor()
+        pilotConnection = connection
+        connection.pathUpdateHandler = { [weak self, token = display.qrPayload] path in
+            guard path.status != .satisfied else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.ownerPilot?.qrPayload == token else { return }
+                self.presentingMeeting = false
+                self.clearPilotDisplay()
+                self.statusMessage = "Ingen kontakt med Tjipp. Kontrollera internetanslutningen."
+            }
+        }
+        connection.start(queue: .main)
+        pilotExpiry = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) }
+            catch { return }
+            guard !Task.isCancelled, let self, self.ownerPilot?.qrPayload == display.qrPayload else { return }
+            self.presentingMeeting = false
+            self.clearPilotDisplay()
+            if self.selectedTab == 0 && self.acceptingRequest { self.refreshOwnerPilot() }
+        }
+    }
+
+    /// A cancelled task or a switch between services may invalidate a response at any suspension point.
+    private func requirePilotKey(_ key: LocalCredential, epoch: UUID) throws {
+        try Task.checkCancellation()
+        guard generation == epoch, unlocked, environment == .folkidentitet,
+              configuration?.origin == WalletEnvironment.folkidentitet.suggestedOrigin,
+              credential?.id == key.id else { throw WalletError.cancelled }
+        guard let stored = try vault.read("credential", as: LocalCredential.self),
+              stored.id == key.id, stored.publicKey == key.publicKey, stored.wrappedKey == key.wrappedKey
+        else { throw WalletError.keyUnavailable }
+    }
+
+    private func runPilotAction(_ action: OwnerPilotAPI.Action) {
+        guard let key = credential, let unlockContext = context else { return }
+        if action != .status { presentingMeeting = false }
+        // Keep a checked front visible during rotation, but never reuse its QR on opening.
+        if action != .status || presentingMeeting { clearPilotDisplay() }
+        busy = true; activeAction = "owner-" + action.rawValue; error = nil; statusMessage = nil
+        let epoch = generation
+        task = Task {
+            defer {
+                if generation == epoch {
+                    busy = false; activeAction = nil
+                    if pendingLink != nil { refresh() }
+                }
+            }
+            do {
+                try requirePilotKey(key, epoch: epoch)
+                let auth = action == .status ? unlockContext : LAContext()
+                defer {
+                    if action != .status {
+                        auth.invalidate()
+                        if generation == epoch { operationContext = nil }
+                    }
+                }
+                if action != .status {
+                    operationContext = auth
+                    let reason = action == .start
+                        ? "Aktivera ditt Tjipp-ID och spara namn och foto på den här telefonen"
+                        : "Spärra ditt Tjipp-ID permanent"
+                    guard try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else { throw WalletError.cancelled }
+                    try requirePilotKey(key, epoch: epoch)
+                }
+                if action == .revoke { try blockOwnerPilot(key) }
+                try await executePilot(action, credential: key, auth: auth, epoch: epoch)
+            } catch {
+                guard generation == epoch else { return }
+                presentingMeeting = false
+                clearPilotDisplay()
+                if ownerPilotBlocked && ownerPilotEnrolled { statusMessage = Self.pendingPilotRevocation }
+                else if !Self.wasCancelled(error) {
+                    switch action {
+                    case .start: self.error = "Aktiveringen av ditt ID kunde inte bekräftas. Hämta ordinarie status och försök igen."
+                    case .status: statusMessage = "Tjipp kunde inte kontrollera ditt ID. Kontrollera internetanslutningen och försök igen."
+                    case .revoke: self.error = "Spärren kunde inte bekräftas. Försök igen."
+                    }
+                }
+            }
+        }
+    }
+
+    private func executePilot(_ action: OwnerPilotAPI.Action, credential key: LocalCredential,
+                              auth: LAContext, epoch: UUID) async throws {
+        try requirePilotKey(key, epoch: epoch)
+        let account = OwnerPilotRecord.account(key)
+        let current = try vault.read(account, as: OwnerPilotRecord.self)
+        let record: OwnerPilotRecord
+        switch (action, current) {
+        case (.start, nil):
+            // Only a signed ordinary wallet read can populate this pending snapshot.
+            guard let snapshot, credentialState == .pending else { throw WalletError.rejected }
+            record = try OwnerPilotRecord(snapshot: snapshot, credential: key, now: Date().timeIntervalSince1970)
+        case (.status, let .enrolled(name, jpeg)):
+            guard !ownerPilotBlocked, confirmedRevocationID == nil,
+                  snapshot == nil || snapshot?.state == .pending else { throw WalletError.rejected }
+            record = .enrolled(displayName: name, portraitJpeg: jpeg)
+        case (.revoke, .stopping): record = .stopping
+        default: throw WalletError.rejected
+        }
+        let api = OwnerPilotAPI()
+        let challenge = try await api.challenge(credentialID: key.id, action: action)
+        try requirePilotKey(key, epoch: epoch)
+        let bytes = try challenge.signingInput(credential: key, action: action)
+        let signature = try vault.sign(bytes, credential: key, context: auth)
+        try requirePilotKey(key, epoch: epoch)
+        let result = try await api.execute(credential: key, action: action, challenge: challenge, signature: signature)
+        try requirePilotKey(key, epoch: epoch)
+        if let display = try result.validatedDisplay(for: action, record: record, credentialID: key.id,
+                                                     challengeID: challenge.challengeId) {
+            if action == .start {
+                try vault.save(record, account: account)
+                setOwnerPilotFlags(record)
+            }
+            try showPilot(display)
+            if action == .start { recordDeviceEvent("ACTIVATED") }
+            else if presentingMeeting { recordDeviceEvent("DEVICE_QR_CREATED") }
+            else if deviceActivity.isEmpty { recordDeviceEvent("DEVICE_STATUS_CHECKED") }
+        } else {
+            presentingMeeting = false
+            clearPilotDisplay()
+            recordDeviceEvent("REVOKED")
+            try vault.save(OwnerPilotRecord.revoked, account: account)
+            setOwnerPilotFlags(.revoked)
+            statusMessage = "Visningskortet är spärrat."
+        }
+    }
+
+    /// Drop both personal fields before sending a revocation. A failed transfer can be retried
+    /// with the same device key but cannot bring the card back on the next unlock.
+    private func blockOwnerPilot(_ key: LocalCredential) throws {
+        presentingMeeting = false
+        clearPilotDisplay()
+        try vault.save(OwnerPilotRecord.stopping, account: OwnerPilotRecord.account(key))
+        setOwnerPilotFlags(.stopping)
+    }
+
+    private func finishPilotRevocation(_ key: LocalCredential, auth: LAContext, epoch: UUID) async {
+        do { try await executePilot(.revoke, credential: key, auth: auth, epoch: epoch) }
+        catch {
+            if generation == epoch { statusMessage = Self.pendingPilotRevocation }
+        }
+    }
 }

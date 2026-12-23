@@ -136,9 +136,6 @@ struct TjippBrandHeader: View {
             TjippSymbol(size: 38)
             TjippWordmark()
             Spacer(minLength: 8)
-            Text("Utveckling").font(.caption2.weight(.medium))
-                .foregroundStyle(Palette.muted).padding(.horizontal, 10).padding(.vertical, 7)
-                .background(Palette.surface, in: Capsule())
         }
     }
 }

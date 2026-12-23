@@ -38,7 +38,12 @@ struct EnrollmentReceiptsView: View {
     var body: some View {
         TjippPage(title: "Dina samtycken") {
             TjippSection {
-                Text("Samtycket avser registreringens biometriska kontroll. När återkallelsen har bekräftats kan kvittot inte längre användas för registrering. Om en originalbild för id-kontroller på plats är kopplad till kvittot raderas den också. Redan utförd behandling kan inte göras ogjord. Ditt ID spärras separat under Inställningar.")
+                Text("Samtycket avser registreringens biometriska kontroll. När återkallelsen har bekräftats kan kvittot inte längre användas för registrering. Om en originalbild för id-kontroller på plats är kopplad till kvittot raderas den också. Redan utförd behandling kan inte göras ogjord.")
+                if model.ownerPilotEnrolled {
+                    Text("Om du återkallar samtycket spärras även ditt privata visningskort permanent. Den ursprungliga registreringen finns kvar.")
+                } else if !model.usesOwnerCard {
+                    Text("Ditt ID spärras separat under Inställningar.")
+                }
                 Text("För radering, andra rättigheter eller förlorad telefon använder du kontakten i informationen nedan. Återkallelse kräver att registreringsservern är tillgänglig.")
             }
             if receipts.isEmpty {
@@ -71,6 +76,10 @@ struct EnrollmentReceiptsView: View {
             .confirmationDialog("Återkalla detta samtycke?", isPresented: Binding(
                 get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
                 if let selected { Button("Återkalla samtycket", role: .destructive) { model.withdrawEnrollmentConsent(selected.id) } }
-            } message: { Text("Pågående registrering med kvittot stoppas. En eventuell originalbild för id-kontroller på plats kopplad till kvittot raderas. Ditt ID och övriga profiluppgifter finns kvar.") }
+            } message: {
+                Text(model.ownerPilotEnrolled
+                     ? "Ditt privata visningskort spärras permanent. Registrering med kvittot stoppas och en eventuell originalbild för id-kontroller kopplad till kvittot raderas. Den ursprungliga registreringen och övriga profiluppgifter finns kvar."
+                     : "Pågående registrering med kvittot stoppas. En eventuell originalbild för id-kontroller på plats kopplad till kvittot raderas. Ditt ID och övriga profiluppgifter finns kvar.")
+            }
     }
 }
