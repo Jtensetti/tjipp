@@ -23,15 +23,8 @@ struct MeetingCard: View {
                             if phase == .active, !Task.isCancelled { model.checkMeeting() }
                         }
                     }
-            } else if model.canPresentMeeting {
-                Button(action: model.openMeeting) { IdentityCard() }
-                    .buttonStyle(.plain)
-                    .disabled(model.busy)
-                    .accessibilityHint("Vänder kortet för en frivillig id-kontroll på plats.")
-                    .accessibilityIdentifier("meeting.open")
-                    .transition(turn)
             } else {
-                IdentityCard()
+                IdentityCard().transition(turn)
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: model.presentingMeeting)
@@ -80,7 +73,7 @@ struct MeetingCardBack: View {
             }
             if portrait != true {
                 Text(portrait == false
-                     ? "Det här ID:t saknar en sparad originalbild. Du kan välja att spara bilden när du registrerar ett nytt ID."
+                     ? "Du har ingen sparad originalbild för kontroll på plats. I vissa testmiljöer kan du välja att spara den när du registrerar dig med pass."
                      : "Kontroll på plats är inte tillgänglig för det här ID:t.")
                 Text("Använd fysisk legitimation. Du kan fortfarande logga in som vanligt.")
                     .font(.subheadline).foregroundStyle(Palette.ink)

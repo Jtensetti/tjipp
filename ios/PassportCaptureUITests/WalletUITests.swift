@@ -11,6 +11,11 @@ final class WalletUITests: XCTestCase {
         let app = makeApp(); app.launchArguments = ["--recovery-preview", "--ACTIVE"]; app.launch()
         let front = app.buttons["meeting.open"]
         XCTAssertTrue(front.waitForExistence(timeout: 5))
+        // The text on the card is the only control for in-person use.
+        XCTAssertEqual(front.label, "Vänd kortet för id-kontroll på plats")
+        app.staticTexts["ENHETSBUNDET"].tap()
+        XCTAssertFalse(app.buttons["meeting.close"].exists)
+        XCTAssertFalse(app.images["meeting.qr"].exists)
         front.tap()
         let close = app.buttons["meeting.close"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
@@ -18,6 +23,44 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(app.buttons["meeting.share"].exists)
         close.tap()
         XCTAssertTrue(front.waitForExistence(timeout: 5))
+    }
+    func testHomeAndLegitimeraOpenTheSameScannerWithoutShowingPersonalQR() {
+        let app = makeApp()
+        app.launchArguments = ["--recovery-preview", "--ACTIVE"]
+        app.launch()
+        for id in ["home.identify", "requests.scan"] {
+            if id == "requests.scan" {
+                app.buttons["Legitimera"].tap()
+                XCTAssertFalse(app.buttons["meeting.open"].exists)
+            }
+            let button = app.buttons[id]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertEqual(button.label, "Skanna QR-kod")
+            for _ in 0..<4 {
+                if button.isHittable && button.frame.maxY < app.frame.maxY - 90 { break }
+                app.swipeUp()
+            }
+            button.tap()
+            let cancel = app.buttons["scanner.cancel"]
+            XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertFalse(app.images["meeting.qr"].exists)
+            XCTAssertFalse(app.buttons["meeting.close"].exists)
+            XCTAssertFalse(app.buttons["approval.approve"].exists)
+            cancel.tap()
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["meeting.close"].exists)
+        }
+    }
+
+    func testTermsAreAvailableBeforeUnlock() {
+        let app = makeApp()
+        app.launch()
+        app.buttons["Inställningar"].tap()
+        let terms = app.buttons["Användarvillkor"]
+        for _ in 0..<6 { if terms.isHittable { break }; app.swipeUp() }
+        terms.tap()
+        XCTAssertTrue(app.navigationBars["Användarvillkor"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Dina samtycken"].exists)
     }
     func testScannedCodeIsReplacedByRecipientAndExplicitChoice() {
         let app = makeApp(); app.launchArguments = ["--meeting-preview"]; app.launch()
@@ -394,8 +437,9 @@ final class WalletUITests: XCTestCase {
         let app = makeApp(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.staticTexts["home.heading"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["home.unlock"].exists)
-        let betaHours = app.staticTexts["home.betaHours"].label
-        XCTAssertTrue(betaHours.contains("Telefonpiloten avslutades den 10 november 2026"))
+        XCTAssertFalse(app.staticTexts["home.betaHours"].exists)
+        XCTAssertFalse(app.buttons["home.identify"].exists)
+        XCTAssertFalse(app.buttons["meeting.open"].exists)
         let image = XCTAttachment(screenshot: app.screenshot()); image.name = "openID-home"; image.lifetime = .keepAlways; add(image)
     }
     func testAllTabsShowSafeLockedStates() {
@@ -404,6 +448,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Legitimera"].waitForExistence(timeout: 5))
         app.buttons["Legitimera"].tap()
         XCTAssertTrue(app.staticTexts["Lås upp för att se dina begäranden."].exists)
+        XCTAssertFalse(app.buttons["requests.scan"].exists)
         XCTAssertFalse(app.buttons["Godkänn"].exists)
         app.buttons["Aktivitet"].tap()
         XCTAssertTrue(app.staticTexts["Din aktivitet"].exists)

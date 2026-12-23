@@ -3,14 +3,24 @@
 iPhone-app för registrering, inloggning och underskrift med användarens enhetsnyckel.
 Kräver iOS 16 eller senare. Tjänsten är under utveckling och saknar Digg-godkännande.
 
-## Utvecklingsbygge 0.2.0 (118)
+## Utvecklingsbygge 0.2.0 (121)
 
-Detta bygge utgår från [iPhone-version 117](https://github.com/Jtensetti/openID/pull/73)
-i revision `9264e10`. Det behåller [Tjipps utseende](DESIGN.md), val av
-anslutning och separat lagring av nycklar och kvitton per miljö.
-Kortet under Mitt ID kan vändas för id-kontroll på plats. Den avslutade
-telefonpiloten startas inte om vid uppdatering. Nya anslutningar kräver
-egen kopplingskod och en kompatibel server.
+Med ett aktivt ID öppnar **Skanna QR-kod** bakkameran direkt från både
+Mitt ID och Legitimera. Starta själv inloggningen eller underskriften hos
+testtjänsten. Skanning hämtar en begäran. Granska mottagare, kontrollkod
+och eventuell underskriftstext innan du godkänner. På samma telefon kan
+du öppna Tjipp från tjänsten eller klistra in en Tjipp-länk under Legitimera.
+
+Kamera, inklistring och applänk accepterar exakt openid://request/ följt
+av 64 gemena hextecken. ID på plats använder ett annat format. Skanningen
+väljer aldrig server eller godkänner en begäran. Bygg på samma betrodda
+serverkonfiguration som tidigare. Bevara appens identitet, nyckelring,
+team och transportnycklar vid uppdatering och jämför eventuella lokala
+ändringar före installation. Den tidigare telefonpiloten är avslutad.
+
+Under Inställningar finns Användarvillkor samt Personuppgifter och säkerhet.
+Översikterna ersätter inte [informationen inför registrering](../docs/drift/registreringsinformation.md).
+Ett sparat kvitto visar versionen för just det registreringsförsöket.
 
 ## Registrering med svenskt pass eller nationellt id-kort
 
@@ -71,12 +81,22 @@ med nationellt id-kort. Spara inga skärmbilder eller dokumentuppgifter från pr
 
 Om servern anger `meetingPortraitAvailable` kan användaren välja att spara chipets originalbild krypterad. Valet är avstängt från början och kan raderas under Inställningar → Personuppgifter.
 
-1. Tryck på kortet under Mitt ID. QR-koden gäller i 90 sekunder.
+1. Tryck på **Vänd kortet för id-kontroll på plats** under Mitt ID. QR-koden gäller i högst 90 sekunder.
 2. Kontrollanten skannar med sin läsare. Jämför mottagare och de sex siffrorna på båda skärmarna.
 3. Delning av namn och bild kräver Face ID, Touch ID eller enhetskod.
 4. Kontrollanten jämför utfärdarens bild med personen. Ny kontroll kräver ny skanning.
 
 Simulatorn: `--meeting-preview`, och `--expired` för utgången kod.
+
+## QR-prov på telefon
+
+- Prova båda skannerknapparna med en egen inloggning och en underskrift
+  i testmiljön. Kontrollera att skanning bara öppnar granskningen.
+- Prova nekad kameraåtkomst, avbrott, låsning, utgången kod, en vanlig
+  webbadress och flera koder i bild. Inget ska godkännas automatiskt.
+- Tryck på foto, namn och övriga delar av kortet. Bara raden för kontroll
+  på plats ska vända det. Kontrollera att en sådan kod avvisas av skannern.
+- Använd testuppgifter. Spara inga skärmbilder av riktiga koder eller kvitton.
 
 ## Licens
 

@@ -10,6 +10,9 @@ struct WalletRootView: View {
             NavigationStack { SettingsView() }.tabItem { Label("Inställningar", systemImage: "slider.horizontal.3") }.tag(3)
         }
         .tjippTheme()
+        .sheet(item: $model.requestScan, onDismiss: model.finishRequestScan) { session in
+            QRScanView { url in model.receiveScan(url, session: session) }
+        }
         .sheet(isPresented: $model.registrationPresented) {
             EnrollmentView(flow: model.verification).environmentObject(model)
         }
@@ -51,8 +54,8 @@ struct HomeView: View {
                 }
                 MeetingCard()
                 if !model.presentingMeeting {
-                    if model.configuration == nil || model.configuration?.isPublicBeta == true {
-                        Text("Telefonpiloten avslutades den 10 november 2026. Läs aktuell information på folkidentitet.se.")
+                    if model.configuration?.isPublicBeta == true {
+                        Text("Den tidigare telefonpiloten är avslutad. Du kan välja en annan anslutning under Inställningar.")
                             .font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.betaHours")
                     }
                     if let state = model.credentialState, state != .active {
@@ -70,11 +73,12 @@ struct HomeView: View {
                         } else if model.canForgetCredential {
                             PrimaryButton(title: "Förbered ett nytt ID", symbol: "person.crop.rectangle.badge.plus") { model.selectedTab = 3 }
                         } else if model.snapshot?.state == .active {
-                            PrimaryButton(title: "Legitimera mig", symbol: "qrcode.viewfinder") { model.selectedTab = 1 }
+                            PrimaryButton(title: "Skanna QR-kod", symbol: "qrcode.viewfinder", action: model.startRequestScan)
+                                .accessibilityHint("Öppnar kameran för att logga in eller skriva under hos en tjänst.")
                                 .accessibilityIdentifier("home.identify").disabled(model.busy)
                             if model.snapshot?.securityCode?.set == false {
                                 NavigationLink { SecurityCodeView() } label: {
-                                    Label("Välj säkerhetskod för stora åtaganden", systemImage: "lock.shield").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    Label("Välj en säkerhetskod för Tjipp", systemImage: "lock.shield").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 }.accessibilityIdentifier("home.securityCode")
                             }
                             Button("Hämta status") { model.refresh() }.buttonStyle(TjippSecondaryButtonStyle()).disabled(model.busy)
@@ -160,14 +164,19 @@ struct IdentityCard: View {
                     .font(.system(size: 11, design: .monospaced))
             }.foregroundStyle(Palette.ink)
             if model.canPresentMeeting {
-                Label("Vänd kortet för id-kontroll på plats", systemImage: "qrcode")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(theme.accent)
-                    .fixedSize(horizontal: false, vertical: true)
+                Button(action: model.openMeeting) {
+                    Label("Vänd kortet för id-kontroll på plats", systemImage: "qrcode")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(model.busy)
+                    .accessibilityHint("Visar din egen QR-kod om ID på plats är tillgängligt.")
+                    .accessibilityIdentifier("meeting.open")
             }
         }
         .padding(24).foregroundStyle(Palette.ink)
         .background(TjippCardBackground())
-        .accessibilityElement(children: .combine).accessibilityIdentifier("identity.card")
+        .accessibilityElement(children: .contain)
     }
 }
 struct EmptyPanel: View {
@@ -187,7 +196,6 @@ struct EmptyPanel: View {
 struct RequestsView: View {
     @Environment(\.tjippTheme) private var theme
     @EnvironmentObject var model: WalletModel
-    @State private var scanner = false
     @State private var link = ""
     @FocusState private var linkFocused: Bool
     var body: some View {
@@ -207,13 +215,16 @@ struct RequestsView: View {
                     if let message = model.decisionMessage {
                         Text(message).font(.subheadline).foregroundStyle(Palette.ink).padding().frame(maxWidth: .infinity, alignment: .leading).background(theme.softSurface, in: RoundedRectangle(cornerRadius: 12)).accessibilityIdentifier("requests.decision")
                     }
-                    PrimaryButton(title: "Skanna en QR-kod", symbol: "qrcode.viewfinder") { scanner = true }
+                    PrimaryButton(title: "Skanna QR-kod", symbol: "qrcode.viewfinder") {
+                        linkFocused = false; link = ""
+                        model.startRequestScan()
+                    }
                         .accessibilityIdentifier("requests.scan")
-                    Text("På samma telefon? Välj Öppna Tjipp på tjänstens inloggningssida. På en annan skärm? Skanna QR-koden här.")
+                    Text("Skanna koden på sidan där du själv startade inloggningen eller underskriften. Du får se vem som frågar innan du väljer. På samma telefon kan du använda tjänstens knapp för att öppna Tjipp.")
                         .font(.subheadline).foregroundStyle(Palette.muted)
                     let requests = model.snapshot?.requests ?? []
                     if requests.isEmpty {
-                        EmptyPanel(symbol: "checkmark.shield", title: "Inga väntande begäranden", message: "Starta en inloggning hos tjänsten och skanna QR-koden.")
+                        EmptyPanel(symbol: "checkmark.shield", title: "Inga väntande begäranden", message: "Skanna aldrig en kod som någon skickar till dig eller ber dig läsa av i ett samtal.")
                     }
                     ForEach(requests) { request in
                         Button { model.focusedRequest = request } label: {
@@ -233,7 +244,8 @@ struct RequestsView: View {
                         Button("Öppna begäran") { openLink() }
                     } }
                 }
-                if model.busy { ProgressView() }
+                if model.isInspectingRequest { ProgressView("Hämtar begäran…") }
+                else if model.busy { ProgressView() }
             }.padding(24)
         }.scrollDismissesKeyboard(.interactively).tjippScreen().navigationTitle("Legitimera").toolbar(.hidden, for: .navigationBar).disabled(model.busy)
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -242,11 +254,15 @@ struct RequestsView: View {
                 }
             }
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Klart") { linkFocused = false } } }
-            .sheet(isPresented: $scanner) { QRScanView { url in scanner = false; model.open(url) } }
+            .onChange(of: model.unlocked) { if !$0 { link = ""; linkFocused = false } }
+            .onChange(of: model.focusedRequest) { if $0 != nil { link = ""; linkFocused = false } }
+            .onDisappear { link = ""; linkFocused = false }
     }
     private func openLink() {
         linkFocused = false
-        if let url = URL(string: link) { model.open(url) } else { model.error = "Ogiltig länk." }
+        defer { link = "" }
+        if let url = RequestLink.url(from: link) { model.open(url) }
+        else { model.error = "Länken är inte en giltig Tjipp-begäran." }
     }
 }
 struct ControlCodeView: View {
@@ -298,7 +314,7 @@ struct SecurityCodeView: View {
                 }
             } else {
                 TjippSection {
-                    Text("Tjänster kan kräva säkerhetskoden för stora åtaganden, till exempel lån eller avtal med höga belopp. Face ID räcker för det vardagliga.")
+                    Text("En tjänst kan kräva att du anger din sexsiffriga säkerhetskod i Tjipp. Du bekräftar också med Face ID, Touch ID eller telefonens kod.")
                     Text("Koden kontrolleras av Tjipp-servern. Efter fem fel i rad spärras den. Då behöver du registrera ditt ID på nytt med pass eller nationellt id-kort.").font(.footnote).foregroundStyle(Palette.muted)
                 }
                 if status?.set == true {
@@ -383,7 +399,7 @@ struct ApprovalView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(request.isSigning ? "2. Ange din säkerhetskod" : "Ange din säkerhetskod").font(.headline)
                         if model.snapshot?.securityCode?.set == false {
-                            Text("Du har ingen säkerhetskod ännu. Välj en först; begäran gäller i två minuter.").font(.subheadline)
+                            Text("Du behöver först välja en säkerhetskod. Om tiden går ut kan du starta om hos tjänsten.").font(.subheadline)
                             NavigationLink("Välj säkerhetskod") { SecurityCodeView() }
                         } else {
                             SecurityCodeField(title: "Säkerhetskod, 6 siffror", code: $securityCode)
@@ -481,8 +497,8 @@ struct SettingsView: View {
                 if !model.unlocked { Button { model.unlock() } label: { Label("Lås upp Tjipp", systemImage: "faceid") } }
                 else {
                     if model.configuration?.isPublicBeta == true {
-                        Label("Ansluten till Tjipp beta", systemImage: "network")
-                        Text("Telefonpiloten avslutades den 10 november 2026. Se folkidentitet.se för aktuell information.").font(.caption).foregroundStyle(Palette.muted)
+                        Label("Tidigare testanslutning", systemImage: "network")
+                        Text("Den tidigare telefonpiloten är avslutad. Ett byte av anslutning flyttar inte ditt ID.").font(.caption).foregroundStyle(Palette.muted)
                     } else {
                         Button { model.settingsPresented = true } label: { Label("Anslutning", systemImage: "network") }
                         if let configuration = model.configuration { Text(configuration.origin).font(.caption).foregroundStyle(Palette.muted).textSelection(.enabled) }
@@ -518,7 +534,7 @@ struct SettingsView: View {
                     Button("Spärra mitt ID", role: .destructive) { revoke = true }.disabled(!model.canRevoke)
                     if let message = model.statusMessage { Text(message).font(.callout) }
                     if let proof = model.revocationProof {
-                        Text("Spärr fungerar dygnet runt när du har internetanslutning, även när testservern är stängd.").font(.caption)
+                        Text("Med spärrkoden kan du använda en separat spärrsida även om appens vanliga server är stängd. Kontrollera alltid att du fått en bekräftelse.").font(.caption)
                         DisclosureGroup("Spara din spärrkod") {
                             Text("Spara koden på en säker plats utanför telefonen. Den kan bara spärra ditt ID, aldrig aktivera eller återställa det.")
                             Text(proof.code).font(.caption.monospaced()).textSelection(.enabled)
@@ -554,7 +570,8 @@ struct SettingsView: View {
             }
             TjippSection("Om") {
                 NavigationLink { GuideView() } label: { TjippNavigationRow(title: "Så fungerar det", symbol: "questionmark.circle") }
-                NavigationLink { PrivacyView() } label: { TjippNavigationRow(title: "Personuppgifter och säkerhet", symbol: "hand.raised") }
+                NavigationLink { PilotTermsView() } label: { TjippNavigationRow(title: "Användarvillkor", symbol: "doc.plaintext") }
+                NavigationLink { PilotPrivacyView() } label: { TjippNavigationRow(title: "Personuppgifter och säkerhet", symbol: "hand.raised") }
                 LabeledContent("Version", value: AppBuild.current.display)
                     .accessibilityElement(children: .ignore).accessibilityLabel("Version")
                     .accessibilityValue(AppBuild.current.display).accessibilityIdentifier("settings.version")
@@ -571,7 +588,7 @@ struct SettingsView: View {
             } message: { Text("Du kan inte längre dela bilden vid möten med det här ID:t. Ditt ID och den lilla profilbilden finns kvar.") }
             .confirmationDialog("Spärra detta ID permanent?", isPresented: $revoke, titleVisibility: .visible) {
                 Button("Spärra permanent", role: .destructive) { model.revoke() }
-            } message: { Text("Pågående och nya inloggningar stoppas. Du behöver registrera dig på nytt för att få ett nytt ID.") }
+            } message: { Text("När spärren har bekräftats kan du inte längre använda detta ID. Logga också ut hos tjänster där du redan är inloggad. Du behöver registrera dig på nytt för att få ett nytt ID.") }
             .confirmationDialog("Ta bort den spärrade nyckeln?", isPresented: $forget, titleVisibility: .visible) {
                 Button("Ta bort nyckeln", role: .destructive) { do { try model.forgetRevokedCredential() } catch { model.error = error.localizedDescription } }
             } message: { Text("ID:t är redan spärrat. Nyckeln kan inte återställas. Telefonens samtyckeskvitton tas också bort. Spara önskade kopior under Dina samtycken först. Serverns uppgifter raderas inte av detta.") }
@@ -761,13 +778,13 @@ struct GuideView: View {
     var body: some View {
         TjippPage(title: "Så fungerar det", showsBrand: false) {
             TjippSection("Innan du börjar") { Text("Du behöver ett svenskt pass eller ett nationellt id-kort från Polisen, en kompatibel iPhone och stabil internetanslutning. Du kan prova ansiktskameran under Inställningar utan att skicka bilder.") }
-            TjippSection("Registrera en gång") { Text("Skanna passets fotosida eller id-kortets baksida. Du kan också skriva in uppgifterna själv. Läs chipet i två omgångar och följ kamerans instruktioner. I den automatiska betan aktiveras ditt test-ID när kontrollerna är godkända, utan e-post. I andra testmiljöer kan operatörens aktivering behövas. Du behöver bara läsa chipet när du registrerar dig.") }
-            TjippSection("Legitimera") { Text("Starta inloggningen hos testtjänsten. Skanna QR-koden, kontrollera tjänst och kod och godkänn i appen.") }
-            TjippSection("ID på plats") { Text("Tryck på kortet under Mitt ID. Låt kontrollanten skanna QR-koden. Kontrollera mottagaren och jämför koden på båda skärmarna innan du delar. Kontrollanten ska jämföra bilden på sin egen skärm med dig. Du kan alltid avstå och visa fysisk legitimation.") }
-            TjippSection("På samma telefon") { Text("Om tjänstens sida går att öppna på telefonen, välj Öppna Tjipp där. Du behöver inte skanna din egen skärm. Pilotens nuvarande testsida öppnas på Macen och används med QR-kod.") }
+            TjippSection("Registrera en gång") { Text("Skanna passets fotosida eller id-kortets baksida. Du kan också skriva in uppgifterna själv. Läs chipet i två omgångar och följ kamerans instruktioner. När kontrollerna är klara väntar ditt ID på aktivering. Välj Hämta status under Mitt ID för att se om du kan börja använda det.") }
+            TjippSection("Legitimera") { Text("Starta själv inloggningen eller underskriften hos tjänsten. Tryck på Skanna QR-kod under Mitt ID eller Legitimera. Skanning öppnar bara begäran. Kontrollera mottagaren, jämför de sex siffrorna och läs hela texten innan du godkänner. Avbryt om något inte stämmer.") }
+            TjippSection("ID på plats") { Text("Tryck på texten ”Vänd kortet för id-kontroll på plats” under Mitt ID. Den funktionen kräver att du valt att spara passets originalbild. Låt kontrollanten skanna din kod. Kontrollera mottagaren och jämför koden på båda skärmarna innan du delar. Kontrollanten ska jämföra bilden på sin egen skärm med dig. Du kan alltid avstå och visa fysisk legitimation.") }
+            TjippSection("På samma telefon") { Text("Om du loggar in på din iPhone kan du välja tjänstens knapp för att öppna Tjipp. Har du fått en Tjipp-länk direkt på sidan kan du klistra in den under Legitimera.") }
             TjippSection("Om du blir avbruten") { Text("Appen låses när du lämnar den. Lås upp igen och hämta status. Om du redan godkänt, kontrollera Aktivitet innan du börjar om. En utgången QR-kod kräver en ny inloggning, inte en ny registrering.") }
             TjippSection("Behöver du hjälp?") { Text("En hjälpare kan förklara stegen, men du ska själv kontrollera mottagaren och godkänna. Dela inte din enhetskod. Om chip- eller kamerakontrollen inte fungerar för dig, avbryt och kontakta den som ordnade pilottestet. Någon alternativ registreringsmetod finns ännu inte.") }
-            TjippSection("Spärra") { Text("Du spärrar ditt ID under Inställningar. Spärren är permanent.") }
+            TjippSection("Spärra") { Text("Välj Spärra mitt ID under Inställningar. Kontrollera att spärren bekräftas. Den är permanent. Att radera appen spärrar inte ditt ID.") }
             TjippSection("Om Tjipp") { Text("Appen är under utveckling och är inte en godkänd e-legitimation.") }
         }.navigationTitle("Så fungerar det").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klart") { dismiss() } } }
@@ -778,7 +795,7 @@ struct RecoveryView: View {
     var body: some View {
         TjippPage(title: "Förlorad telefon", showsBrand: false) {
             TjippSection("Spärra först") {
-                Text("Har du sparat din spärrkod kan du spärra dygnet runt från en annan telefon eller dator. Saknar du koden, kontakta pilotens operatör. Att radera appen spärrar inte ditt ID.")
+                Text("Har du sparat din spärrkod kan du använda spärrsidan från en annan telefon eller dator. Om du saknar koden eller inte fått en bekräftelse, kontakta den som ansvarar för testet. Att radera appen spärrar inte ditt ID.")
                 if let endpoint = model.revocationSite {
                     Link("Öppna spärrsidan", destination: endpoint)
                 }
@@ -787,19 +804,6 @@ struct RecoveryView: View {
         }.navigationTitle("Förlorad telefon")
     }
 }
-struct PrivacyView: View {
-    var body: some View {
-        TjippPage(title: "Integritet", showsBrand: false) {
-            TjippSection("På telefonen") { Text("Serveradress, eventuell kopplingskod och din separata spärrkod lagras i nyckelringen. ID-nyckeln skyddas av telefonen. Appen sparar inte id-handlingens uppgifter eller bilder.") }
-            TjippSection("På servern") { Text("Chipdata och kamerabilder behandlas i minnet. Registret sparar namn, födelsedatum, nationalitet, utfärdarland, giltighet och eventuellt personnummer från chipet krypterat samt publik nyckel, status och händelser. För pass sparas även ett foto. Fotot från nationellt id-kort används bara för identitetskontrollen. Operatören ansvarar för lagringstiderna och kan aktivera eller spärra ditt ID.") }
-            TjippSection("När du legitimerar dig") { Text("Appen visar vilken tjänst du loggar in hos och vilka uppgifter du delar. En spärrad nyckel kan inte användas igen.") }
-            TjippSection("Vid ett möte") { Text("QR-koden innehåller en tillfällig referens. Kontrollanten får ditt namn och originalbilden först när du godkänt delningen. Du kan radera originalbilden under Inställningar → Personuppgifter.") }
-            TjippSection("Godkännande") { Text("Du bekräftar med Face ID, Touch ID eller enhetskod. När en tjänst kräver det anger du även din säkerhetskod. Den kontrolleras av Tjipp-servern och sparas där bara som en kontrollsumma, aldrig i klartext. Spärr kräver aldrig kod. Appen låses när du lämnar den.") }
-        }.navigationTitle("Integritet").navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-
 struct CameraCheckView: View {
     @StateObject private var camera = CaptureCamera()
     @State private var running = false

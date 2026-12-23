@@ -211,9 +211,7 @@ import LocalAuthentication
                 }
                 let state = try CredentialState.registrationResult(result, credentialID: credential.id)
                 phase = 3; completed = true; stepTitle = "Kontrollen är klar"
-                status = state == .active
-                    ? "Ditt test-ID är aktiverat. Det spärras när betan avslutas den 1 december 2026 kl. 00.00 svensk tid."
-                    : "Registreringen väntar på aktivering."
+                status = state.guidance
             } catch is CancellationError { status = "Registreringen avbröts." }
             catch WalletError.cameraImageRejected(let frame) { status = WalletError.cameraImageRejected(frame).localizedDescription }
             catch WalletError.attemptLimit { status = WalletError.attemptLimit.localizedDescription }

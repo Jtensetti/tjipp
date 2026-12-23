@@ -20,14 +20,18 @@ struct EnrollmentNoticeView: View {
 
 struct EnrollmentReceiptsView: View {
     @EnvironmentObject var model: WalletModel
+    @Environment(\.dismiss) private var dismiss
     @State private var receipts: [EnrollmentReceipt] = []
     @State private var issue: String?
     @State private var selected: EnrollmentReceipt?
 
     private func reload() {
+        receipts = []; selected = nil; issue = nil
         do {
-            guard model.unlocked, model.credential != nil else { receipts = []; return }
-            receipts = try model.enrollmentReceipts().reversed()
+            guard model.unlocked, model.credential != nil, let origin = model.configuration?.origin else { return }
+            let values = try model.enrollmentReceipts()
+            guard values.allSatisfy({ $0.origin == origin }) else { throw WalletError.rejected }
+            receipts = values.reversed()
         } catch { issue = "Kvittona kunde inte läsas från telefonen." }
     }
 
@@ -40,7 +44,7 @@ struct EnrollmentReceiptsView: View {
             if receipts.isEmpty {
                 Text("Inga versionsbundna kvitton finns för den här nyckeln på telefonen. Äldre registreringar behöver kontrolleras separat.")
             }
-            ForEach(receipts) { receipt in
+            ForEach(model.unlocked ? receipts : []) { receipt in
                 TjippSection {
                     if let text = try? receipt.notice.text() { EnrollmentNoticeView(notice: text) }
                     Text(receipt.state == .withdrawn ? "Återkallelsen är bekräftad" : receipt.state == .recorded ? "Valet är registrerat" : "Serverns mottagande är inte bekräftat")
@@ -60,6 +64,9 @@ struct EnrollmentReceiptsView: View {
             if let issue { Text(issue) }
         }.navigationTitle("Dina samtycken")
             .task { reload() }
+            .onChange(of: model.unlocked) { unlocked in
+                if !unlocked { receipts = []; selected = nil; issue = nil; dismiss() }
+            }
             .onChange(of: model.busy) { busy in if !busy { reload() } }
             .confirmationDialog("Återkalla detta samtycke?", isPresented: Binding(
                 get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {

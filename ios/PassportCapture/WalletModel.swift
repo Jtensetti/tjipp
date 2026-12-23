@@ -16,6 +16,9 @@ import Security
         didSet { if selectedTab != 0 { closeMeeting() } }
     }
     @Published private(set) var presentingMeeting = false
+    struct RequestScan: Identifiable { let id = UUID() }
+    @Published var requestScan: RequestScan?
+    private var scannedID: String?
     @Published var focusedRequest: WalletRequest?
     /// Shown beside the code field; a wrong code keeps the request open so the holder can try again.
     @Published private(set) var securityCodeMessage: String?
@@ -68,6 +71,7 @@ import Security
     }
     var canResumeRegistration: Bool { canOfferRegistration && !busy && !verification.busy }
     var isRefreshingStatus: Bool { busy && activeAction == "snapshot" }
+    var isInspectingRequest: Bool { busy && activeAction == "inspect" }
     func cancelStatusRefresh() {
         // Only a read may be abandoned. A write may have reached the server already.
         guard isRefreshingStatus else { return }
@@ -102,7 +106,7 @@ import Security
             defer {
                 if generation == epoch {
                     busy = false
-                    if unlocked, credential != nil { refresh() }
+                    if unlocked, credential != nil { refresh() } else { pendingLink = nil }
                 }
             }
             do {
@@ -134,7 +138,7 @@ import Security
         verification.cancel(); presentingMeeting = false; snapshot = nil; credential = nil; configuration = nil; revocationProof = nil; confirmedRevocationID = nil
         focusedRequest = nil; registrationPresented = false; settingsPresented = false
         unlocked = false; busy = false; activeAction = nil; error = nil; statusMessage = nil; decisionMessage = nil
-        securityCodeMessage = nil; pendingLink = nil
+        securityCodeMessage = nil; pendingLink = nil; scannedID = nil; requestScan = nil
     }
     func saveConfiguration(origin: String, pairing: String) throws {
         guard unlocked, !busy, !verification.busy else { throw WalletError.rejected }
@@ -158,9 +162,48 @@ import Security
         } catch { self.error = error.localizedDescription }
     }
     func refresh() {
-        if let id = pendingLink { perform("inspect", inspectID: id) }
+        guard !busy, unlocked, requestScan == nil, scannedID == nil else { return }
+        if let id = pendingLink {
+            pendingLink = nil
+            perform("inspect", inspectID: id)
+        }
         else { perform("snapshot") }
     }
+    private var acceptingRequest: Bool {
+        !busy && !verification.busy && !registrationPresented && !settingsPresented &&
+            !presentingMeeting && focusedRequest == nil && pendingLink == nil &&
+            requestScan == nil && scannedID == nil
+    }
+
+    private var activeID: Bool {
+        guard unlocked, let credential, let snapshot, credentialState == .active,
+              credential.id == snapshot.credentialId else { return false }
+        return snapshot.expiresAt.map { $0 > Date().timeIntervalSince1970 } ?? true
+    }
+
+    func startRequestScan() {
+        guard acceptingRequest else { return }
+        guard activeID else { error = "Du behöver ett aktivt ID. Hämta status under Mitt ID."; return }
+        decisionMessage = nil
+        requestScan = RequestScan()
+    }
+
+    func receiveScan(_ url: URL, session: RequestScan) {
+        guard requestScan?.id == session.id, let id = RequestLink.identifier(url) else { return }
+        scannedID = id
+        requestScan = nil
+    }
+
+    // Let SwiftUI finish dismissing the camera before presenting an approval.
+    // Closing the camera without a match never opens a request.
+    func finishRequestScan() {
+        guard requestScan == nil, let id = scannedID else { return }
+        scannedID = nil
+        guard unlocked, acceptingRequest else { return }
+        guard activeID else { error = "Hämta aktuell status under Mitt ID och skanna igen."; return }
+        inspect(id)
+    }
+
     var canPresentMeeting: Bool {
         unlocked && credentialState == .active && credential != nil && selectedTab == 0
             && snapshot?.identity?.documentType != .nationalID
@@ -169,7 +212,7 @@ import Security
     var sharingMeeting: Bool { busy && activeAction == "meeting-share" }
 
     func openMeeting() {
-        guard canPresentMeeting, !busy, !presentingMeeting else { return }
+        guard canPresentMeeting, acceptingRequest else { return }
         presentingMeeting = true
         if snapshot?.hasMeetingPortrait == true { perform("meeting-open") }
     }
@@ -291,7 +334,7 @@ import Security
         guard confirmedRevocationID != credential.id else { return }
         if let request, request.expired {
             focusedRequest = nil
-            error = "QR-koden har gått ut. Starta en ny inloggning på testsidan och skanna den nya koden."
+            error = "Tiden har gått ut. Starta om hos tjänsten och skanna den nya koden."
             return
         }
         busy = true; activeAction = action; error = nil; statusMessage = nil; decisionMessage = nil; securityCodeMessage = nil
@@ -300,7 +343,6 @@ import Security
             defer {
                 if generation == epoch {
                     busy = false; activeAction = nil
-                    if pendingLink != nil { refresh() }
                 }
             }
             do {
@@ -331,6 +373,11 @@ import Security
                 }
                 defer { if !reuseUnlock { auth.invalidate(); if generation == epoch { operationContext = nil } } }
                 try Task.checkCancellation(); guard generation == epoch else { return }
+                // Face ID / device passcode can outlive the request or the challenge.
+                if !reuseUnlock {
+                    _ = try challenge.validatedBytes(configuration: configuration, credentialID: credential.id,
+                                                     action: action, request: request, inspectID: inspectID)
+                }
                 if action == "meeting-share" {
                     guard presentingMeeting, canPresentMeeting, let request, !request.expired,
                           snapshot?.meeting?.request == request else { throw WalletError.cancelled }
@@ -363,14 +410,13 @@ import Security
                     statusMessage = "Du har godkänt delningen. Kontrollanten ska jämföra bilden på sin skärm med dig."
                 }
                 if action == "meeting-delete" { statusMessage = "Originalbilden för id-kontroller på plats är raderad." }
-                if action == "approve" { decisionMessage = "Ditt godkännande har skickats. Gå tillbaka till testsidan för att se om inloggningen är klar." }
+                if action == "approve" { decisionMessage = "Ditt godkännande har skickats. Gå tillbaka till tjänsten för att se om inloggningen är klar." }
                 if action == "sign" { decisionMessage = "Din underskrift har skickats. Gå tillbaka till tjänsten för att se att dokumentet är underskrivet." }
-                if action == "set-pin" { statusMessage = "Din säkerhetskod är sparad. Tjänster kan nu kräva den för stora åtaganden." }
-                if action == "reject" { decisionMessage = request?.isSigning == true ? "Du avböjde underskriften. Ingenting har skrivits under." : "Du nekade legitimeringen. Vill du försöka igen, starta en ny inloggning på testsidan." }
+                if action == "set-pin" { statusMessage = "Din säkerhetskod är sparad. Använd den bara i Tjipp när du själv har startat ett ärende." }
+                if action == "reject" { decisionMessage = request?.isSigning == true ? "Du avböjde underskriften. Ingenting har skrivits under." : "Du nekade legitimeringen. Du kan starta en ny inloggning hos tjänsten." }
                 if action == "inspect", let link = inspectID {
-                    focusedRequest = result.requests.first { $0.id == link }
-                    if pendingLink == link { pendingLink = nil }
-                    if focusedRequest == nil { self.error = "Begäran är inte längre tillgänglig. Starta en ny inloggning på testsidan och skanna den nya QR-koden." }
+                    focusedRequest = activeID ? result.requests.first { $0.id == link && !$0.expired } : nil
+                    if focusedRequest == nil { self.error = "Begäran är inte längre tillgänglig. Starta om hos tjänsten och skanna den nya QR-koden." }
                 }
             } catch {
                 if generation == epoch, action.hasPrefix("meeting-") {
@@ -386,9 +432,10 @@ import Security
                     return
                 }
                 if generation == epoch {
-                    if pendingLink == inspectID { pendingLink = nil }
                     if Self.wasCancelled(error) { return }
-                    snapshot = nil; focusedRequest = nil
+                    // A rejected link says nothing about whether a new ID needs to be registered.
+                    if action != "inspect" { snapshot = nil }
+                    focusedRequest = nil
                     let message = Self.failureMessage(action: action, error: error)
                     if action == "snapshot" { statusMessage = message }
                     else { self.error = message }
@@ -423,7 +470,7 @@ import Security
             return "Kunde inte hämta aktuell status. Kontrollera internetanslutningen och att servern är tillgänglig. Tryck sedan på Hämta status. En sparad spärrkod kan användas även när testservern är stängd."
         }
         if action == "inspect", let value = error as? WalletError, case .rejected = value {
-            return "Begäran kunde inte öppnas. Den kan ha gått ut eller avslutats, eller ditt ID kan vara inaktivt. Hämta status under Mitt ID. Om ditt ID är aktivt, starta en ny inloggning på testsidan."
+            return "Begäran kunde inte öppnas. Den kan ha gått ut eller avslutats, eller ditt ID kan vara inaktivt. Hämta status under Mitt ID. Om ditt ID är aktivt kan du starta om hos tjänsten."
         }
         if let value = error as? WalletError, case .securityCode = value { return value.localizedDescription }
         if ["approve", "sign", "reject", "revoke", "set-pin"].contains(action) {
@@ -432,9 +479,17 @@ import Security
         return "Kunde inte nå tjänsten. Kontrollera internetanslutningen och försök sedan igen."
     }
     func open(_ url: URL) {
+        guard acceptingRequest else { return }
         guard let id = RequestLink.identifier(url) else { error = "Länken är inte en giltig Tjipp-begäran."; return }
-        pendingLink = id; selectedTab = 1
-        if unlocked { refresh() }
+        if unlocked && (credential == nil || canForgetCredential) {
+            error = "Du behöver ett aktivt ID för att öppna en begäran."; return
+        }
+        inspect(id)
+    }
+    private func inspect(_ id: String) {
+        selectedTab = 1
+        if unlocked { perform("inspect", inspectID: id) }
+        else { pendingLink = id }
     }
     func enrollmentReceipts() throws -> [EnrollmentReceipt] {
         guard unlocked, let credential else { return [] }

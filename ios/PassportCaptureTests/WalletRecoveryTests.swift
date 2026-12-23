@@ -18,6 +18,72 @@ import LocalAuthentication
         return (model, vault)
     }
 
+    func testOnlyAnActiveUnlockedIDCanScanAndAReviewCannotBeReplaced() throws {
+        for state in [CredentialState.pending, .expired, .revoked] {
+            let (model, _) = try prepared(state: state)
+            model.startRequestScan()
+            XCTAssertNil(model.requestScan)
+        }
+        let (model, _) = try prepared(state: .active)
+        let request = WalletRequest(id: String(repeating: "b", count: 64), relyingParty: "Tjänst",
+                                    purpose: "Logga in", code: "123456", expiresAt: Date().timeIntervalSince1970 + 100)
+        model.focusedRequest = request
+        model.startRequestScan()
+        model.open(try XCTUnwrap(URL(string: "openid://request/" + String(repeating: "c", count: 64))))
+        XCTAssertNil(model.requestScan)
+        XCTAssertEqual(model.focusedRequest, request)
+        XCTAssertFalse(model.busy)
+        model.lock()
+        model.startRequestScan()
+        XCTAssertNil(model.requestScan)
+    }
+
+    func testScanIsBoundToOnePresentationAndLockDropsUnprocessedCode() throws {
+        let (model, _) = try prepared(state: .active)
+        let link = try XCTUnwrap(RequestLink.url(from: "openid://request/" + String(repeating: "d", count: 64)))
+        model.startRequestScan()
+        let old = try XCTUnwrap(model.requestScan)
+        model.openMeeting()
+        model.open(link)
+        XCTAssertFalse(model.presentingMeeting)
+        XCTAssertFalse(model.busy)
+        model.requestScan = nil
+        model.finishRequestScan()
+        XCTAssertFalse(model.busy)
+        model.startRequestScan()
+        let current = try XCTUnwrap(model.requestScan)
+        model.receiveScan(link, session: old)
+        XCTAssertEqual(model.requestScan?.id, current.id)
+        model.receiveScan(try XCTUnwrap(URL(string: "tjipp:meeting:v1:" + credential.id)), session: current)
+        XCTAssertEqual(model.requestScan?.id, current.id)
+        model.receiveScan(link, session: current)
+        XCTAssertNil(model.requestScan)
+        XCTAssertFalse(model.busy)
+        model.lock()
+        model.configureRecoveryPreview(credential: credential, state: .active)
+        model.finishRequestScan()
+        XCTAssertEqual(model.selectedTab, 0)
+        XCTAssertFalse(model.busy)
+        XCTAssertNil(model.focusedRequest)
+        model.lock()
+    }
+
+    func testScanningCanOnlyStartInspectionAfterDismissal() throws {
+        let (model, _) = try prepared(state: .active)
+        let link = try XCTUnwrap(RequestLink.url(from: "openid://request/" + String(repeating: "c", count: 64)))
+        model.startRequestScan()
+        model.receiveScan(link, session: try XCTUnwrap(model.requestScan))
+        XCTAssertFalse(model.busy)
+        model.finishRequestScan()
+        XCTAssertEqual(model.selectedTab, 1)
+        XCTAssertTrue(model.busy)
+        XCTAssertFalse(model.isRefreshingStatus)
+        XCTAssertTrue(model.isInspectingRequest)
+        XCTAssertNil(model.focusedRequest)
+        XCTAssertNil(model.decisionMessage)
+        model.lock()
+    }
+
     func testCancellingStatusReadKeepsTheKeyAndReleasesRegistration() async throws {
         let (model, vault) = try prepared()
         model.refresh()
