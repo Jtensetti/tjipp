@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum WalletError: LocalizedError {
     case configuration, rejected, unavailable, overloaded, cancelled, keyUnavailable, attemptLimit, registrationPaused
@@ -82,7 +83,7 @@ enum CredentialState: String, Codable {
     }
     var guidance: String {
         switch self {
-        case .pending: return "Registreringen är klar och väntar på aktivering. Du behöver inte läsa chipet igen. Hämta status under Mitt ID efter att ditt ID aktiverats."
+        case .pending: return "Registreringen är klar och väntar på aktivering. Du behöver inte läsa chipet igen. Status uppdateras när du låser upp Tjipp."
         case .active: return "Ditt ID är aktivt. Starta en inloggning hos tjänsten och välj Skanna QR-kod."
         case .revoked: return "Ditt ID är spärrat och kan inte användas. Gå till Inställningar för att ta bort den spärrade nyckeln och registrera ett nytt ID."
         case .expired: return "Ditt ID har gått ut. Spärra det först under Inställningar. När spärren är bekräftad kan du ta bort den gamla nyckeln och registrera ett nytt ID."
@@ -392,5 +393,52 @@ enum RequestLink {
     static func identifier(_ url: URL) -> String? {
         guard url.baseURL == nil else { return nil }
         return identifier(in: url.absoluteString)
+    }
+}
+
+/// Only a presentation preference. Older profiles store a flat MRZ name,
+/// without a surname boundary or a population-register calling-name marker.
+struct CardNamePreference: Codable, Equatable {
+    let given: Int
+    let familyStart: Int
+    private let binding: Data
+
+    static func account(_ credential: LocalCredential) -> String {
+        "card-name-v1-" + credential.id
+    }
+
+    init?(fullName: String, given: Int, familyStart: Int) {
+        let words = fullName.split(separator: " ")
+        guard given >= 0, given < familyStart, familyStart < words.count else { return nil }
+        self.given = given
+        self.familyStart = familyStart
+        self.binding = Data(SHA256.hash(data: Data(fullName.utf8)))
+    }
+}
+
+struct CardName {
+    let original: String
+    let words: [String]
+    let choice: CardNamePreference?
+
+    init(_ fullName: String, preference: CardNamePreference?) {
+        original = fullName
+        words = fullName.split(separator: " ").map { $0.capitalized }
+        if let preference,
+           CardNamePreference(fullName: fullName, given: preference.given, familyStart: preference.familyStart) == preference {
+            choice = preference
+        } else {
+            choice = nil
+        }
+    }
+
+    var greeting: String {
+        if let choice { return "Hej, \(words[choice.given])!" }
+        return words.count == 2 ? "Hej, \(words[0])!" : "Hej!"
+    }
+
+    var front: String {
+        guard let choice else { return words.joined(separator: " ") }
+        return words[choice.given] + " " + words[choice.familyStart...].joined(separator: " ")
     }
 }

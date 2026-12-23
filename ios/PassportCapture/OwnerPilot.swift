@@ -5,8 +5,16 @@ import CryptoKit
 /// The online session and its QR token must never be recoverable from the keychain.
 enum OwnerPilotRecord: Codable {
     case enrolled(displayName: String, portraitJpeg: String)
+    // A regular ID replaces the private front. Reading status is not a
+    // request to destroy the profile or to start a permanent revocation.
+    case inactive(displayName: String, portraitJpeg: String)
     case stopping
     case revoked
+
+    func inactiveCopy() throws -> Self {
+        guard case let .enrolled(name, jpeg) = self else { throw WalletError.rejected }
+        return .inactive(displayName: name, portraitJpeg: jpeg)
+    }
 
     static func account(_ credential: LocalCredential) -> String {
         "owner-pilot-v1-" + credential.id

@@ -3,7 +3,19 @@
 iPhone-app för registrering, inloggning och underskrift med användarens enhetsnyckel.
 Kräver iOS 16 eller senare. Tjänsten är under utveckling och saknar Digg-godkännande.
 
-## iPhone 0.2.0 (122)
+## iPhone 0.2.0 (123)
+
+Mitt ID visar kortet. Välj **Legitimera → Skanna QR-kod** för att läsa en
+kod från en tjänst. Vid upplåsning hämtas ID-status automatiskt. Vid behov
+väljer du **Inställningar → Hämta ID-status**. Visningskortets giltighet
+kontrolleras separat och påverkar inte rätten att godkänna en begäran.
+
+Om namnet har fler än två delar kan du välja **Inställningar → Tilltalsnamn**.
+Kontrollera efternamnet och välj hur namnet ska visas. Vid flera möjliga
+förnamn säger appen ”Hej!” tills du valt namn. Valet sparas i telefonens
+nyckelring per registrering. Det ändrar bara hälsningen och kortets framsida.
+Ingen uppgift hämtas från SPAR. Välj **Hela namnet** för att ta bort valet.
+
 
 Bygge 122 förenar 120 och 121 i samma app med oförändrat bundle-ID och
 separata nyckelringar. Nyinstallationer börjar på Folkidentitet. Ett sparat
@@ -15,8 +27,8 @@ ingen behörighet att logga in eller skriva under. Endast ordinarie tjänst
 kan returnera ett aktivt ID och en matchande begäran. En egen kod för
 visningskortet gäller i högst 90 sekunder och delar inte foto eller namn.
 
-Med ett aktivt ID öppnar **Skanna QR-kod** bakkameran direkt från både
-Mitt ID och Legitimera. Starta själv inloggningen eller underskriften hos
+Med ett aktivt ID öppnar **Skanna QR-kod** bakkameran under
+Legitimera. Starta själv inloggningen eller underskriften hos
 testtjänsten. Skanning hämtar en begäran. Granska mottagare, kontrollkod
 och eventuell underskriftstext innan du godkänner. På samma telefon kan
 du öppna Tjipp från tjänsten eller klistra in en Tjipp-länk under Legitimera.
@@ -100,10 +112,10 @@ Simulatorn: `--meeting-preview`, och `--expired` för utgången kod.
 
 ## QR-prov på telefon
 
-- Prova båda skannerknapparna med en egen inloggning och en underskrift
+- Prova skannern under Legitimera med en egen inloggning och en underskrift
   i testmiljön. Kontrollera att skanning bara öppnar granskningen.
 - Prova nekad kameraåtkomst, avbrott, låsning, utgången kod, en vanlig
-  webbadress och flera koder i bild. Inget ska godkännas automatiskt.
+  webbadress, en kod utanför ramen och flera koder i bild. Inget ska godkännas automatiskt.
 - Tryck på foto, namn och övriga delar av kortet. Bara raden för kontroll
   på plats ska vända det. Kontrollera att en sådan kod avvisas av skannern.
 - Använd testuppgifter. Spara inga skärmbilder av riktiga koder eller kvitton.

@@ -18,6 +18,44 @@ import LocalAuthentication
         return (model, vault)
     }
 
+    func testLocalNameSurvivesUnlockWithoutChangingTheIdentity() throws {
+        let (model, vault) = try prepared(state: .active)
+        let identity = PassportIdentity(displayName: "EVA MIA LIND", birthDateMrz: "990101", portraitJpeg: nil,
+                                        documentType: .nationalID)
+        model.configureRecoveryPreview(credential: credential, state: .active, identity: identity)
+        let choice = try XCTUnwrap(CardNamePreference(fullName: identity.displayName, given: 1, familyStart: 2))
+        try model.chooseCardName(choice)
+        XCTAssertEqual(model.cardName?.front, "Mia Lind")
+        XCTAssertEqual(model.snapshot?.identity?.displayName, "EVA MIA LIND")
+        let stored = try XCTUnwrap(vault.data[CardNamePreference.account(credential)])
+        XCTAssertFalse(String(decoding: stored, as: UTF8.self).contains("MIA"))
+        model.lock()
+        XCTAssertNil(model.cardName)
+        XCTAssertThrowsError(try model.chooseCardName(choice))
+        model.configureRecoveryPreview(credential: credential, state: .active, identity: identity)
+        XCTAssertEqual(model.cardName?.greeting, "Hej, Mia!")
+        try model.chooseCardName(nil)
+        XCTAssertNil(vault.data[CardNamePreference.account(credential)])
+        XCTAssertEqual(model.cardName?.front, "Eva Mia Lind")
+    }
+
+    func testPrivateNameChangesOnlyTheFrontAndRefreshStaysOutOfTheScanner() throws {
+        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
+        model.configureRecoveryPreview(credential: credential, state: .pending)
+        let card = OwnerPilotDisplay(displayName: "EVA MIA LIND", portraitJpeg: "/9j/2Q==",
+            expiresAt: Date().timeIntervalSince1970 + 60, qrPayload: "fixture", code: "012345")
+        model.configureOwnerPreview(card)
+        try model.chooseCardName(XCTUnwrap(CardNamePreference(fullName: card.displayName, given: 1, familyStart: 2)))
+        XCTAssertEqual(model.cardName?.front, "Mia Lind")
+        XCTAssertEqual(model.currentOwnerCard?.displayName, card.displayName)
+        model.startRequestScan()
+        XCTAssertNotNil(model.requestScan)
+        model.refresh()
+        model.refreshMissingCard()
+        XCTAssertFalse(model.busy)
+        XCTAssertEqual(model.currentOwnerCard?.qrPayload, "fixture")
+    }
+
     func testOnlyAnActiveUnlockedIDCanScanAndAReviewCannotBeReplaced() throws {
         for state in [CredentialState.pending, .expired, .revoked] {
             let (model, _) = try prepared(state: state)
@@ -252,7 +290,7 @@ import LocalAuthentication
         XCTAssertFalse(model.busy)
         try model.forgetRevokedCredential()
         XCTAssertNil(model.confirmedRevocationID)
-        XCTAssertEqual(vault.removed, ["credential", proofAccount, receiptAccount])
+        XCTAssertEqual(vault.removed, ["credential", proofAccount, receiptAccount, CardNamePreference.account(credential)])
         model.beginRegistration()
         XCTAssertTrue(model.registrationPresented)
         XCTAssertEqual(vault.created, 1)

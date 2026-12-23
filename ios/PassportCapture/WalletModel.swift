@@ -7,9 +7,11 @@ import Network
     @Published private(set) var configuration: ServerConfiguration?
     @Published private(set) var credential: LocalCredential?
     @Published private(set) var snapshot: WalletSnapshot?
+    @Published private var namePreference: CardNamePreference?
     @Published private(set) var ownerPilot: OwnerPilotDisplay?
     @Published private(set) var ownerPilotEnrolled = false
     @Published private(set) var ownerPilotBlocked = false
+    @Published private(set) var ownerPilotInactive = false
     @Published private(set) var deviceActivity: [WalletEvent] = []
     private var pilotExpiry: Task<Void, Never>?
     private var pilotConnection: NWPathMonitor?
@@ -69,6 +71,27 @@ import Network
         saveEnvironment?(selected)
     }
 
+    var cardName: CardName? {
+        guard unlocked, credential != nil, confirmedRevocationID == nil else { return nil }
+        let name = usesOwnerCard ? currentOwnerCard?.displayName : snapshot?.identity?.displayName
+        return name.map { CardName($0, preference: namePreference) }
+    }
+
+    func chooseCardName(_ choice: CardNamePreference?) throws {
+        guard let credential, let name = cardName,
+              CardName(name.original, preference: choice).choice == choice else { throw WalletError.rejected }
+        let account = CardNamePreference.account(credential)
+        if let choice { try vault.save(choice, account: account) }
+        else { try vault.remove(account) }
+        namePreference = choice
+    }
+
+    private func loadCardName() {
+        namePreference = credential.flatMap {
+            try? vault.read(CardNamePreference.account($0), as: CardNamePreference.self)
+        }
+    }
+
     var credentialState: CredentialState? {
         if let credential, confirmedRevocationID == credential.id { return .revoked }
         return snapshot?.state
@@ -114,9 +137,7 @@ import Network
                 if generation == epoch {
                     busy = false
                     if unlocked, credential != nil {
-                        if ownerPilotEnrolled && !ownerPilotBlocked && pendingLink == nil {
-                            refreshOwnerPilot()
-                        } else { refresh() }
+                        refresh()
                     } else { pendingLink = nil }
                 }
             }
@@ -139,6 +160,7 @@ import Network
                    (try? proof.destination(for: credential.id, origin: configuration.origin)) != nil {
                     revocationProof = proof
                 }
+                loadCardName()
                 unlocked = true
             } catch {
                 if generation == epoch, !Self.wasCancelled(error) {
@@ -148,6 +170,7 @@ import Network
         }
     }
     func lock() {
+        namePreference = nil
         deviceActivity.removeAll()
         clearPilotDisplay()
         setOwnerPilotFlags(nil)
@@ -181,7 +204,7 @@ import Network
         } catch { self.error = error.localizedDescription }
     }
     func refresh() {
-        guard !busy, unlocked, requestScan == nil, scannedID == nil else { return }
+        guard !busy, unlocked, !presentingMeeting, focusedRequest == nil, requestScan == nil, scannedID == nil else { return }
         if let id = pendingLink {
             pendingLink = nil
             perform("inspect", inspectID: id)
@@ -204,7 +227,7 @@ import Network
     // return an active ID and a matching request for review.
     func startRequestScan() {
         guard acceptingRequest else { return }
-        guard activeID || currentOwnerCard != nil else { error = "Du behöver ett aktivt ID. Hämta status under Mitt ID."; return }
+        guard activeID || currentOwnerCard != nil else { error = "Du behöver ett aktivt ID. Välj Hämta ID-status under Inställningar."; return }
         decisionMessage = nil
         requestScan = RequestScan()
     }
@@ -218,10 +241,15 @@ import Network
     // Let SwiftUI finish dismissing the camera before presenting an approval.
     // Closing the camera without a match never opens a request.
     func finishRequestScan() {
-        guard requestScan == nil, let id = scannedID else { return }
+        guard requestScan == nil else { return }
+        guard let id = scannedID else { refreshMissingCard(); return }
         scannedID = nil
         guard unlocked, acceptingRequest else { return }
-        guard activeID || currentOwnerCard != nil else { error = "Hämta aktuell status under Mitt ID och skanna igen."; return }
+        guard activeID || currentOwnerCard != nil else {
+            refreshMissingCard()
+            error = "Kortet behöver uppdateras. Skanna igen när det är klart."
+            return
+        }
         inspect(id)
     }
 
@@ -378,7 +406,7 @@ import Network
         // be replaced by an older verifier response, including EXPIRED.
         guard confirmedRevocationID != credential.id else { return }
         if ["approve", "sign", "reject", "set-pin"].contains(action), !activeID {
-            error = "Du behöver ett aktivt ID. Hämta status under Mitt ID."
+            error = "Du behöver ett aktivt ID. Välj Hämta ID-status under Inställningar."
             return
         }
         if action != "inspect" && action != "snapshot" { clearPilotDisplay() }
@@ -393,6 +421,11 @@ import Network
             defer {
                 if generation == epoch {
                     busy = false; activeAction = nil
+                    // A snapshot and a private card check are different signed reads.
+                    // Never rotate a visible QR, interrupt review or retry a blocked card.
+                    if action == "snapshot" || (action == "inspect" && self.error == nil) {
+                        refreshMissingCard()
+                    }
                 }
             }
             do {
@@ -456,13 +489,16 @@ import Network
                 }
                 // Choosing a code from inside an open request returns to that request.
                 snapshot = result; if action != "set-pin" { focusedRequest = nil }
-                if ownerPilotEnrolled, result.state != .pending || result.identity?.documentType == .nationalID {
+                if ownerPilotEnrolled, result.state == .revoked || result.identity?.documentType == .nationalID {
                     if !ownerPilotBlocked { try blockOwnerPilot(credential) }
                     if action == "revoke", result.state == .revoked {
                         await finishPilotRevocation(credential, auth: auth, epoch: epoch)
                         guard generation == epoch else { return }
                     }
                     if ownerPilotEnrolled { statusMessage = Self.pendingPilotRevocation }
+                } else if ownerPilotEnrolled, !ownerPilotBlocked, !ownerPilotInactive,
+                          result.state == .active || result.state == .expired {
+                    try retireOwnerCard(credential)
                 }
                 if action == "meeting-share" {
                     presentingMeeting = false
@@ -518,22 +554,22 @@ import Network
     }
     static func failureMessage(action: String, error: Error) -> String {
         switch action {
-        case "meeting-open": return "Kunde inte skapa en QR-kod. Tjänsten behöver ett aktivt ID och en godkänd originalbild. Hämta status eller använd fysisk legitimation."
+        case "meeting-open": return "Kunde inte skapa en QR-kod. Tjänsten behöver ett aktivt ID och en godkänd originalbild. Uppdatera ditt ID under Inställningar eller använd fysisk legitimation."
         case "meeting-status": return "Kontrollen kunde inte uppdateras. Koden kan ha gått ut. Vänd kortet igen för att börja om."
         case "meeting-cancel": return "Koden är dold. Servern kunde inte bekräfta avbrottet. Utan ditt godkännande delas ingen bild."
-        case "meeting-share": return "Det är oklart om delningen godkändes. Hämta status och kontrollera Aktivitet innan du försöker igen."
-        case "meeting-delete": return "Raderingen kunde inte bekräftas. Hämta status och kontrollera under Inställningar."
+        case "meeting-share": return "Det är oklart om delningen godkändes. Uppdatera ditt ID under Inställningar och kontrollera Aktivitet innan du försöker igen."
+        case "meeting-delete": return "Raderingen kunde inte bekräftas. Välj Hämta ID-status under Inställningar."
         default: break
         }
         if action == "snapshot" {
-            return "Kunde inte hämta aktuell status. Kontrollera internetanslutningen och att servern är tillgänglig. Tryck sedan på Hämta status. En sparad spärrkod kan användas även när tjänsten är stängd."
+            return "Kunde inte hämta aktuell status. Kontrollera internetanslutningen och att servern är tillgänglig. Välj sedan Hämta ID-status under Inställningar. En sparad spärrkod kan användas även när tjänsten är stängd."
         }
         if action == "inspect", let value = error as? WalletError, case .rejected = value {
-            return "Begäran kunde inte öppnas. Den kan ha gått ut eller avslutats, eller ditt ID kan vara inaktivt. Hämta status under Mitt ID. Om ditt ID är aktivt kan du starta om hos tjänsten."
+            return "Begäran kunde inte öppnas. Den kan ha gått ut eller avslutats, eller ditt ID kan vara inaktivt. Välj Hämta ID-status under Inställningar. Om ditt ID är aktivt kan du starta om hos tjänsten."
         }
         if let value = error as? WalletError, case .securityCode = value { return value.localizedDescription }
         if ["approve", "sign", "reject", "revoke", "set-pin"].contains(action) {
-            return "Vi kunde inte bekräfta att ditt val registrerades. Hämta status under Mitt ID och kontrollera Aktivitet innan du försöker igen."
+            return "Vi kunde inte bekräfta att ditt val registrerades. Välj Hämta ID-status under Inställningar och kontrollera Aktivitet innan du försöker igen."
         }
         return "Kunde inte nå tjänsten. Kontrollera internetanslutningen och försök sedan igen."
     }
@@ -569,6 +605,8 @@ import Network
         securityCodeMessage = nil; selectedTab = 0
         try? vault.remove("revocation-" + old.id)
         try? vault.remove("enrollment-" + old.id)
+        namePreference = nil
+        try? vault.remove(CardNamePreference.account(old))
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -586,6 +624,7 @@ import Network
                                   identity: PassportIdentity? = nil) {
         configuration = try! ServerConfiguration(origin: "https://synthetic.invalid", pairing: String(repeating: "x", count: 43))
         self.credential = credential; unlocked = true; context = LAContext()
+        loadCardName()
         if let credential, let state {
             snapshot = WalletSnapshot(credentialId: credential.id, state: state, createdAt: 1,
                 expiresAt: state == .active ? Date().timeIntervalSince1970 + 300 : nil,
@@ -603,7 +642,7 @@ extension WalletModel {
     // The card is a presentation only. Wallet authorization still uses the original snapshot.
     var usesOwnerCard: Bool {
         unlocked && environment == .folkidentitet && (snapshot == nil || snapshot?.state == .pending) &&
-        snapshot?.identity?.documentType != .nationalID && confirmedRevocationID == nil && ownerPilotEnrolled
+        snapshot?.identity?.documentType != .nationalID && confirmedRevocationID == nil && ownerPilotEnrolled && !ownerPilotInactive
     }
 
     var currentOwnerCard: OwnerPilotDisplay? {
@@ -638,8 +677,13 @@ extension WalletModel {
         runPilotAction(.start)
     }
 
+    func refreshMissingCard() {
+        guard usesOwnerCard, currentOwnerCard == nil, !ownerPilotBlocked, acceptingRequest else { return }
+        refreshOwnerPilot()
+    }
+
     func refreshOwnerPilot() {
-        guard pilotAvailable, ownerPilotEnrolled, !ownerPilotBlocked else { return }
+        guard pilotAvailable, usesOwnerCard, !ownerPilotBlocked else { return }
         runPilotAction(.status)
     }
 
@@ -649,7 +693,9 @@ extension WalletModel {
     }
 
     private func setOwnerPilotFlags(_ record: OwnerPilotRecord?) {
+        ownerPilotInactive = false
         switch record {
+        case .inactive: ownerPilotEnrolled = true; ownerPilotBlocked = false; ownerPilotInactive = true
         case nil: ownerPilotEnrolled = false; ownerPilotBlocked = false
         case .enrolled: ownerPilotEnrolled = true; ownerPilotBlocked = false
         case .stopping: ownerPilotEnrolled = true; ownerPilotBlocked = true
@@ -688,7 +734,7 @@ extension WalletModel {
             guard !Task.isCancelled, let self, self.ownerPilot?.qrPayload == display.qrPayload else { return }
             self.presentingMeeting = false
             self.clearPilotDisplay()
-            if self.selectedTab == 0 && self.acceptingRequest { self.refreshOwnerPilot() }
+            if self.selectedTab != 2 { self.refreshMissingCard() }
         }
     }
 
@@ -743,7 +789,7 @@ extension WalletModel {
                 if ownerPilotBlocked && ownerPilotEnrolled { statusMessage = Self.pendingPilotRevocation }
                 else if !Self.wasCancelled(error) {
                     switch action {
-                    case .start: self.error = "Aktiveringen av ditt ID kunde inte bekräftas. Hämta ordinarie status och försök igen."
+                    case .start: self.error = "Aktiveringen av ditt ID kunde inte bekräftas. Välj Hämta ID-status under Inställningar och försök igen."
                     case .status: statusMessage = "Tjipp kunde inte kontrollera ditt ID. Kontrollera internetanslutningen och försök igen."
                     case .revoke: self.error = "Spärren kunde inte bekräftas. Försök igen."
                     }
@@ -796,6 +842,16 @@ extension WalletModel {
             setOwnerPilotFlags(.revoked)
             statusMessage = "Visningskortet är spärrat."
         }
+    }
+
+    /// Persist the display restriction even across an offline relaunch.
+    /// The holder can still explicitly revoke the separate private card.
+    private func retireOwnerCard(_ key: LocalCredential) throws {
+        clearPilotDisplay()
+        ownerPilotInactive = true
+        let account = OwnerPilotRecord.account(key)
+        guard let record = try vault.read(account, as: OwnerPilotRecord.self) else { throw WalletError.keyUnavailable }
+        try vault.save(record.inactiveCopy(), account: account)
     }
 
     /// Drop both personal fields before sending a revocation. A failed transfer can be retried

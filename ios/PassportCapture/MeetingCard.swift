@@ -80,6 +80,7 @@ struct MeetingCardBack: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let now = context.date.timeIntervalSince1970
                         if comparison.isCurrent(at: now) {
+                            Text(comparison.displayName).font(.headline).privacySensitive()
                             MeetingQR(payload: comparison.qrPayload).id(comparison.qrPayload)
                             ControlCodeView(code: comparison.code)
                             Text("Skanna med kameran på den andra telefonen och jämför siffrorna.")

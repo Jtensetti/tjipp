@@ -32,7 +32,7 @@ struct RecoveryPreviewFixture: View {
         model.configureRecoveryPreview(credential: LocalCredential(id: String(repeating: "a", count: 64), wrappedKey: Data(), publicKey: Data()),
             state: state, statusError: state == nil ? URLError(.notConnectedToInternet) : nil,
             confirmedRevocation: arguments.contains("--confirmed-revocation"),
-            identity: design ? PassportIdentity(displayName: "ALEX LIND", birthDateMrz: "900516", portraitJpeg: "") : nil)
+            identity: design ? PassportIdentity(displayName: arguments.contains("--multiple-names") ? "EVA MIA LIND" : "ALEX LIND", birthDateMrz: "900516", portraitJpeg: "") : nil)
         if arguments.contains("--waiting-status") { model.configureWaitingStatusPreview() }
         _model = StateObject(wrappedValue: model)
     }
@@ -53,7 +53,9 @@ private extension CredentialState {
 }
 private struct RecoveryPreviewVault: CredentialVault {
     func read<T: Decodable>(_ account: String, as type: T.Type) throws -> T? { nil }
-    func save<T: Encodable>(_ value: T, account: String) throws { throw WalletError.keyUnavailable }
+    func save<T: Encodable>(_ value: T, account: String) throws {
+        guard value is CardNamePreference else { throw WalletError.keyUnavailable }
+    }
     func remove(_ account: String) throws {}
     func createCredential(context: LAContext) throws -> LocalCredential { throw WalletError.keyUnavailable }
     func sign(_ bytes: Data, credential: LocalCredential, context: LAContext) throws -> Data { throw WalletError.keyUnavailable }
