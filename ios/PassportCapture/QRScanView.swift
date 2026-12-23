@@ -75,27 +75,26 @@ private struct RequestCameraPreview: UIViewRepresentable {
     func updateUIView(_ uiView: PreviewView, context: Context) {}
 }
 
-private final class RequestQRReader: NSObject, ObservableObject, AVCaptureMetadataOutputObjectsDelegate {
-    let session = AVCaptureSession()
+// The AVFoundation delegate is registered on .main below. Swift checks that
+// isolation at runtime for this Objective-C protocol. All UI state stays here.
+@MainActor private final class RequestQRReader: NSObject, ObservableObject, @preconcurrency AVCaptureMetadataOutputObjectsDelegate {
+    private let camera = RequestCameraSession()
+    var session: AVCaptureSession { camera.session }
     @Published private(set) var message = ""
     @Published private(set) var failed = false
-    private let queue = DispatchQueue(label: "se.openid.qr")
-    private let lock = NSLock()
-    private var stopped = false
-    // Only the main queue installs, consumes or cancels this callback.
     private var selected: ((URL) -> Void)?
     var isReading: Bool { selected != nil }
 
-    @MainActor func start(selected: @escaping (URL) -> Void) async {
-        guard !isReading, !lock.withLock({ stopped }), !Task.isCancelled else { return }
-        guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
+    func start(selected: @escaping (URL) -> Void) async {
+        guard !isReading, !camera.stopped, !Task.isCancelled else { return }
+        guard AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil else {
             fail("Den bakre kameran är inte tillgänglig.")
             return
         }
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
             _ = await AVCaptureDevice.requestAccess(for: .video)
         }
-        guard !Task.isCancelled, !lock.withLock({ stopped }) else { return }
+        guard !Task.isCancelled, !camera.stopped, !isReading else { return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized: break
         case .denied:
@@ -106,31 +105,7 @@ private final class RequestQRReader: NSObject, ObservableObject, AVCaptureMetada
             return
         }
         self.selected = selected
-        queue.async {
-            guard !self.lock.withLock({ self.stopped }) else { return }
-            do {
-                try self.configure(camera)
-                guard !self.lock.withLock({ self.stopped }) else { return }
-                self.session.startRunning()
-                guard self.session.isRunning else { throw WalletError.unavailable }
-            } catch {
-                DispatchQueue.main.async { self.fail("Kameran kunde inte starta. Stäng skannern och försök igen.") }
-            }
-        }
-    }
-
-    private func configure(_ camera: AVCaptureDevice) throws {
-        session.beginConfiguration()
-        defer { session.commitConfiguration() }
-        let input = try AVCaptureDeviceInput(device: camera)
-        guard session.canAddInput(input) else { throw WalletError.unavailable }
-        session.addInput(input)
-        let output = AVCaptureMetadataOutput()
-        guard session.canAddOutput(output) else { throw WalletError.unavailable }
-        session.addOutput(output)
-        guard output.availableMetadataObjectTypes.contains(.qr) else { throw WalletError.unavailable }
-        output.metadataObjectTypes = [.qr]
-        output.setMetadataObjectsDelegate(self, queue: .main)
+        camera.start(delegate: self)
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
@@ -155,7 +130,7 @@ private final class RequestQRReader: NSObject, ObservableObject, AVCaptureMetada
     }
 
     func fail(_ reason: String) {
-        guard !lock.withLock({ stopped }) else { return }
+        guard !camera.stopped else { return }
         stop()
         failed = true
         message = reason
@@ -163,12 +138,59 @@ private final class RequestQRReader: NSObject, ObservableObject, AVCaptureMetada
 
     func stop() {
         selected = nil
+        camera.stop()
+    }
+}
+
+// AVCaptureSession has a blocking start/stop API. The preview only attaches
+// the session. All changes to the capture graph and running state happen on
+// one serial queue. Cancellation is the only mutable state shared across queues.
+private final class RequestCameraSession: @unchecked Sendable {
+    let session = AVCaptureSession()
+    private let queue = DispatchQueue(label: "se.openid.qr")
+    private let lock = NSLock()
+    private var cancelled = false
+    var stopped: Bool { lock.withLock { cancelled } }
+
+    func start(delegate: RequestQRReader) {
+        queue.async {
+            guard !self.stopped else { return }
+            do {
+                try self.configure(delegate: delegate)
+                guard !self.stopped else { return }
+                self.session.startRunning()
+                guard self.session.isRunning else { throw WalletError.unavailable }
+            } catch {
+                DispatchQueue.main.async { delegate.fail("Kameran kunde inte starta. Stäng skannern och försök igen.") }
+            }
+        }
+    }
+
+    private func configure(delegate: RequestQRReader) throws {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
+            throw WalletError.unavailable
+        }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        let input = try AVCaptureDeviceInput(device: camera)
+        guard session.canAddInput(input) else { throw WalletError.unavailable }
+        session.addInput(input)
+        let output = AVCaptureMetadataOutput()
+        guard session.canAddOutput(output) else { throw WalletError.unavailable }
+        session.addOutput(output)
+        guard output.availableMetadataObjectTypes.contains(.qr) else { throw WalletError.unavailable }
+        output.metadataObjectTypes = [.qr]
+        output.setMetadataObjectsDelegate(delegate, queue: .main)
+    }
+
+    func stop() {
         guard lock.withLock({
-            if stopped { return false }
-            stopped = true
+            if cancelled { return false }
+            cancelled = true
             return true
         }) else { return }
-        queue.async { [session] in
+        queue.async { [self] in
             for case let output as AVCaptureMetadataOutput in session.outputs {
                 output.setMetadataObjectsDelegate(nil, queue: nil)
             }
