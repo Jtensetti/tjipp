@@ -12,7 +12,7 @@ import subprocess
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
-from identity import IdentityVault, VerifiedDocument, sqlite_key_history, passport_evidence, current_passport_policy
+from identity import IdentityVault, VerifiedDocument, sqlite_key_history, passport_evidence, current_passport_policy, SWEDISH_NATIONAL_ID
 import acceptance_journal
 import meeting
 import meeting_store
@@ -22,8 +22,8 @@ ROOT = Path(__file__).parent
 RP_NAME = 'openID lokal testtjänst'
 PURPOSE = 'Logga in i den lokala testtjänsten'
 FEDERATION_RP = 'openID kontotjänst'
-FEDERATION_PURPOSE = 'Logga in och dela namn, födelsedatum enligt passet och passfoto'
-SIGN_PURPOSE = 'Skriv under och dela namn, födelsedatum enligt passet och passfoto'
+FEDERATION_PURPOSE = 'Logga in och dela namn, födelsedatum och eventuellt passfoto'
+SIGN_PURPOSE = 'Skriv under och dela namn, födelsedatum och eventuellt passfoto'
 SIGN_MESSAGE_LIMIT = 400
 BIOMETRIC_ATTEMPTS = 5          # analyses, including success and worker errors, per passport ...
 BIOMETRIC_WINDOW = 24 * 3600    # ... within this many seconds
@@ -258,7 +258,7 @@ class Wallet:
         ident = hashlib.sha256(der).hexdigest()
         metadata = None
         if meeting_read_at is not None:
-            if self.meetings is None or document is None:
+            if self.meetings is None or document is None or document.national_id:
                 raise ValueError('meeting registration unavailable')
             metadata = self.meetings.evidence(ident, document, meeting_read_at)
         with self.transaction() as db:
@@ -770,9 +770,11 @@ class Wallet:
             if db.execute("UPDATE federation_requests SET state='CONSUMED' WHERE id=? AND state='APPROVED'", (request,)).rowcount != 1:
                 raise ValueError('no unconsumed approval')
             self.event(db, row['credential'], 'AUTHENTICATED', request)
+            # The private bridge consumes the type marker instead of a JPEG for national IDs.
+            field = 'documentType' if identity.get('documentType') == SWEDISH_NATIONAL_ID else 'portraitJpeg'
             result = {'state': 'AUTHENTICATED', 'credentialId': row['credential'], 'version': profile['version'],
                 'subject': self.federation_subject(db, audience, profile['person']),
-                'identity': {k: identity[k] for k in ('displayName', 'birthDateMrz', 'portraitJpeg')}}
+                'identity': {k: identity[k] for k in ('displayName', 'birthDateMrz', field)}}
             if audience in SANDBOX_PARTIES:
                 result['sandboxIdentity'] = sandbox_identity(identity, audience)
             message = self.federation_sign_message(row)

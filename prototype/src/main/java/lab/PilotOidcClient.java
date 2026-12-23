@@ -51,6 +51,13 @@ final class PilotOidcClient {
     }
     return true;
   }
+  static Map<String,Object> requestedClaims() {
+    var claims=new LinkedHashMap<String,Object>();
+    for(String name:PhoneIdentity.ATTRIBUTES)
+      claims.put(Metadata.DISPLAY_NAME.equals(name)?"name":name,Map.of("essential",PhoneIdentity.REQUIRED.contains(name)));
+    claims.put("acr",Map.of("essential",true,"value",PhoneIdentity.CONTEXT));
+    return claims;
+  }
   private void start(HttpExchange x)throws Exception {
     if(x.getRequestURI().getRawQuery()!=null){send(x,403,"<h1>Tillitsnivån stöds inte</h1><p>Betan intygar endast privat pilotstatus. LoA 1–4 kan inte utfärdas. Ingen inloggning startades.</p><a href='/'>Till testsidan</a>");return;}
     String sid=UUID.randomUUID().toString();
@@ -61,15 +68,12 @@ final class PilotOidcClient {
       if(pending.size()>=128 || sessions.size()>=128)throw new IllegalStateException();
       pending.remove(cookie(x));sessions.remove(cookie(x));pending.put(sid,p);
     }
-    var claims=new LinkedHashMap<String,Object>();
-    for(String name:PhoneIdentity.ATTRIBUTES)claims.put(Metadata.DISPLAY_NAME.equals(name)?"name":name,Map.of("essential",true));
-    claims.put("acr",Map.of("essential",true,"value",PhoneIdentity.CONTEXT));
     var parameters=new LinkedHashMap<String,String>();
     parameters.put("response_type","code");parameters.put("scope","openid");parameters.put("client_id",client);
     parameters.put("redirect_uri",base+"/oidc/callback");parameters.put("state",p.state().getValue());parameters.put("nonce",p.nonce().getValue());
     parameters.put("code_challenge",CodeChallenge.compute(CodeChallengeMethod.S256,p.verifier()).getValue());parameters.put("code_challenge_method","S256");
     parameters.put("prompt","login");parameters.put("max_age","0");
-    parameters.put("claims",new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Map.of("id_token",claims)));
+    parameters.put("claims",new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Map.of("id_token",requestedClaims())));
     var query=new StringJoiner("&");parameters.forEach((k,v)->query.add(URLEncoder.encode(k,StandardCharsets.UTF_8)+"="+URLEncoder.encode(v,StandardCharsets.UTF_8)));
     setCookie(x,sid);redirect(x,issuer+"/oidc/authorize?"+query);
   }
@@ -101,12 +105,21 @@ final class PilotOidcClient {
     Date authenticated=c.getAuthenticationTime();
     if(authenticated==null || authenticated.toInstant().isBefore(p.expires().minusSeconds(121))
         || authenticated.toInstant().isAfter(Instant.now()))throw new IllegalStateException();
-    var identity=new PhoneIdentity(c.getStringClaim(PhoneIdentity.SUBJECT),c.getStringClaim(PhoneIdentity.CREDENTIAL),c.getStringClaim(PhoneIdentity.VERSION),
-        c.getStringClaim("name"),c.getStringClaim(PhoneIdentity.BIRTH),c.getStringClaim(PhoneIdentity.PORTRAIT));
+    var identity=readIdentity(c.toJSONObject());
     if(!bridge.active(identity))throw new IllegalStateException();
     String sid=UUID.randomUUID().toString();
     synchronized(this){sessions.put(sid,new Session(identity,Instant.now().plusSeconds(300)));}
     setCookie(x,sid);redirect(x,"/oidc/me");
+  }
+  static PhoneIdentity readIdentity(Map<String,?> claims) {
+    for (String name : PhoneIdentity.ATTRIBUTES) {
+      String key = Metadata.DISPLAY_NAME.equals(name) ? "name" : name;
+      if ((PhoneIdentity.REQUIRED.contains(name) || claims.containsKey(key)) && !(claims.get(key) instanceof String))
+        throw new IllegalArgumentException("Invalid identity claim");
+    }
+    return new PhoneIdentity((String)claims.get(PhoneIdentity.SUBJECT),(String)claims.get(PhoneIdentity.CREDENTIAL),
+        (String)claims.get(PhoneIdentity.VERSION),(String)claims.get("name"),(String)claims.get(PhoneIdentity.BIRTH),
+        (String)claims.get(PhoneIdentity.PORTRAIT));
   }
   private void show(HttpExchange x)throws Exception {
     Session s;synchronized(this){s=sessions.get(cookie(x));}

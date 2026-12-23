@@ -12,11 +12,11 @@ enum WalletError: LocalizedError {
             case "PIN_INCORRECT":
                 let left = remaining ?? 0
                 return "Fel säkerhetskod. Du har \(left) försök kvar innan koden spärras."
-            case "PIN_LOCKED": return "Säkerhetskoden är spärrad efter för många fel. Det går inte att låsa upp den i appen: registrera ditt ID på nytt med passet. Inloggning med Face ID fungerar fortfarande."
+            case "PIN_LOCKED": return "Säkerhetskoden är spärrad efter för många fel. Registrera ditt ID på nytt med pass eller nationellt id-kort för att välja ny kod. Inloggning med Face ID fungerar fortfarande."
             case "PIN_WEAK": return "Koden är för lätt att gissa. Undvik samma siffra, följder som 123456, upprepningar och ditt födelsedatum."
             default: return "Tjänsten kräver en säkerhetskod. Välj en säkerhetskod under Inställningar och försök igen."
             }
-        case .attemptLimit: return "Försöksgränsen för ansiktskontroll är nådd för det här passet. Du kan försöka igen när den rullande 24-timmarsgränsen har passerat."
+        case .attemptLimit: return "Försöksgränsen för ansiktskontroll är nådd för den här id-handlingen. Du kan försöka igen när den rullande 24-timmarsgränsen har passerat."
         case .registrationPaused: return "Ny registrering är tillfälligt pausad av säkerhetsskäl. Försök igen senare."
         case .cameraImageRejected(let frame): return "Servern kunde inte hitta ett enda tydligt ansikte i bild \(frame) av 3. Registreringen är inte klar. Försök igen med jämnt ljus och bara dig själv i bilden."
         case .configuration: return "Ange en HTTPS-adress och en giltig kopplingskod från din server."
@@ -82,7 +82,7 @@ enum CredentialState: String, Codable {
     }
     var guidance: String {
         switch self {
-        case .pending: return "Registreringen är klar och väntar på aktivering. Du behöver inte läsa passet igen. Hämta status under Mitt ID efter att ditt ID aktiverats."
+        case .pending: return "Registreringen är klar och väntar på aktivering. Du behöver inte läsa chipet igen. Hämta status under Mitt ID efter att ditt ID aktiverats."
         case .active: return "Ditt test-ID är aktivt. Starta en inloggning på testsidan och skanna QR-koden."
         case .revoked: return "Ditt ID är spärrat och kan inte användas. Gå till Inställningar för att ta bort den spärrade nyckeln och registrera ett nytt ID."
         case .expired: return "Ditt ID har gått ut. Spärra det först under Inställningar. När spärren är bekräftad kan du ta bort den gamla nyckeln och registrera ett nytt ID."
@@ -144,7 +144,7 @@ struct WalletEvent: Codable, Identifiable {
     let time: TimeInterval
     var title: String {
         switch kind {
-        case "CAPTURE_VERIFIED": return "Pass- och personkontroll slutförd"
+        case "CAPTURE_VERIFIED": return "Id- och personkontroll slutförd"
         case "ACTIVATED": return "ID aktiverat"
         case "REQUESTED": return "Ny begäran om legitimering"
         case "APPROVED": return "Begäran godkänd"
@@ -182,6 +182,9 @@ struct WalletSnapshot: Decodable {
               state == .active || requests.isEmpty,
               (state == .active || state == .pending) || identity == nil else { throw WalletError.rejected }
         try identity?.validate()
+        if identity?.documentType == .nationalID {
+            guard hasMeetingPortrait != true, meeting == nil, !action.hasPrefix("meeting-") else { throw WalletError.rejected }
+        }
         if action == "meeting-open" || action == "meeting-status" {
             guard state == .active, hasMeetingPortrait == true, let meeting, meeting.id != id,
                   let expiresAt, meeting.expiresAt <= expiresAt else { throw WalletError.rejected }
@@ -242,18 +245,42 @@ struct RevocationProof: Codable {
     var token: String { String(code.suffix(43)) }
 }
 struct PassportIdentity: Decodable {
+    enum DocumentType: String, Decodable { case nationalID = "SWEDISH_NATIONAL_ID" }
     let displayName: String
     let birthDateMrz: String
-    let portraitJpeg: String
+    let portraitJpeg: String?
     var passportPersonalNumber: String? = nil
+    var documentType: DocumentType? = nil
     func validate() throws {
         if let number = passportPersonalNumber {
             guard number.range(of: "^(?:[0-9]{10}|[0-9]{12})\\z", options: .regularExpression) != nil else { throw WalletError.rejected }
         }
         guard displayName.range(of: "^[A-Z ]{1,89}\\z", options: .regularExpression) != nil,
-              birthDateMrz.range(of: "^[0-9]{6}\\z", options: .regularExpression) != nil,
-              let image = Data(base64Encoded: portraitJpeg), image.count <= 24000,
+              birthDateMrz.range(of: "^[0-9]{6}\\z", options: .regularExpression) != nil else { throw WalletError.rejected }
+        if documentType == .nationalID {
+            guard portraitJpeg == nil, passportPersonalNumber.map({ $0.count == 12 }) ?? true else { throw WalletError.rejected }
+            return
+        }
+        guard let portraitJpeg, let image = Data(base64Encoded: portraitJpeg), image.count <= 24000,
               image.starts(with: [0xff, 0xd8]), image.suffix(2) == Data([0xff, 0xd9]) else { throw WalletError.rejected }
+    }
+}
+extension PassportIdentity {
+    // Older passport profiles have a JPEG and no documentType. A national ID
+    // profile must not include the portrait field, even when it would be null.
+    private enum Field: String, CodingKey { case displayName, birthDateMrz, portraitJpeg, passportPersonalNumber, documentType }
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: Field.self)
+        displayName = try data.decode(String.self, forKey: .displayName)
+        birthDateMrz = try data.decode(String.self, forKey: .birthDateMrz)
+        passportPersonalNumber = try data.decodeIfPresent(String.self, forKey: .passportPersonalNumber)
+        if data.contains(.documentType) {
+            documentType = try data.decode(DocumentType.self, forKey: .documentType)
+            guard !data.contains(.portraitJpeg) else { throw WalletError.rejected }
+            portraitJpeg = nil
+        } else {
+            portraitJpeg = try data.decode(String.self, forKey: .portraitJpeg)
+        }
     }
 }
 struct DeviceChallenge: Decodable {

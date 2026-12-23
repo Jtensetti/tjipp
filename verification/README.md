@@ -1,7 +1,8 @@
-# Passverifierare och register
+# Dokumentverifierare och register
 
-Server för passkontroll, ansiktsjämförelse, liveness och appens register.
-[SAML](#saml-inloggning-med-passets-identitet) och [OIDC](../docs/oidc-pilot.md)
+Server för kontroll av pass och [svenska nationella id-kort](../docs/nationellt-id-kort.md),
+ansiktsjämförelse, liveness och appens register.
+[SAML](#saml-inloggning) och [OIDC](../docs/oidc-pilot.md)
 använder samma godkännandeflöde. [Åldersverifieringen](../docs/aldersverifiering.md)
 är ett separat labb utan åtkomst till identitetsregistret.
 
@@ -94,14 +95,14 @@ och en ny MAC-skyddad läsning av DG14 bekräftar CA.
   BAC, CA v2, DH och 3DES avvisas. Ingen nedgradering.
 - Högst fyra chipprocesser, 75 sekunder och 128 kommandon per process.
 
-Det visar att chipets nyckel används i sessionen, men inte att passet ligger
+Det visar att chipets nyckel används i sessionen, men inte att handlingen ligger
 vid telefonen och inte varifrån kamerabilden kommer.
 
 ### Bildkontroll
 
 | Del | Kontroll |
 |---|---|
-| Pass | Bouncy Castle CMS, PKIX DSC→CSCA, DG1/DG2/DG14-hashar. TD3, ett porträtt, giltigt högst 20 år framåt. |
+| Id-handling | Bouncy Castle CMS, PKIX DSC→CSCA, DG1/DG2/DG14-hashar. TD3 eller svenskt TD1, ett porträtt, giltigt högst 20 år framåt. |
 | Ansikte | YuNet och SFace 1:1. Exakt ett tillräckligt stort ansikte. |
 | Liveness | MiniFASNet V2 och V1SE på CPU. |
 | Pose | Tre bilder i slumpad ordning. Servern mäter vridningen själv (`face.pose_ratio`). |
@@ -110,7 +111,7 @@ Gränserna är ansiktslikhet ≥0,5 och PAD ≥0,8 för alla tre bilder. De är 
 kalibrerade. `"poseCheck": "log"` loggar posekontrollen utan att stoppa;
 standard är `enforce`.
 
-Högst fem analyser per pass och rullande dygn, räknat före analysen och även
+Högst fem analyser per handling och rullande dygn, räknat före analysen och även
 över omstart. Råa poäng skickas aldrig till appen. `issuanceEnabled` är alltid
 `false`.
 
@@ -126,6 +127,9 @@ poäng eller identifierare.
 Registrering kräver `CHECKED_CRL` och en ännu giltig `revocationValidUntil`.
 Kravet kontrolleras före chipet, före bildanalysen och i databastransaktionen.
 Går giltigheten ut under arbetet rullas registreringen tillbaka.
+
+Kontrollen avser certifikatet som signerade handlingen. En individuell
+kontroll av handlingens spärrstatus hos Polisen är en separat åtgärd.
 
 Ange `cscaCrl` i konfigurationen (eller `--csca-crl`). Utan lista går tjänsten
 att starta för befintliga användare, men ingen ny identitet kan registreras.
@@ -149,14 +153,16 @@ inom 72 timmar (`--warn-before`). Hämtning och larm är inte automatiserade.
 ## Register
 
 Registret sparar publik nyckel, status och händelser okrypterat. Namn,
-MRZ-födelsedatum, nationalitet, utfärdarland, giltighet och förminskat passfoto
-krypteras med AES-256-GCM. För svenska pass sparas även personnumret ur DG1 i den
-krypterade profilen. Det lämnas inte ut via SAML eller OIDC. Passnumret finns
-bara som HMAC för att känna igen samma pass. Rå chipdata, kamerabilder och
+MRZ-födelsedatum, nationalitet, utfärdarland och giltighet krypteras.
+Passprofiler har även ett förminskat foto. För nationella id-kort sparas
+ingen chipbild. Svenskt personnummer ur signerad DG1 kan ingå i den
+krypterade profilen. Bara särskilt angivna testtjänster i Sweden Connects
+sandlåda kan få det tolvsiffriga numret. Dokumentnumret ingår bara i en
+HMAC för att känna igen samma handling. Rå chipdata, kamerabilder och
 ansiktsmallar sparas inte.
 
-Aktivering av en ny nyckel för samma pass spärrar äldre nycklar. Ett annat pass
-med samma namn och födelsedatum slås inte ihop. Passförnyelse kräver
+Aktivering av en ny nyckel för samma handling spärrar äldre nycklar. En annan handling
+med samma namn och födelsedatum slås inte ihop. Byte av handling kräver
 [registerbindning](../docs/drift/registerbindning.md) (`registry_binding.py`),
 som saknar registerleverantör.
 
@@ -193,7 +199,7 @@ Se också [SQLite-gallring](../docs/drift/gallring-sqlite.md),
 [radering](../docs/drift/radering-rattighetsarende.md) och
 [gallring av kvitton](../docs/drift/gallring-samtycken.md).
 
-## SAML-inloggning med passets identitet
+## SAML-inloggning
 
 Starta verifieraren med `--federation-socket`. Skapa testnycklar en gång och
 starta sedan IdP och tjänst i varsin terminal, med samma OS-konto:
@@ -210,7 +216,7 @@ Lita på `tls.crt` i webbläsaren, öppna `https://localhost:8444` och välj
 - Sweden Connect 1.0.3 validerar begäran och skapar ett signerat, krypterat svar.
 - Kontexten är `https://idp.folkidentitet.se/ns/loa/passport-native/v1`, utan
   LoA3-anspråk.
-- Attribut: namn, MRZ-födelsedatum, passfoto, tjänstesubjekt,
+- Attribut: namn, MRZ-födelsedatum, eventuellt passfoto, tjänstesubjekt,
   credentialreferens och profilversion. Inte passnummer eller nationalitet.
 - QR-koden innehåller bara begärans ID. Begäran gäller 120 sekunder,
   sessionen högst fem minuter. Varje skyddad läsning kontrollerar spärr och

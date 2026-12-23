@@ -37,9 +37,12 @@ public class EnrollmentTest {
         flow.accepted(bound().put("receipt",RECEIPT).put("nonce","d".repeat(43)),RECEIPT);
         JSONObject files=new JSONObject();
         for (String field:new String[]{"dg1","dg2","dg14","sod"}) files.put(field,"YQ==");
+        // The signed DG1, never a client-provided type, determines what the server verifies.
+        files.put("documentType","SWEDISH_NATIONAL_ID");
         JSONObject document=flow.signed(flow.document(files),new byte[]{6});
         assertFalse(document.has("deviceProof"));
         JSONObject body=new JSONObject(new String(Base64.getDecoder().decode(document.getString("payload")),UTF_8));
+        assertFalse(body.has("documentType"));
         assertEquals("d".repeat(43),body.get("nonce"));
         assertEquals(Enrollment.b64(KEY),body.get("devicePublicKey"));
         flow.chip(bound().put("type","command").put("sequence",0).put("chipToken","t".repeat(43)));

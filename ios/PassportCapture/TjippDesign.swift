@@ -368,6 +368,7 @@ struct BottomActionBar<Content: View>: View {
 }
 
 struct PassportPlacementView: View {
+    var document: EnrollmentDocument = .passport
     @Environment(\.tjippTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var placed = false
@@ -375,8 +376,14 @@ struct PassportPlacementView: View {
         VStack(alignment: .leading, spacing: 16) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12).fill(theme.actionBackground)
-                    .frame(width: 104, height: 142).rotationEffect(.degrees(-12))
-                    .overlay { Image(systemName: "globe.europe.africa").font(.system(size: 38, weight: .ultraLight)).foregroundStyle(theme.actionText).offset(x: -12, y: 12) }
+                    .frame(width: document == .nationalID ? 152 : 104, height: document == .nationalID ? 96 : 142)
+                    .overlay {
+                        Image(systemName: document == .nationalID ? "person.text.rectangle" : "globe.europe.africa")
+                            .font(.system(size: 38, weight: .ultraLight)).foregroundStyle(theme.actionText)
+                            .offset(x: document == .nationalID ? -37 : -12, y: 12)
+                    }
+                    .rotationEffect(.degrees(-12))
+                    .offset(y: document == .nationalID ? -25 : 0)
                 RoundedRectangle(cornerRadius: 18).fill(Palette.surface)
                     .frame(width: 78, height: 148)
                     .overlay { RoundedRectangle(cornerRadius: 18).stroke(Palette.ink, lineWidth: 3) }
@@ -389,10 +396,10 @@ struct PassportPlacementView: View {
                     }
                     .offset(x: placed || reduceMotion ? 24 : 58, y: placed || reduceMotion ? 18 : -14)
             }.frame(maxWidth: .infinity).frame(height: 190).accessibilityHidden(true)
-            Text("Lägg telefonens överkant mot passet").font(.headline)
-            Text("Lägg passet plant. Flytta telefonen långsamt tills den hittar chipet och håll sedan stilla.")
+            Text("Lägg telefonens överkant mot \(document.noun)").font(.headline)
+            Text("Lägg \(document.noun) plant. Flytta telefonen långsamt tills den hittar chipet och håll sedan stilla.")
                 .font(.subheadline).foregroundStyle(Palette.muted)
-            Label("Två läsningar – håll mot samma pass när appen ber om det igen.", systemImage: "arrow.triangle.2.circlepath")
+            Label("Läs samma id-handling två gånger. Appen säger till när det är dags igen.", systemImage: "arrow.triangle.2.circlepath")
                 .font(.footnote).foregroundStyle(Palette.muted)
         }.padding(20).background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
             .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { placed = true } } }

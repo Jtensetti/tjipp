@@ -135,6 +135,28 @@ final class WalletSecurityTests: XCTestCase {
         snapshot.identity = identity
         XCTAssertThrowsError(try snapshot.validate(for:ident))
     }
+    func testNationalIDProfileRequiresExplicitTypeAndNoPortraitOrMeeting() throws {
+        var payload: [String: Any] = ["displayName": "SVEA SPECIMEN", "birthDateMrz": "820821"]
+        func decode() throws -> PassportIdentity {
+            try JSONDecoder().decode(PassportIdentity.self, from: JSONSerialization.data(withJSONObject: payload))
+        }
+        XCTAssertThrowsError(try decode().validate())
+        payload["documentType"] = "FOREIGN_CARD"
+        XCTAssertThrowsError(try decode().validate())
+        payload["documentType"] = "SWEDISH_NATIONAL_ID"
+        let card = try decode()
+        XCTAssertEqual(card.documentType, .nationalID)
+        XCTAssertNil(card.portraitJpeg)
+        var snapshot = WalletSnapshot(credentialId: ident, state: .active, createdAt: 1, expiresAt: 2000, requests: [],
+                                      events: [], environment: "PRIVATE_PILOT", legalIdentityIssued: false, identity: card)
+        try snapshot.validate(for: ident)
+        snapshot.hasMeetingPortrait = true
+        XCTAssertThrowsError(try snapshot.validate(for: ident))
+        payload["portraitJpeg"] = NSNull()
+        XCTAssertThrowsError(try decode())
+        payload["portraitJpeg"] = Data([0xff, 0xd8, 0xff, 0xd9]).base64EncodedString()
+        XCTAssertThrowsError(try decode().validate())
+    }
     func testPassportNumberDecodesWithoutChangingLegacyProfiles() throws {
         let image = Data([0xff,0xd8,0xff,0xd9]).base64EncodedString()
         var payload: [String: Any] = ["displayName":"ALICE SYNTHETIC", "birthDateMrz":"570413", "portraitJpeg":image]

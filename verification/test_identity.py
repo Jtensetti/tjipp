@@ -63,6 +63,44 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual('000229', value['birthDateMrz']); self.assertNotIn('birthDate', value); self.assertNotIn('personalIdentityNumber', value)
         for dob in ('19000101', '001332', '000230', '900229', 'ABCDEF'):
             with self.assertRaises(ValueError): document(birthDateMrz=dob)
+    def test_card_keeps_passport_index_stable_and_never_merges_on_matching_number(self):
+        from transit import TransitVault
+        from unittest.mock import Mock, patch
+        fields = dict(issuingState='SWE', nationality='SWE', birthDateMrz='570413',
+                      documentNumber='XA0000002', passportPersonalNumber=TEST_PERSON_NUMBER)
+        passport = document(**fields)
+        card = document(**fields, documentType='SWEDISH_NATIONAL_ID')
+        self.assertEqual('["SWE","XA0000002","570413"]', passport.index_value())
+        self.assertNotEqual(self.wallet.vault.document_tag(passport), self.wallet.vault.document_tag(card))
+        transit = Mock()
+        transit.request.return_value = {'hmac':'test'}
+        for doc in (card, passport):
+            TransitVault.document_tag(transit, doc)
+            data = base64.b64decode(transit.request.call_args.args[1]['input']).decode()
+            self.assertEqual('document-v1\0' + doc.index_value(), data)
+        first = self.wallet.enroll(self.keys[1]['publicKey'], passport)['id']
+        self.wallet.activate(first, 'REVIEW-passport')
+        with patch('profile_worker.thumbnail') as thumbnail:
+            second = self.wallet.enroll(self.keys[2]['publicKey'], card)['id']
+            thumbnail.assert_not_called()
+        self.wallet.activate(second, 'REVIEW-national-id')
+        self.assertNotEqual(self.login(1)['subject'], self.login(2)['subject'])
+        self.assertIn('portraitJpeg', self.execute(key=1)['identity'])
+        owner = self.execute(key=2)['identity']
+        self.assertEqual(TEST_PERSON_NUMBER, owner['passportPersonalNumber'])
+        self.assertNotIn('portraitJpeg', owner)
+        self.assertNotIn('documentNumber', owner)
+        self.assertEqual({'displayName':'ALICE SYNTHETIC', 'birthDateMrz':'570413',
+                          'documentType':'SWEDISH_NATIONAL_ID'}, self.login(2)['identity'])
+        self.assertNotIn(TEST_PERSON_NUMBER.encode(), self.db.read_bytes())
+
+    def test_card_rejects_unexpected_verifier_types_countries_and_fields(self):
+        fields = dict(documentType='SWEDISH_NATIONAL_ID', issuingState='SWE', nationality='SWE')
+        for changes in ({'documentType':'ID'}, {'documentType':None}, {'documentType':False},
+                        {'nationality':'NOR'}, {'issuingState':'NOR'}, {'documentNumber':'SHORT'},
+                        {'passportPersonalNumber':'5704133106'}, {'portraitJpeg':'YQ=='}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                document(**(fields | changes))
     def test_passport_number_preserves_century_and_accepts_legacy_or_missing_field(self):
         for number in (TEST_PERSON_NUMBER, TEST_PERSON_NUMBER[2:]):
             value = document(issuingState='SWE', passportPersonalNumber=number).profile()

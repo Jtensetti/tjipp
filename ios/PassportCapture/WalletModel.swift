@@ -163,6 +163,7 @@ import Security
     }
     var canPresentMeeting: Bool {
         unlocked && credentialState == .active && credential != nil && selectedTab == 0
+            && snapshot?.identity?.documentType != .nationalID
             && (snapshot?.expiresAt ?? 0) > Date().timeIntervalSince1970
     }
     var sharingMeeting: Bool { busy && activeAction == "meeting-share" }
@@ -275,7 +276,7 @@ import Security
                       receipt["credential"] == credential.id, receipt["state"] == "REVOKED" else { throw WalletError.unavailable }
                 confirmedRevocationID = credential.id
                 snapshot = nil; focusedRequest = nil
-                statusMessage = "Ditt ID är spärrat permanent. Under Inställningar kan du nu ta bort den spärrade nyckeln och sedan registrera ett nytt ID med passet."
+                statusMessage = "Ditt ID är spärrat permanent. Under Inställningar kan du ta bort den spärrade nyckeln och registrera ett nytt ID med pass eller nationellt id-kort."
             } catch {
                 if generation == epoch, !Self.wasCancelled(error) {
                     self.error = "Spärren kunde inte bekräftas. Kontrollera internetanslutningen och försök igen. Att radera appen spärrar inte ditt ID."

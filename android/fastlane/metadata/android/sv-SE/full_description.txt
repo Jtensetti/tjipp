@@ -1,9 +1,9 @@
-Tjipp är en mobil e-legitimation som utfärdas från passets chip.
+Du kan skaffa Tjipp med svenskt pass eller nationellt id-kort från Polisen.
 
 <b>Så fungerar det</b>
 <ul>
-<li>Läs passet med telefonens NFC. Chipets äkthet kontrolleras av servern.</li>
-<li>Ta tre ansiktsbilder som jämförs med passfotot i chipet.</li>
+<li>Läs chipet med telefonens NFC. Servern kontrollerar att chipet är äkta.</li>
+<li>Ta tre ansiktsbilder som jämförs med fotot i chipet. Id-kortets foto används bara för kontrollen.</li>
 <li>Telefonens hårdvarunyckel, skyddad av biometri, blir ditt ID.</li>
 <li>Legitimera dig och skriv under genom att skanna en QR-kod. Varje godkännande kräver biometri, och tjänster kan även kräva din säkerhetskod.</li>
 </ul>

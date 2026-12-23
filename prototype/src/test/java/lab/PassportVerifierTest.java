@@ -62,6 +62,67 @@ class PassportVerifierTest {
     return new DG1File(MRZInfo.createTD3MRZInfo("P", issuer, "SYNTHETIC", "ALICE", "TEST00001", issuer,
         "570413", Gender.UNSPECIFIED, "301019", number)).getEncoded();
   }
+  static final String CARD_CA = "C=SE,CN=SYNTHETIC-CARD-CSCA";
+  void useSwedishTestAuthority() throws Exception {
+    ca = certificate(caKey, CARD_CA, caKey, CARD_CA, true);
+    signer = certificate(signerKey, "C=SE,CN=SYNTHETIC-CARD-DSC", caKey, CARD_CA, false);
+    verifier = new PassportVerifier(Set.of(ca), CLOCK);
+  }
+  byte[] card(String code, String state, String document, String number, String nationality, String expiry) {
+    return new DG1File(MRZInfo.createTD1MRZInfo(code, state, document, number, "570413",
+        Gender.UNSPECIFIED, expiry, nationality, "", "SYNTHETIC", "ALICE")).getEncoded();
+  }
+  @ParameterizedTest @ValueSource(strings={"XA0000002", "59000002"})
+  void supportsSwedishNationalCardsWithBothNumberLengths(String document) throws Exception {
+    useSwedishTestAuthority();
+    dg1 = card("I", "SWE", document, "195704133106", "SWE", "301019");
+    sod = sign("SHA-256", "SHA256withECDSA");
+    var result = verifier.verify(sod, dg1, dg2);
+    assertEquals("SWEDISH_NATIONAL_ID", result.identity().documentType());
+    assertEquals(document, result.identity().documentNumber());
+    assertEquals("195704133106", result.identity().passportPersonalNumber());
+    assertEquals("570413", result.identity().birthDateMrz());
+    assertEquals("SYNTHETIC", result.identity().familyName());
+    assertArrayEquals(image, result.portrait());
+    String export = System.getProperty("proofing.fixtureDirectory");
+    if (export != null && document.length() == 9) {
+      var directory = java.nio.file.Path.of(export, "national-id");
+      java.nio.file.Files.createDirectories(directory);
+      java.nio.file.Files.write(directory.resolve("csca.der"), ca.getEncoded());
+      java.nio.file.Files.write(directory.resolve("csca.crl"),
+          numberedCrl(caKey, CARD_CA, 1, NOW.minusSeconds(60), NOW.plusSeconds(3600)).getEncoded());
+      for (var entry : Map.of("sod", sod, "dg1", dg1, "dg2", dg2).entrySet())
+        java.nio.file.Files.write(directory.resolve(entry.getKey()+".bin"), entry.getValue());
+    }
+    dg1[10] ^= 1;
+    assertEquals("DATA_HASHES", assertThrows(PassportVerifier.Rejected.class,
+        () -> verifier.verify(sod, dg1, dg2)).stage());
+  }
+  @Test void nationalCardRequiresSwedishAuthorityAndSignedProfile() throws Exception {
+    dg1 = card("I", "SWE", "XA0000002", "", "SWE", "301019");
+    sod = sign("SHA-256", "SHA256withECDSA");
+    assertThrows(PassportVerifier.Rejected.class, () -> verifier.verify(sod, dg1, dg2));
+    useSwedishTestAuthority();
+    assertNull(verifier.verify(sign("SHA-256","SHA256withECDSA"), dg1, dg2).identity().passportPersonalNumber());
+    for (byte[] invalid : List.of(
+        card("I","NOR","XA0000002","","SWE","301019"), card("I","SWE","XA0000002","","NOR","301019"),
+        card("IR","SWE","XA0000002","","SWE","301019"), card("I","SWE","XA0000002","","SWE","201019"),
+        card("I","SWE","XA0000002","195704133107","SWE","301019"),
+        card("I","SWE","XA0000002","5704133106","SWE","301019"))) {
+      dg1 = invalid;
+      sod = sign("SHA-256", "SHA256withECDSA");
+      assertThrows(PassportVerifier.Rejected.class, () -> verifier.verify(sod, dg1, dg2));
+    }
+  }
+  @ParameterizedTest @ValueSource(ints={14,36,44,59})
+  void invalidCardCheckDigitRejectedEvenWithGoodSignature(int index) throws Exception {
+    useSwedishTestAuthority();
+    dg1 = card("I","SWE","XA0000002","195704133106","SWE","301019");
+    dg1[5 + index] = (byte)(dg1[5 + index] == '0' ? '1' : '0');
+    sod = sign("SHA-256", "SHA256withECDSA");
+    assertEquals("IDENTITY_FORMAT", assertThrows(PassportVerifier.Rejected.class,
+        () -> verifier.verify(sod, dg1, dg2)).stage());
+  }
   @ParameterizedTest @ValueSource(strings={"195704133106", "5704133106"})
   void extractsSwedishNumberOnlyFromAuthenticatedDg1WithoutInferringCentury(String number) throws Exception {
     dg1 = numberedDg1("SWE", number); sod = sign("SHA-256", "SHA256withECDSA");

@@ -146,7 +146,8 @@ public final class RelyingParty implements AutoCloseable {
         Session session = current(x);
         if (session == null) { send(x, 401, "<h1>Du är inte inloggad</h1><p>Sessionen kan ha gått ut eller ditt ID kunde inte längre bekräftas. Kontrollera status under Mitt ID i appen.</p><p><a href='/login'>Logga in igen</a></p>"); return; }
         if (phone != null) {
-          send(x, 200, "<p class='brand'>openID kontotjänst</p><h1>Inloggad</h1><img src='/portrait' width='160' alt='Passfoto'><h2 id='identity'>" + HtmlUtils.htmlEscape(session.person().displayName()) +
+          String photo = session.person().portrait() == null ? "" : "<img src='/portrait' width='160' alt='Passfoto'>";
+          send(x, 200, "<p class='brand'>openID kontotjänst</p><h1>Inloggad</h1>" + photo + "<h2 id='identity'>" + HtmlUtils.htmlEscape(session.person().displayName()) +
               "</h2><p>Födelsedatum (MRZ): <span id='birth-date'>"+session.person().birthDateMrz()+"</span></p><form action='/logout' method='post'><input type='hidden' name='csrf' value='"+session.csrf()+"'><button>Logga ut</button></form>"); return;
         }
         send(x, 200, "<h1>Inloggad</h1><p id='identity'>" + HtmlUtils.htmlEscape(session.identity()) +
@@ -154,6 +155,7 @@ public final class RelyingParty implements AutoCloseable {
       } else if (path.equals("/portrait") && method.equals("GET") && phone != null) {
         Session session = current(x);
         if (session == null) { send(x, 401, "<h1>Du är inte inloggad</h1><p>Sessionen kan ha gått ut eller ditt ID kunde inte längre bekräftas. Kontrollera status under Mitt ID i appen.</p><p><a href='/login'>Logga in igen</a></p>"); return; }
+        if (session.person().portrait() == null) { send(x, 404, "Det finns inget passfoto."); return; }
         byte[] image = Base64.getDecoder().decode(session.person().portrait());
         headers(x); x.getResponseHeaders().set("Content-Type", "image/jpeg");
         x.sendResponseHeaders(200, image.length); x.getResponseBody().write(image);

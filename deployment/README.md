@@ -74,7 +74,7 @@ docker compose -f deployment/compose.yaml exec verifier \
 ```
 
 Testtjänsten finns på `http://localhost:8766`. SAML startas separat, se
-[verifieraren](../verification/README.md#saml-inloggning-med-passets-identitet).
+[verifieraren](../verification/README.md#saml-inloggning).
 
 ## Drift och kapacitet
 

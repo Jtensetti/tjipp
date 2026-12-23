@@ -287,19 +287,19 @@
       "sha256": "395eccc3496063ac7b1d6af2422a11670ee5ded807f51542818eccd5fbb5e20c"
     },
     {
-      "coordinate": "org.apache.tomcat.embed:tomcat-embed-core:jar:11.0.26",
+      "coordinate": "org.apache.tomcat.embed:tomcat-embed-core:jar:11.0.30",
       "scope": "compile",
-      "sha256": "062cf4191139c08aef678673039e41ed9d69b6c1b9b30b44820e5a83d0c09cb6"
+      "sha256": "0743278a16033d44e83f70dd26f5a7cfad2d8d7f6068c76cfc3201c89a1323a9"
     },
     {
-      "coordinate": "org.apache.tomcat.embed:tomcat-embed-el:jar:11.0.26",
+      "coordinate": "org.apache.tomcat.embed:tomcat-embed-el:jar:11.0.30",
       "scope": "compile",
-      "sha256": "a852c99fb5e4e174c08fb4b13cc6c7cd9de9332d46582020aaa219e95092a309"
+      "sha256": "86efcb8abd3a2aba0abafc8cf970fe83a4cbaa74ea81d80e5a55b32a38046396"
     },
     {
-      "coordinate": "org.apache.tomcat.embed:tomcat-embed-websocket:jar:11.0.26",
+      "coordinate": "org.apache.tomcat.embed:tomcat-embed-websocket:jar:11.0.30",
       "scope": "compile",
-      "sha256": "89184380e3c4b0d3c7af828230b179e35123623f2a5b4231c052d6f2eecb5976"
+      "sha256": "0c3ec8f4da2fb0235c9d95b2043f08e6966233cb1bc93264fe58a685e37ef0e9"
     },
     {
       "coordinate": "org.apiguardian:apiguardian-api:jar:1.1.2",

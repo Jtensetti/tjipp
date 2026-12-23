@@ -1,6 +1,6 @@
 # Arkitektur
 
-Tjipp består av en iPhone-app, en verifieringsserver med register och en
+Tjipp består av appar för iOS och Android, en verifieringsserver med register och en
 Java-process för SAML och OIDC. En separat spärrtjänst fungerar även när
 servern är nere.
 
@@ -8,10 +8,10 @@ servern är nere.
 
 | Del | Kod | Uppgift |
 |---|---|---|
-| App | `ios/PassportCapture/` | Läser passets chip, tar bilder, håller enhetsnyckeln och godkänner inloggningar. |
-| Verifierare | `verification/server.py`, `native.py`, `face.py`, `pad.py` | Kontrollerar App Attest, passunderlag och bilder. |
-| Passkontroll | `prototype/…/lab/proofing/` | Kontrollerar SOD-signatur, kedja till CSCA, datagruppshashar och MRZ (Bouncy Castle, JMRTD). |
-| Register | `verification/wallet.py`, `identity.py` | Binder passprofilen till enhetsnyckeln. Aktivering, utgång och spärr. |
+| Appar | `ios/PassportCapture/`, `android/` | Läser chipet i pass eller nationellt id-kort, tar bilder, håller enhetsnyckeln och godkänner inloggningar. |
+| Verifierare | `verification/server.py`, `native.py`, `face.py`, `pad.py` | Kontrollerar enhetsattestering, dokumentunderlag och bilder. |
+| Dokumentkontroll | `prototype/…/lab/proofing/` | Kontrollerar SOD-signatur, kedja till CSCA, datagruppshashar och MRZ (Bouncy Castle, JMRTD). |
+| Register | `verification/wallet.py`, `identity.py` | Binder profilen till enhetsnyckeln. Aktivering, utgång och spärr. |
 | IdP | `prototype/…/lab/idp/` | Sweden Connect-IdP som väntar på appens godkännande. |
 | Testtjänst | `prototype/…/lab/RelyingParty.java` | Tar emot SAML-svar och kontrollerar spärrstatus vid varje läsning. |
 | Spärrtjänst | `deployment/continuity/` | Spärr och avisering, oberoende av verifieraren. |
@@ -22,21 +22,22 @@ operationer. IdP:n kan inte aktivera ID:n.
 
 ## Registrering
 
-1. Appen skapar en P-256-nyckel i Secure Enclave.
-2. Användaren läser informationen och gör två val. App Attest och enhetsnyckeln
-   signerar valen innan passet läses. Se [registreringsinformation](drift/registreringsinformation.md).
+1. Appen skapar en hårdvaruskyddad P-256-nyckel.
+2. Användaren läser informationen och gör två val. Appen binder valen till den attesterade
+   enheten innan den läser id-handlingen. Se [registreringsinformation](drift/registreringsinformation.md).
 3. Appen läser DG1, DG2, DG14 och SOD. Servern kontrollerar signaturkedjan
-   till CSCA och hasharna.
+   till CSCA och hasharna. Signerat DG1 avgör om handlingen är ett pass (TD3)
+   eller ett [svenskt nationellt id-kort](nationellt-id-kort.md) (TD1).
 4. Servern kör PACE och Chip Authentication mot chipet genom telefonen.
    Sessionsnycklarna lämnar aldrig servern. Det visar att chipet är äkta,
-   men inte att passet ligger vid telefonen. Relä är inte provat.
+   men inte att handlingen ligger vid telefonen. Relä är inte provat.
 5. Appen tar tre bilder: rakt fram, vänster och höger. Servern bestämmer
    ordningen och kontrollerar vridningen själv.
-6. YuNet och SFace jämför bilderna med passfotot. MiniFASNet bedömer liveness.
+6. YuNet och SFace jämför bilderna med fotot från chipet. MiniFASNet bedömer liveness.
    Trösklarna är inte kalibrerade.
 7. Godkänd kontroll ger ett ID i läget `PENDING_REVIEW`. En operatör aktiverar det.
 
-Efter fem underkända försök per pass och dygn görs ingen ny analys.
+Servern tillåter högst fem analyser per handling under ett rullande dygn.
 Nyregistrering är stängd som standard ([registreringspaus](drift/registreringspaus.md)).
 
 App Attest visar att anropen kommer från appen, inte att bilderna kommer från
@@ -55,8 +56,9 @@ TestFlight-piloten med automatisk aktivering avslutades 1 december 2026. Den kod
 
 En begäran gäller 120 sekunder och kan bara användas en gång.
 
-Tjänsten får namn, födelsedatum från MRZ, förminskat passfoto,
-tjänstespecifikt subjekt och profilversion.
+Testtjänsten får namn, födelsedatum från MRZ, tjänstespecifikt subjekt,
+nyckelreferens och profilversion. Bara passprofiler har ett förminskat foto.
+Dokumenttypen förmedlas inte till tjänsten.
 
 SignMessage och SAD (Sweden Connect DP 1.9 §7) stöds. Testtjänsten skapar en
 PAdES-signatur med en test-CA som ingen litar på. Se [prövningsunderlag](provningsunderlag.md).
@@ -67,19 +69,19 @@ OIDC använder samma godkännandeflöde, se [OIDC](oidc-pilot.md).
 | Tillstånd | Nästa steg |
 |---|---|
 | `PENDING_REVIEW` | Aktivering inom 24 timmar, annars spärr. |
-| `ACTIVE` | Utgång, spärr eller ersättning med ny nyckel för samma pass. |
+| `ACTIVE` | Utgång, spärr eller ersättning med ny nyckel för samma handling. |
 | `EXPIRED`, `REVOKED` | Ny registrering krävs. |
 
-Ett annat pass med samma namn och födelsedatum slås inte ihop med ett
-befintligt ID. Passförnyelse kräver [registerbindning](drift/registerbindning.md),
+En annan handling med samma namn och födelsedatum slås inte ihop med ett
+befintligt ID. Byte av handling kräver [registerbindning](drift/registerbindning.md),
 som ännu saknar registeranslutning.
 
-[ID på plats](id-pa-plats.md) är ett frivilligt tillägg: originalbilden lagras krypterad separat och lämnas bara ut till en behörig kontrollant, aldrig i inloggnings- eller underskriftssvar.
+[ID på plats](id-pa-plats.md) är ett frivilligt tillägg för pass. Originalbilden lagras krypterad separat och lämnas bara ut till en behörig kontrollant, aldrig i inloggnings- eller underskriftssvar.
 
 ## Lagring
 
 - Profil och passfoto krypteras med AES-256-GCM.
-- Passnummer, rå chipdata, kamerabilder och ansiktsmallar sparas inte.
+- Dokumentnummer, rå chipdata, kamerabilder och ansiktsmallar sparas inte.
 - Publika nycklar, status och händelser sparas okrypterade.
 
 Det finns två driftlägen:

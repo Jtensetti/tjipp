@@ -141,3 +141,10 @@ if __name__ == "__main__":
     parser.add_argument("--https", action="store_true", help="Exercise Api over TLS on loopback port 8765")
     args = parser.parse_args()
     check(args.client, args.framework, args.https)
+    if not args.https:
+        # Exercise the same signed holder lifecycle with no stored portrait.
+        card = lab.synthetic_document()
+        card.identity.update(documentType="SWEDISH_NATIONAL_ID", issuingState="SWE",
+                             nationality="SWE", documentNumber="XA0000002")
+        with patch.object(lab, "synthetic_document", return_value=card):
+            check(args.client, args.framework)

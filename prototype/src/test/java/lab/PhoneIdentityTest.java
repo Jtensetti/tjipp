@@ -13,6 +13,7 @@ class PhoneIdentityTest {
     se.swedenconnect.opensaml.OpenSAMLInitializer.getInstance().initialize();
   }
   private PhoneIdentity identity() { return new PhoneIdentity("a".repeat(64),"b".repeat(64),"c".repeat(64),"ALICE SYNTHETIC","900101","/9j/2Q=="); }
+  private PhoneIdentity card() { return new PhoneIdentity("a".repeat(64),"b".repeat(64),"c".repeat(64),"ALICE SYNTHETIC","900101",null); }
   private SandboxIdentity passport() { return new SandboxIdentity("ALICE", "SYNTHETIC", "195704133106"); }
   @Test void sandboxDisclosesPassportFieldsWithoutPortraitOrInternalReferences() {
     var attributes = PhoneAttributes.sandboxValues(identity(), passport());
@@ -62,8 +63,47 @@ class PhoneIdentityTest {
     assertEquals(expected, PhoneIdentity.fromAttributes(attributes));
     attributes.add(attributes.getFirst());
     assertThrows(IllegalArgumentException.class, () -> PhoneIdentity.fromAttributes(attributes));
-    attributes.removeLast(); attributes.removeLast();
+    attributes.removeLast();
+    for (String required : PhoneIdentity.REQUIRED) {
+      var missing = attributes.stream().filter(a -> !a.getName().equals(required)).toList();
+      assertThrows(IllegalArgumentException.class, () -> PhoneIdentity.fromAttributes(missing), required);
+    }
+    attributes.removeIf(a -> PhoneIdentity.PORTRAIT.equals(a.getName()));
+    assertEquals(card(), PhoneIdentity.fromAttributes(attributes));
+    attributes.add(AttributeBuilder.builder("documentType").value("SWEDISH_NATIONAL_ID").build());
     assertThrows(IllegalArgumentException.class, () -> PhoneIdentity.fromAttributes(attributes));
+  }
+  @Test void onlyPortraitIsOptionalForSamlAndOidc() throws Exception {
+    var claims = PilotOidcClient.requestedClaims();
+    var xml = "<root xmlns:md='urn:oasis:names:tc:SAML:2.0:metadata'>" + Metadata.requestedAttributes(true) + "</root>";
+    var requested = javax.xml.parsers.DocumentBuilderFactory.newNSInstance().newDocumentBuilder()
+        .parse(new org.xml.sax.InputSource(new java.io.StringReader(xml))).getElementsByTagNameNS("*", "RequestedAttribute");
+    assertEquals(6, requested.getLength());
+    assertEquals(7, claims.size());
+    assertEquals(Map.of("essential", true, "value", PhoneIdentity.CONTEXT), claims.get("acr"));
+    for (int i = 0; i < requested.getLength(); i++) {
+      var attr = (org.w3c.dom.Element)requested.item(i);
+      String name = attr.getAttribute("Name");
+      boolean required = !PhoneIdentity.PORTRAIT.equals(name);
+      assertEquals(Boolean.toString(required), attr.getAttribute("isRequired"));
+      assertEquals(Map.of("essential", required), claims.get(Metadata.DISPLAY_NAME.equals(name) ? "name" : name));
+    }
+  }
+  @Test void oidcAcceptsACompleteCardIdentityAndRejectsBadOrMissingClaims() {
+    var claims = new HashMap<String, Object>(card().attributes());
+    claims.put("name", claims.remove(Metadata.DISPLAY_NAME));
+    assertEquals(card(), PilotOidcClient.readIdentity(claims));
+    for (String required : claims.keySet()) {
+      var missing = new HashMap<>(claims);
+      missing.remove(required);
+      assertThrows(IllegalArgumentException.class, () -> PilotOidcClient.readIdentity(missing), required);
+    }
+    claims.put(PhoneIdentity.PORTRAIT, identity().portrait());
+    assertEquals(identity(), PilotOidcClient.readIdentity(claims));
+    for (Object bad : new Object[]{null, "", "invalid", List.of(identity().portrait())}) {
+      claims.put(PhoneIdentity.PORTRAIT, bad);
+      assertThrows(IllegalArgumentException.class, () -> PilotOidcClient.readIdentity(claims));
+    }
   }
   @Test void refusesMarkupAndFullBirthDateClaims() {
     assertThrows(IllegalArgumentException.class, () -> new PhoneIdentity("a".repeat(64),"b".repeat(64),"c".repeat(64),"<script>","900101","/9j/2Q=="));
@@ -77,10 +117,12 @@ class PhoneIdentityTest {
   @Test void providerAndRequestedAttributesSurviveSwedenConnectMapping() {
     var mapping = PhoneAttributes.mapping();
     var requested = mapping.toGeneric(PhoneIdentity.ATTRIBUTES.stream()
-        .map(name -> se.swedenconnect.spring.authnserver.saml.attributes.SamlRequestedAttribute.of(name, null, true)).toList());
+        .map(name -> se.swedenconnect.spring.authnserver.saml.attributes.SamlRequestedAttribute.of(name, null, PhoneIdentity.REQUIRED.contains(name))).toList());
     assertEquals(PhoneIdentity.ATTRIBUTES.size(), requested.size());
-    var provider = new ArrayList<se.swedenconnect.spring.authnserver.attributes.GenericAttribute<? extends java.io.Serializable>>();
-    for (var value : PhoneAttributes.values(identity())) provider.add(se.swedenconnect.spring.authnserver.attributes.GenericAttribute.of(value.getIdentifier(), value.getStringValues()));
-    assertEquals(identity(), PhoneIdentity.fromAttributes(mapping.toSaml(provider, requested)));
+    for (var person : List.of(identity(), card())) {
+      var provider = new ArrayList<se.swedenconnect.spring.authnserver.attributes.GenericAttribute<? extends java.io.Serializable>>();
+      for (var value : PhoneAttributes.values(person)) provider.add(se.swedenconnect.spring.authnserver.attributes.GenericAttribute.of(value.getIdentifier(), value.getStringValues()));
+      assertEquals(person, PhoneIdentity.fromAttributes(mapping.toSaml(provider, requested)));
+    }
   }
 }

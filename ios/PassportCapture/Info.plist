@@ -28,9 +28,9 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NFCReaderUsageDescription</key>
-	<string>Läs uppgifterna i ditt pass och kontrollera att chipet är äkta.</string>
+	<string>Läs uppgifterna i ditt pass eller nationella id-kort och kontrollera att chipet är äkta.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Ta tre bilder för att jämföra ditt ansikte med passfotot och kontrollera att du är framför kameran.</string>
+	<string>Skanna kodraderna på ditt pass eller nationella id-kort och ta tre bilder för att jämföra ditt ansikte med chipets foto och kontrollera att du är framför kameran.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Öppna ditt ID och bekräfta dina val med Face ID.</string>
 	<key>NSLocalNetworkUsageDescription</key>

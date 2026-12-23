@@ -28,7 +28,7 @@ final class NfcCheck {
                 return;
             }
             dialog=new AlertDialog.Builder(host).setTitle("Testa NFC")
-                .setMessage("Håll en ISO-DEP-testtagg mot telefonens baksida. Testet kontrollerar anslutningen utan att läsa passuppgifter.")
+                .setMessage("Håll en ISO-DEP-testtagg mot telefonens baksida. Testet kontrollerar anslutningen utan att läsa personuppgifter.")
                 .setNegativeButton("Avbryt",(d,w)->cancel()).setOnCancelListener(d->cancel()).show();
             timer.postDelayed(()->finish("Ingen anslutning inom 30 sekunder."),30000);
             adapter.enableReaderMode(host,tag->{

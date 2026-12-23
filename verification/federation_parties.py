@@ -8,7 +8,7 @@ PERSON_NUMBER_PARTIES = frozenset(SANDBOX_PARTIES) - {'https://testclient.sandbo
 
 
 def sandbox_purpose(signing, audience):
-    attributes = 'förnamn, efternamn och personnummer från passet' if audience in PERSON_NUMBER_PARTIES else 'förnamn och efternamn'
+    attributes = 'förnamn, efternamn och personnummer från id-handlingen' if audience in PERSON_NUMBER_PARTIES else 'förnamn och efternamn'
     return ('Skriv under testtexten och dela ' if signing else 'Logga in och dela ') + attributes + ' med Sweden Connects testtjänst'
 
 

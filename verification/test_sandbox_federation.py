@@ -75,7 +75,7 @@ class SandboxFederationTests(unittest.TestCase):
                     self.assertNotIn('personnummer', payload['purpose'])
                 else:
                     self.assertEqual(TEST_PERSON_NUMBER, result['personalIdentityNumber'])
-                    self.assertIn('personnummer från passet', payload['purpose'])
+                    self.assertIn('personnummer från id-handlingen', payload['purpose'])
                 self.assertNotIn('portraitJpeg', result)
 
     def test_no_number_or_century_is_invented(self):

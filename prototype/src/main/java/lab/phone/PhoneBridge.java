@@ -13,8 +13,8 @@ import java.util.*;
 /** One bounded exchange with the local credential registry. */
 public final class PhoneBridge {
   public static final String SERVICE = "openID kontotjänst";
-  public static final String PURPOSE = "Logga in och dela namn, födelsedatum enligt passet och passfoto";
-  public static final String SIGN_PURPOSE = "Skriv under och dela namn, födelsedatum enligt passet och passfoto";
+  public static final String PURPOSE = "Logga in och dela namn, födelsedatum och eventuellt passfoto";
+  public static final String SIGN_PURPOSE = "Skriv under och dela namn, födelsedatum och eventuellt passfoto";
   public static final int SIGN_MESSAGE_LIMIT = 400;
   /** {@code signMessage} is the exact plain text shown in the app, or {@code null} for a login. */
   /** {@code level}: {@code "pin"} when the service requires the security code, {@code null} for Face ID level. */
@@ -95,7 +95,6 @@ public final class PhoneBridge {
   public Approved approve(Pending pending) {
     var result = exchange("consume", pending);
     if (!"AUTHENTICATED".equals(text(result, "state"))) throw rejected();
-    var identity = result.path("identity");
     String digest = null;
     if (pending.signing()) {
       digest = text(result, "signMessageSha256");
@@ -104,15 +103,27 @@ public final class PhoneBridge {
     } else if (result.has("signMessageSha256")) throw rejected();
     // The registry reports the code level only after it verified the code for this request.
     if (pending.securityCode() ? !"pin".equals(text(result, "verification")) : result.has("verification")) throw rejected();
-    SandboxIdentity passport = null;
+    SandboxIdentity sandboxIdentity = null;
     if (external(pending)) {
       var claims = result.path("sandboxIdentity");
       String number = claims.has("personalIdentityNumber") ? text(claims, "personalIdentityNumber") : null;
       if (number != null && !SandboxRelyingParties.requestsPersonalNumber(audience(pending))) throw rejected();
-      passport = new SandboxIdentity(text(claims, "givenName"), text(claims, "surname"), number);
+      sandboxIdentity = new SandboxIdentity(text(claims, "givenName"), text(claims, "surname"), number);
     } else if (result.has("sandboxIdentity")) throw rejected();
-    return new Approved(new PhoneIdentity(text(result, "subject"), text(result, "credentialId"), text(result, "version"),
-        text(identity, "displayName"), text(identity, "birthDateMrz"), text(identity, "portraitJpeg")), digest, pending.level(), passport);
+    return new Approved(readIdentity(result), digest, pending.level(), sandboxIdentity);
+  }
+  // The registry uses exactly one of two shapes. The card marker stays inside this boundary.
+  static PhoneIdentity readIdentity(JsonNode result) {
+    var identity = result.path("identity");
+    if (!identity.isObject() || identity.size() != 3) throw rejected();
+    String portrait = null;
+    if (identity.has("documentType")) {
+      if (!"SWEDISH_NATIONAL_ID".equals(text(identity, "documentType")) || identity.has("portraitJpeg")) throw rejected();
+    } else {
+      portrait = text(identity, "portraitJpeg");
+    }
+    return new PhoneIdentity(text(result, "subject"), text(result, "credentialId"), text(result, "version"),
+        text(identity, "displayName"), text(identity, "birthDateMrz"), portrait);
   }
   public boolean active(PhoneIdentity identity) {
     try {

@@ -313,7 +313,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertEqual(instruction.label, "Vrid huvudet lite åt höger")
         XCTAssertLessThanOrEqual(instruction.frame.maxX, app.frame.maxX)
     }
-    func testPassportFieldsKeepLabelsAndExplainMissingDate() {
+    private func openDocumentForm() -> XCUIApplication {
         let app = makeApp(); app.launchArguments = ["--usability-preview"]; app.launch()
         app.buttons["Passformulär"].tap()
         XCTAssertFalse(app.textFields["enrollment.number"].exists)
@@ -327,6 +327,34 @@ final class WalletUITests: XCTestCase {
         for _ in 0..<6 { if biometrics.isHittable { break }; app.swipeUp() }
         if biometrics.switches.count > 0 { biometrics.switches.firstMatch.tap() } else { biometrics.tap() }
         XCTAssertEqual(biometrics.value as? String, "1", app.debugDescription)
+        return app
+    }
+    func testNationalIDChoiceShowsCardBackInstructionsAndUsesCardNumber() {
+        let app = openDocumentForm()
+        let choice = app.segmentedControls["enrollment.documentType"].buttons["Nationellt id-kort"]
+        let read = app.buttons["enrollment.read"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertTrue(read.waitForExistence(timeout: 5))
+        // XCTest can mark a segment as hittable under the bottom inset.
+        // Scroll in small steps so the whole segment clears the fixed action bar.
+        for _ in 0..<5 {
+            if choice.frame.maxY < read.frame.minY && choice.isHittable { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.68))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.36))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThan(choice.frame.maxY, read.frame.minY, app.debugDescription)
+        XCTAssertTrue(choice.isHittable, app.debugDescription)
+        choice.tap()
+        XCTAssertTrue(choice.isSelected, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["enrollment.idCardPrivacy"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.switches["enrollment.meetingPortrait"].exists)
+        XCTAssertTrue(app.buttons["Skanna id-kortets baksida"].exists)
+        XCTAssertEqual(app.textFields["enrollment.number"].label, "Kortnummer")
+        XCTAssertEqual(app.buttons["enrollment.read"].label, "Läs id-kortet")
+    }
+    func testPassportFieldsKeepLabelsAndExplainMissingDate() {
+        let app = openDocumentForm()
         let number = app.textFields["enrollment.number"]
         for _ in 0..<5 { if number.isHittable { break }; app.swipeUp() }
         number.tap(); number.typeText("ABC123")

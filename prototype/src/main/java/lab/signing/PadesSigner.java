@@ -103,7 +103,7 @@ public final class PadesSigner {
             "person som skriver under med openID (”Användaren”).",
             "",
             "2. Syfte. Användaren godkänner att prova Tjänsten under testperioden och att",
-            "Tjänsten behandlar namn, födelsedatum och passfoto för att visa underskriften.",
+            "Tjänsten behandlar namn, födelsedatum och eventuellt passfoto vid underskrift.",
             "",
             "3. Giltighet. Avtalet är ett demonstrationsdokument utan rättslig verkan.",
             "Det används för att visa en federerad underskrift enligt Sweden Connects",

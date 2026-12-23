@@ -11,7 +11,7 @@ import LocalAuthentication
     @Published var phase = 0
     @Published var completed = false
     @Published var failed = false
-    @Published var stepTitle = "Passuppgifter"
+    @Published var stepTitle = "Id-handling"
     @Published var passportRead = false
     @Published private(set) var notice: EnrollmentNotice?
     @Published private(set) var noticeText: EnrollmentText?
@@ -19,10 +19,17 @@ import LocalAuthentication
     @Published var termsAccepted = false
     @Published var biometricsAccepted = false
     @Published var meetingPortrait = false
+    @Published var documentType: EnrollmentDocument = .passport {
+        didSet {
+            if oldValue != documentType { clearDocument(); meetingPortrait = false }
+        }
+    }
     private var noticeGeneration = UUID()
-    var canStart: Bool { (try? PassportAccessKey.encode(documentNumber: documentNumber, birth: birth, expiry: expiry)) != nil }
+    var inputIssue: PassportAccessKey.Field? {
+        PassportAccessKey.invalidField(documentNumber: documentNumber, birth: birth, expiry: expiry, document: documentType)
+    }
 
-    func retry() { failed = false; phase = 0; passportRead = false; status = ""; stepTitle = "Passuppgifter"; resetChoices() }
+    func retry() { failed = false; phase = 0; passportRead = false; status = ""; stepTitle = "Id-handling"; resetChoices() }
     private func resetChoices() { termsAccepted = false; biometricsAccepted = false; meetingPortrait = false }
     @Published var documentNumber = ""
     @Published var birth = ""
@@ -42,7 +49,8 @@ import LocalAuthentication
         self.configuration = configuration; self.credential = credential
         self.receipts = receipts
         noticeGeneration = UUID(); notice = nil; noticeText = nil; loadingNotice = false; resetChoices()
-        phase = 0; completed = false; failed = false; passportRead = false; stepTitle = "Passuppgifter"; status = ""
+        documentType = .passport; clearDocument()
+        phase = 0; completed = false; failed = false; passportRead = false; stepTitle = "Id-handling"; status = ""
     }
 
     func loadNotice() async {
@@ -62,7 +70,7 @@ import LocalAuthentication
             notice = value; noticeText = text; status = ""
         } catch {
             guard noticeGeneration == epoch else { return }
-            status = (error as? WalletError)?.localizedDescription ?? "Informationen inför registrering kunde inte hämtas. Försök igen innan du lämnar passuppgifter."
+            status = (error as? WalletError)?.localizedDescription ?? "Informationen inför registrering kunde inte hämtas. Försök igen innan du lämnar uppgifter."
         }
     }
 
@@ -72,9 +80,9 @@ import LocalAuthentication
     }
     #endif
 
-    static func chipPayload(_ document: [String: Any], meetingPortrait: Bool) throws -> Data {
+    static func chipPayload(_ document: [String: Any], meetingPortrait: Bool, documentType: EnrollmentDocument = .passport) throws -> Data {
         var fields = document
-        if meetingPortrait { fields["meetingPortrait"] = true }
+        fields["meetingPortrait"] = documentType == .passport && meetingPortrait ? true : nil
         return try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
     }
 
@@ -83,7 +91,8 @@ import LocalAuthentication
         guard let notice, let acceptance = try? notice.acceptance(terms: termsAccepted, biometrics: biometricsAccepted) else {
             status = "Läs den aktuella informationen och gör båda valen innan du fortsätter."; return
         }
-        let saveOriginal = meetingPortrait && notice.meetingPortraitAvailable == true
+        let selected = documentType
+        let saveOriginal = selected == .passport && meetingPortrait && notice.meetingPortraitAvailable == true
         meetingPortrait = false
         busy = true; failed = false; passportRead = false
         task = Task {
@@ -96,7 +105,7 @@ import LocalAuthentication
                     if let activeChip { Task { _ = try? await api.postObject("/native/cancel", body: activeChip) } }
                 }
                 phase = 1
-                let key = try PassportAccessKey.encode(documentNumber: documentNumber, birth: birth, expiry: expiry)
+                let key = try PassportAccessKey.encode(documentNumber: documentNumber, birth: birth, expiry: expiry, document: selected)
                 let service = DCAppAttestService.shared
                 guard service.isSupported else { throw FlowError.rejected }
                 stepTitle = "Ansluter säkert"
@@ -129,22 +138,26 @@ import LocalAuthentication
                       let nonce = accepted["nonce"] as? String else { throw FlowError.rejected }
                 receipt.state = .recorded; try receipts.save(receipt)
                 try Task.checkCancellation()
-                stepTitle = "Läser passets chip"
-                status = "Lägg passet plant och håll telefonens överkant stilla mot passet tills läsningen är klar."
+                stepTitle = "Läser chipet"
+                status = "Lägg \(selected.noun) plant och håll telefonens överkant stilla mot det tills läsningen är klar."
                 let passportReader = PassportReader(); reader = passportReader
                 let passport = try await passportReader.readPassport(mrzKey: key, tags: [.DG1, .DG2, .DG14, .SOD], skipCA: true, skipPACE: false, customDisplayMessage: { message in
                     switch message {
-                    case .requestPresentPassport: return "Håll telefonens överkant mot passet."
-                    case .authenticatingWithPassport: return "Passet hittat. Håll telefonen stilla medan chipet öppnas."
-                    case .readingDataGroupProgress(_, let progress): return "Läser passet: \(progress) % av aktuell del. Håll kvar telefonen."
-                    case .successfulRead: return "Passet är läst. Nästa steg är serverns säkerhetskontroll."
-                    case .error: return "Kontakten med passet misslyckades. Håll telefonen stilla och försök igen."
+                    case .requestPresentPassport: return "Håll telefonens överkant mot \(selected.noun)."
+                    case .authenticatingWithPassport: return "Chipet hittat. Håll telefonen stilla medan chipet öppnas."
+                    case .readingDataGroupProgress(_, let progress): return "Läser chipet: \(progress) % av aktuell del. Håll kvar telefonen."
+                    case .successfulRead: return "Chipet är läst. Nästa steg är serverns säkerhetskontroll."
+                    case .error: return "Kontakten med \(selected.noun) misslyckades. Håll telefonen stilla och försök igen."
                     case .activeAuthentication: return "Kontrollerar chipet. Håll kvar telefonen."
                     }
                 })
                 try Task.checkCancellation()
-                passportRead = true
                 clearDocument()
+                guard selected.matchesChip(mrz: passport.passportMRZ, accessKey: key) else {
+                    status = "Chipet stämmer inte med ditt val eller de angivna uppgifterna. Kontrollera vilken id-handling du använder och försök igen."
+                    return
+                }
+                passportRead = true
                 guard let sod = passport.dataGroupsRead[.SOD]?.data,
                       let dg1 = passport.dataGroupsRead[.DG1]?.data,
                       let dg2 = passport.dataGroupsRead[.DG2]?.data,
@@ -152,26 +165,26 @@ import LocalAuthentication
                 let document: [String: Any] = ["id": id, "nonce": nonce, "sod": Data(sod).base64EncodedString(),
                     "dg1": Data(dg1).base64EncodedString(), "dg2": Data(dg2).base64EncodedString(),
                     "dg14": Data(dg14).base64EncodedString(), "devicePublicKey": credential.publicKey.base64EncodedString()]
-                let documentBytes = try Self.chipPayload(document, meetingPortrait: saveOriginal)
+                let documentBytes = try Self.chipPayload(document, meetingPortrait: saveOriginal, documentType: selected)
                 let documentAssertion = try await service.generateAssertion(keyID, clientDataHash: Data(SHA256.hash(data: documentBytes)))
                 try Task.checkCancellation()
-                stepTitle = "Kontrollerar passets äkthet"
-                status = "Passet är läst. Servern kontrollerar signaturen och uppgifterna innan nästa chipläsning."
+                stepTitle = "Kontrollerar att \(selected.noun) är äkta"
+                status = "Servern kontrollerar signaturen och uppgifterna innan nästa chipläsning."
                 let chipStart = try await api.postObject("/native/chip/start", body: ["id": id,
                     "payload": documentBytes.base64EncodedString(), "assertion": documentAssertion.base64EncodedString()])
                 guard let chipToken = chipStart["chipToken"] as? String else { throw FlowError.rejected }
                 activeChip = ["id": id, "chipToken": chipToken]
                 try Task.checkCancellation()
                 stepTitle = "Säkerhetskontroll av chipet"
-                status = "Första läsningen är klar. Håll telefonen mot samma pass igen. Behåll kontakten tills säkerhetskontrollen är klar."
-                let chipResult = try await chipRelay.authenticate(api: api, initial: chipStart)
+                status = "Håll telefonen mot \(selected.noun) igen. Behåll kontakten tills säkerhetskontrollen är klar."
+                let chipResult = try await chipRelay.authenticate(api: api, initial: chipStart, document: selected)
                 try Task.checkCancellation()
                 guard let captureNonce = chipResult["nonce"] as? String,
                       let poses = CapturePose.sequence(server: chipResult["poses"] as? [String]) else { throw FlowError.rejected }
                 status = ""
                 phase = 2
                 stepTitle = "Ansiktskontroll"
-                status = "Passets båda chipkontroller är klara. Lägg undan passet och håll telefonen framför ansiktet."
+                status = "Båda chipkontrollerna är klara. Lägg undan \(selected.noun) och håll telefonen framför ansiktet."
                 try await waitForCameraStart()
                 status = ""
                 cameraVisible = true
@@ -192,7 +205,7 @@ import LocalAuthentication
                     // Only a count, never scores: the server does not reveal how close a failed attempt was.
                     stepTitle = "Ansiktskontrollen godkändes inte"
                     status = remaining > 0
-                        ? "Bilderna kunde inte bekräfta att det är du som syns i passet. Följ vridningarna i den ordning appen visar, i jämnt ljus och utan glasögon eller mössa. Du har \(remaining) försök kvar just nu."
+                        ? "Bilderna kunde inte bekräfta att det är du på fotot i chipet. Följ vridningarna i den ordning appen visar, i jämnt ljus och utan glasögon eller mössa. Du har \(remaining) försök kvar just nu."
                         : WalletError.attemptLimit.localizedDescription
                     return
                 }
@@ -210,7 +223,7 @@ import LocalAuthentication
             catch let error as CaptureCamera.CaptureError { status = error.localizedDescription }
             catch {
                 status = passportRead && phase == 1
-                    ? "Passet lästes, men säkerhetskontrollen kunde inte slutföras. Stopp vid: \(stepTitle). Registreringen är inte klar. Ange detta steg när du rapporterar felet."
+                    ? "Chipet lästes, men säkerhetskontrollen kunde inte slutföras. Stopp vid: \(stepTitle). Registreringen är inte klar. Ange detta steg när du rapporterar felet."
                     : "Kontrollen kunde inte slutföras vid: \(stepTitle). Registreringen är inte klar. Du kan börja om."
             }
         }

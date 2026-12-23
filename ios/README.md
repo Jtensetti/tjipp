@@ -12,6 +12,25 @@ Kortet under Mitt ID kan vändas för id-kontroll på plats. Den avslutade
 telefonpiloten startas inte om vid uppdatering. Nya anslutningar kräver
 egen kopplingskod och en kompatibel server.
 
+## Registrering med svenskt pass eller nationellt id-kort
+
+Välj handling efter att du läst registreringsinformationen. Skanna passets
+fotosida (TD3) eller baksidan av Polisens nationella id-kort (TD1). Om kameran
+inte kan läsa kodraderna kan du ange dokumentnummer, födelsedatum och sista
+giltighetsdag själv. För id-kort används kortnumret på framsidan med åtta eller
+nio tecken. Den sexsiffriga CAN-koden används inte.
+
+Håll telefonens överkant mot samma handling två gånger. Först läser appen
+DG1, DG2, DG14 och SOD. Den kontrollerar att handlingen matchar valet och
+de angivna uppgifterna. Servern avgör typ och äkthet från chipunderlaget
+och utför den andra kontrollen direkt mot chipet via telefonen. Båda
+kontrollerna krävs även vid manuell inmatning. Servern måste ha stöd för
+svenska nationella id-kort innan de kan användas.
+
+Fotot från ett nationellt id-kort används bara vid identitetskontrollen.
+För sådana registreringar visas inget foto i Mitt ID och funktionen ID på
+plats är avstängd. Registrering med pass behåller sitt särskilda fotoval.
+
 ## Bygg
 
 Öppna `PassportCapture.xcodeproj` i Xcode och välj schemat `PassportCapture`.
@@ -37,6 +56,16 @@ xcodebuild -project PassportCapture.xcodeproj -scheme PassportCapture -destinati
 Simulatorn provar vyer och protokollbindningar. NFC, Secure Enclave och App Attest
 kräver fysisk telefon. Åldersbevisens nyckelkomponent ingår; fullständig utgivning
 och presentation från appen återstår. Ett källbygge är inte en publicerad apputgåva.
+
+MRZ-testerna använder offentliga provkort från PRADO
+[SWE-BO-04001](https://www.consilium.europa.eu/prado/sv/SWE-BO-04001/index.html)
+och [SWE-BO-03002](https://www.consilium.europa.eu/prado/sv/SWE-BO-03002/index.html).
+De kontrollerar formaten oberoende av utgångsdatum. Före lansering behöver
+en fysisk iPhone provas med en giltig handling av varje typ i testmiljön.
+Kontrollera kameran, manuell inmatning, båda läsningarna och att byte av
+handling eller avbruten NFC-session stoppar registreringen. Kontrollera
+även att Mitt ID saknar foto och möjlighet till bilddelning efter registrering
+med nationellt id-kort. Spara inga skärmbilder eller dokumentuppgifter från provet.
 
 ## ID på plats (testmiljö)
 

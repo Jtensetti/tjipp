@@ -23,12 +23,16 @@ public class PassportReaderTest {
     private static final byte[] OK = {(byte)0x90, 0};
 
     @Test public void manualFieldsMatchIphoneFormat() {
-        assertTrue(PassportReader.valid("a1234<<<<", "740812", "301016"));
-        assertTrue(PassportReader.valid("A42", "740812", "301016"));
-        for (String invalid : new String[]{null, "", "1234567890", "44 55", "4\n", "β", "ß"})
-            assertFalse(PassportReader.valid(invalid, "740812", "301016"));
-        assertFalse(PassportReader.valid("A42", "74081", "301016"));
-        assertFalse(PassportReader.valid("A42", "740812", "30101X"));
+        assertTrue(DocumentType.PASSPORT.validNumber("a1234<<<<"));
+        assertTrue(DocumentType.PASSPORT.validNumber("A42"));
+        for (String invalid : new String[]{null, "", "1234567890", "44 55", "4\n", "β", "ß", "<", "A<B"})
+            assertFalse(DocumentType.PASSPORT.validNumber(invalid));
+        for (String invalid : new String[]{null, "", "A42", "123456", "1234567", "12345678<", "1234567890", "ä12345678"})
+            assertFalse(DocumentType.NATIONAL_ID.validNumber(invalid));
+        assertTrue(DocumentType.validDate("000229"));
+        for (String invalid : new String[]{null, "74081", "30101X", "310229", "310431", "311300"})
+            assertFalse(DocumentType.validDate(invalid));
+        assertThrows(IllegalArgumentException.class, () -> DocumentType.NATIONAL_ID.access("123456", "740812", "301016"));
     }
 
     @Test public void paceRequiresKnownParametersAndNeverSilentlyDowngrades() throws Exception {
@@ -74,10 +78,13 @@ public class PassportReaderTest {
                 }
             }
         }
-        Card card = new Card();
-        assertThrows(Exception.class, () -> PassportDocument.read(card, new BACKey("A42", "740812", "301016")));
-        assertTrue(card.refused);
-        assertFalse(card.isOpen());
+        for (DocumentType type : DocumentType.values()) {
+            Card card = new Card();
+            BACKey access = type.access("XA0000002", "820821", "270101");
+            assertThrows(Exception.class, () -> PassportDocument.read(card, type, access));
+            assertTrue(card.refused);
+            assertFalse(card.isOpen());
+        }
     }
 
     private JSONObject first() throws Exception {

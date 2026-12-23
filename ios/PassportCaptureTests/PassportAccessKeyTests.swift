@@ -2,6 +2,15 @@ import XCTest
 @testable import PassportCapture
 
 final class PassportAccessKeyTests: XCTestCase {
+    func testNationalIDManualEntryRejectsCANFillersAndImpossibleDates() throws {
+        XCTAssertEqual(try PassportAccessKey.encode(documentNumber: "xa0000002", birth: "820821", expiry: "270101", document: .nationalID),
+                       "XA0000002382082152701013")
+        for number in ["123456", "1234567", "59000002<", "XA00000023", "XA0000002\n"] {
+            XCTAssertThrowsError(try PassportAccessKey.encode(documentNumber: number, birth: "820821", expiry: "270101", document: .nationalID))
+        }
+        XCTAssertEqual(PassportAccessKey.invalidField(documentNumber: "XA0000002", birth: "820229", expiry: "270101", document: .nationalID), .birth)
+        XCTAssertEqual(PassportAccessKey.invalidField(documentNumber: "XA0000002", birth: "820821", expiry: "270431", document: .nationalID), .expiry)
+    }
     func testFirstInvalidFieldMatchesNFCValidation() {
         let cases: [(String, String, String, PassportAccessKey.Field?)] = [
             ("", "", "", .number), ("ABC123", "", "", .birth),

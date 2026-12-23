@@ -65,7 +65,7 @@ struct HomeView: View {
                         } else if model.configuration == nil {
                             PrimaryButton(title: "Anslut till servern") { model.settingsPresented = true }
                         } else if model.credential == nil {
-                            PrimaryButton(title: "Registrera med ditt pass", symbol: "person.crop.rectangle.badge.plus") { model.beginRegistration() }
+                            PrimaryButton(title: "Registrera med pass eller nationellt id-kort", symbol: "person.crop.rectangle.badge.plus") { model.beginRegistration() }
                                 .accessibilityIdentifier("home.register").disabled(!model.canResumeRegistration)
                         } else if model.canForgetCredential {
                             PrimaryButton(title: "Förbered ett nytt ID", symbol: "person.crop.rectangle.badge.plus") { model.selectedTab = 3 }
@@ -83,7 +83,7 @@ struct HomeView: View {
                             if model.canOfferRegistration {
                                 Button("Fortsätt registreringen") { model.beginRegistration() }.font(.subheadline)
                                     .accessibilityIdentifier("home.resumeRegistration").disabled(!model.canResumeRegistration)
-                                Text("Om registreringen avbröts kan du fortsätta med samma nyckel. Passet och ansiktskontrollen krävs fortfarande.")
+                                Text("Om registreringen avbröts kan du fortsätta med samma nyckel. Du behöver fortfarande läsa chipet och göra ansiktskontrollen.")
                                     .font(.footnote).foregroundStyle(Palette.muted)
                             }
                         }
@@ -137,15 +137,18 @@ struct IdentityCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(model.snapshot?.identity?.displayName ?? (model.unlocked ? (model.credential != nil ? "Mitt ID" : "Inget ID registrerat") : "Låst")).font(.title2.weight(.medium))
                     if let identity = model.snapshot?.identity {
-                        Text("Född enligt passet · \(identity.birthDateMrz)").font(.caption)
+                        if identity.documentType == .nationalID {
+                            Text("Registrerat med nationellt id-kort").font(.caption)
+                        }
+                        Text("Födelsedatum · \(identity.birthDateMrz)").font(.caption)
                         if let number = identity.passportPersonalNumber {
-                            Text("Identitetsnummer i passet · \(number)").font(.caption).textSelection(.enabled)
-                            Text("Avläst från passets chip. Inte kontrollerat mot folkbokföringen.").font(.caption2)
+                            Text("Identitetsnummer · \(number)").font(.caption).textSelection(.enabled)
+                            Text("Avläst från chipet. Inte kontrollerat mot folkbokföringen.").font(.caption2)
                         }
                     }
                     HStack(spacing: 6) {
                         Image(systemName: model.credentialState == .active ? "checkmark.circle.fill" : "info.circle").accessibilityHidden(true)
-                        Text(model.credentialState?.title ?? (model.unlocked ? (model.credential != nil ? (model.busy ? "Hämtar status…" : "Status inte hämtad") : "Registrera med ditt pass") : "Lås upp för att se status"))
+                        Text(model.credentialState?.title ?? (model.unlocked ? (model.credential != nil ? (model.busy ? "Hämtar status…" : "Status inte hämtad") : "Registrera med pass eller nationellt id-kort") : "Lås upp för att se status"))
                             .font(.caption).fixedSize(horizontal: false, vertical: true)
                     }.foregroundStyle(Palette.ink)
                 }
@@ -296,7 +299,7 @@ struct SecurityCodeView: View {
             } else {
                 TjippSection {
                     Text("Tjänster kan kräva säkerhetskoden för stora åtaganden, till exempel lån eller avtal med höga belopp. Face ID räcker för det vardagliga.")
-                    Text("Koden kontrolleras av Tjipp-servern. Fem fel i rad spärrar den; då måste du registrera ditt ID på nytt med passet.").font(.footnote).foregroundStyle(Palette.muted)
+                    Text("Koden kontrolleras av Tjipp-servern. Efter fem fel i rad spärras den. Då behöver du registrera ditt ID på nytt med pass eller nationellt id-kort.").font(.footnote).foregroundStyle(Palette.muted)
                 }
                 if status?.set == true {
                     TjippSection("Nuvarande kod") { SecurityCodeField(title: "Nuvarande säkerhetskod", code: $current).focused($focusedField, equals: .current) }
@@ -628,7 +631,7 @@ struct EnrollmentView: View {
                     HStack(spacing: 6) {
                         ForEach(0..<4) { index in Capsule().fill(index <= flow.phase ? Palette.ink : Palette.ink.opacity(0.12)).frame(height: 4) }
                     }.accessibilityLabel("Steg \(flow.phase+1) av 4")
-                    Text(flow.failed ? "Kontrollen stannade" : flow.busy || flow.completed ? flow.stepTitle : "Registrera med pass")
+                    Text(flow.failed ? "Kontrollen stannade" : flow.busy || flow.completed ? flow.stepTitle : "Pass eller nationellt id-kort")
                         .font(TjippLayout.title)
                     if !flow.busy && !flow.completed && !flow.failed {
                         if let notice = flow.noticeText {
@@ -637,7 +640,7 @@ struct EnrollmentView: View {
                                 .accessibilityIdentifier("enrollment.terms")
                             Toggle("Jag samtycker uttryckligen till den beskrivna biometriska identitetskontrollen", isOn: $flow.biometricsAccepted)
                                 .accessibilityIdentifier("enrollment.biometrics")
-                            Text("Du kan avstå och stänga registreringen. Dina val och textversionen sparas före passkontrollen. Du hittar kvittot och kan återkalla samtycket under Inställningar → Dina samtycken.")
+                            Text("Du kan avstå och stänga registreringen. Dina val och textversionen sparas före chipkontrollen. Du hittar kvittot och kan återkalla samtycket under Inställningar → Dina samtycken.")
                                 .font(.footnote).foregroundStyle(Palette.muted)
                         } else if flow.loadingNotice {
                             ProgressView("Hämtar information inför registrering")
@@ -645,45 +648,7 @@ struct EnrollmentView: View {
                             Button("Hämta information inför registrering") { Task { await flow.loadNotice() } }
                         }
                         if flow.noticeText != nil && flow.termsAccepted && flow.biometricsAccepted {
-                        if flow.notice?.meetingPortraitAvailable == true {
-                            TjippSection {
-                                Toggle("Spara passbilden för id-kontroller på plats", isOn: $flow.meetingPortrait)
-                                    .accessibilityIdentifier("enrollment.meetingPortrait")
-                                Text("Frivilligt. Tjipp sparar då originalbilden från chipet oförändrad och krypterad på servern. Du godkänner varje delning på plats. Bilden tas bort när du raderar den under Inställningar, när ditt ID spärras eller när profilen raderas. Du kan använda ditt ID som vanligt utan att välja detta.")
-                                    .font(.footnote).foregroundStyle(Palette.muted)
-                            }
-                        }
-                        Text("Du börjar med passuppgifterna. Sedan läser vi chipet och tar tre ansiktsbilder.").font(.subheadline).foregroundStyle(Palette.muted)
-                        DisclosureGroup("Förbered dig innan du börjar") {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("1. Ha ditt svenska pass och din iPhone redo. Andra utfärdarländer är ännu inte verifierade i piloten.")
-                                Text("2. Använd stabilt internet. Den publika betan behöver ingen VPN.")
-                                Text("3. Lägg passet plant. Telefonens överkant ska hållas mot passet vid två läsningar.")
-                                Text("4. Sitt eller stå bekvämt med jämnt ljus. Du kan stödja telefonen när du tar ansiktsbilder.")
-                                Button("Prova kameran först – utan att skicka bilder") { focusedField = nil; cameraPractice = true }
-                                    .accessibilityIdentifier("enrollment.cameraPractice")
-                            }.font(.subheadline).padding(.top, 8)
-                        }
-                        PrimaryButton(title: "Skanna passuppgifter", symbol: "doc.viewfinder") { focusedField = nil; scanPassport = true }
-                        if scanned { Label("Uppgifterna är inlästa. Kontrollera dem mot passet.", systemImage: "checkmark.circle.fill").font(.subheadline) }
-                        Text("Du kan också fylla i eller rätta uppgifterna nedan. Chipet läses i två omgångar: först passuppgifterna, sedan chipets äkthet.").font(.footnote).foregroundStyle(Palette.muted)
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Passnummer").font(.headline)
-                            TextField("Som det står i passet", text: $flow.documentNumber).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                                .accessibilityLabel("Passnummer").accessibilityIdentifier("enrollment.number").focused($focusedField, equals: .number)
-                            Text("Födelsedatum").font(.headline)
-                            TextField("Sex siffror, till exempel 900516", text: $flow.birth).keyboardType(.numberPad)
-                                .accessibilityLabel("Födelsedatum, år månad dag med sex siffror").accessibilityIdentifier("enrollment.birth").focused($focusedField, equals: .birth)
-                            Text("Passet är giltigt till").font(.headline)
-                            TextField("Sex siffror, till exempel 300516", text: $flow.expiry).keyboardType(.numberPad)
-                                .accessibilityLabel("Passets sista giltighetsdag, år månad dag med sex siffror").accessibilityIdentifier("enrollment.expiry").focused($focusedField, equals: .expiry)
-                            Text("Skriv år, månad och dag med två siffror vardera. Exempel: 16 maj 2030 blir 300516.").font(.footnote).foregroundStyle(Palette.muted)
-                            if let inputIssue {
-                                Label(inputIssue.instruction, systemImage: "exclamationmark.circle").font(.subheadline)
-                                    .accessibilityIdentifier("enrollment.inputIssue")
-                            }
-                        }.textFieldStyle(TjippFieldStyle())
-                        DisclosureGroup("Så håller du telefonen mot passet") { PassportPlacementView().padding(.top, 12) }
+                            documentEntry
                         }
                     }
                     if flow.cameraVisible {
@@ -692,10 +657,10 @@ struct EnrollmentView: View {
                         CaptureIntroduction()
                         PrimaryButton(title: "Börja", symbol: "person.crop.rectangle") { flow.startCamera() }
                     } else if flow.busy {
-                        if flow.phase == 1 { PassportPlacementView() }
+                        if flow.phase == 1 { PassportPlacementView(document: flow.documentType) }
                         ProgressView().frame(maxWidth: .infinity)
                     }
-                    if flow.passportRead && !flow.completed { Label("Passets uppgifter är lästa", systemImage: "checkmark.circle.fill").font(.subheadline) }
+                    if flow.passportRead && !flow.completed { Label("Uppgifterna i chipet är lästa", systemImage: "checkmark.circle.fill").font(.subheadline) }
                     if flow.failed { PrimaryButton(title: "Börja om", symbol: "arrow.clockwise") { scanned = false; flow.retry() } }
                     if flow.completed { Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Palette.ink) }
                     if !flow.status.isEmpty { Text(flow.status).font(.subheadline).accessibilityAddTraits(.updatesFrequently) }
@@ -707,11 +672,11 @@ struct EnrollmentView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !flow.busy && !flow.completed && !flow.failed && flow.noticeText != nil && flow.termsAccepted && flow.biometricsAccepted {
                         BottomActionBar {
-                            PrimaryButton(title: "Läs passet", symbol: "wave.3.right") {
-                                inputIssue = PassportAccessKey.invalidField(documentNumber: flow.documentNumber, birth: flow.birth, expiry: flow.expiry)
+                            PrimaryButton(title: "Läs \(flow.documentType.noun)", symbol: "wave.3.right") {
+                                inputIssue = flow.inputIssue
                                 if let inputIssue {
                                     focusedField = inputIssue
-                                    if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: inputIssue.instruction) }
+                                    if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: inputIssue.instruction(for: flow.documentType)) }
                                 } else { focusedField = nil; scanned = false; flow.start() }
                             }.accessibilityIdentifier("enrollment.read")
                         }
@@ -726,7 +691,8 @@ struct EnrollmentView: View {
                     }
                 }
                 .sheet(isPresented: $scanPassport) {
-                    PassportScanView { value in
+                    PassportScanView(document: flow.documentType) { value in
+                        guard value.document == flow.documentType else { return }
                         flow.documentNumber = value.documentNumber; flow.birth = value.birth; flow.expiry = value.expiry
                         scanned = true; inputIssue = nil
                     }
@@ -735,18 +701,72 @@ struct EnrollmentView: View {
                 .onDisappear { flow.cancel() }
         }
     }
+
+    @ViewBuilder private var documentEntry: some View {
+        let document = flow.documentType
+        Picker("Välj svensk id-handling", selection: $flow.documentType) {
+            Text("Pass").tag(EnrollmentDocument.passport)
+            Text("Nationellt id-kort").tag(EnrollmentDocument.nationalID)
+        }.pickerStyle(.segmented).accessibilityIdentifier("enrollment.documentType")
+            .onChange(of: flow.documentType) { _ in
+                focusedField = nil; scanned = false; inputIssue = nil
+            }
+        if document == .nationalID {
+            Text("Använd ett svenskt nationellt id-kort från Polisen. Fotot i chipet används bara för att kontrollera din identitet. Det sparas inte i Mitt ID och kan inte delas vid id-kontroll på plats.")
+                .font(.subheadline).foregroundStyle(Palette.muted)
+                .accessibilityIdentifier("enrollment.idCardPrivacy")
+        } else if flow.notice?.meetingPortraitAvailable == true {
+            TjippSection {
+                Toggle("Spara passbilden för id-kontroller på plats", isOn: $flow.meetingPortrait)
+                    .accessibilityIdentifier("enrollment.meetingPortrait")
+                Text("Frivilligt. Tjipp sparar då originalbilden från chipet oförändrad och krypterad på servern. Du godkänner varje delning på plats. Bilden tas bort när du raderar den under Inställningar, när ditt ID spärras eller när profilen raderas. Du kan använda ditt ID som vanligt utan att välja detta.")
+                    .font(.footnote).foregroundStyle(Palette.muted)
+            }
+        }
+        Text("Skanna kodraderna eller skriv in uppgifterna själv. Sedan läser vi chipet och tar tre ansiktsbilder.").font(.subheadline).foregroundStyle(Palette.muted)
+        DisclosureGroup("Förbered dig innan du börjar") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("1. Ha \(document.noun) och din iPhone redo.")
+                Text("2. Se till att du har en stabil internetanslutning.")
+                Text("3. Lägg \(document.noun) plant. Håll telefonens överkant mot det vid båda läsningarna.")
+                Text("4. Sitt eller stå bekvämt med jämnt ljus. Du kan stödja telefonen när du tar ansiktsbilder.")
+                Button("Prova kameran först – utan att skicka bilder") { focusedField = nil; cameraPractice = true }
+                    .accessibilityIdentifier("enrollment.cameraPractice")
+            }.font(.subheadline).padding(.top, 8)
+        }
+        PrimaryButton(title: document == .nationalID ? "Skanna id-kortets baksida" : "Skanna passuppgifter", symbol: "doc.viewfinder") { focusedField = nil; scanPassport = true }
+        if scanned { Label("Uppgifterna är inlästa. Kontrollera dem mot \(document.noun).", systemImage: "checkmark.circle.fill").font(.subheadline) }
+        Text("Du kan rätta uppgifterna nedan. Telefonen läser först uppgifterna i chipet. Vid den andra läsningen kontrollerar servern att chipet är äkta.").font(.footnote).foregroundStyle(Palette.muted)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(document.numberLabel).font(.headline)
+            TextField(document == .nationalID ? "Numret på framsidan" : "Som det står i passet", text: $flow.documentNumber).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                .accessibilityLabel(document.numberLabel).accessibilityIdentifier("enrollment.number").focused($focusedField, equals: .number)
+            Text("Födelsedatum").font(.headline)
+            TextField("Sex siffror, till exempel 900516", text: $flow.birth).keyboardType(.numberPad)
+                .accessibilityLabel("Födelsedatum, år månad dag med sex siffror").accessibilityIdentifier("enrollment.birth").focused($focusedField, equals: .birth)
+            Text("Giltigt till").font(.headline)
+            TextField("Sex siffror, till exempel 300516", text: $flow.expiry).keyboardType(.numberPad)
+                .accessibilityLabel("Sista giltighetsdag, år månad dag med sex siffror").accessibilityIdentifier("enrollment.expiry").focused($focusedField, equals: .expiry)
+            Text("Skriv år, månad och dag med två siffror vardera. Exempel: 16 maj 2030 blir 300516.").font(.footnote).foregroundStyle(Palette.muted)
+            if let inputIssue {
+                Label(inputIssue.instruction(for: document), systemImage: "exclamationmark.circle").font(.subheadline)
+                    .accessibilityIdentifier("enrollment.inputIssue")
+            }
+        }.textFieldStyle(TjippFieldStyle())
+        DisclosureGroup("Så håller du telefonen mot \(document.noun)") { PassportPlacementView(document: document).padding(.top, 12) }
+    }
 }
 struct GuideView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         TjippPage(title: "Så fungerar det", showsBrand: false) {
-            TjippSection("Innan du börjar") { Text("Du behöver ett svenskt pass, en kompatibel iPhone och stabil internetanslutning. Den publika betan ansluter automatiskt utan VPN. Du kan prova ansiktskameran under Inställningar utan att skicka bilder.") }
-            TjippSection("Registrera en gång") { Text("Skanna passuppgifterna eller skriv in dem. Läs chipet i två omgångar och följ kamerans instruktioner. I den automatiska betan aktiveras ditt test-ID när kontrollerna är godkända, utan e-post. I andra testmiljöer kan operatörens aktivering behövas. Du behöver inte läsa passet vid varje inloggning.") }
+            TjippSection("Innan du börjar") { Text("Du behöver ett svenskt pass eller ett nationellt id-kort från Polisen, en kompatibel iPhone och stabil internetanslutning. Du kan prova ansiktskameran under Inställningar utan att skicka bilder.") }
+            TjippSection("Registrera en gång") { Text("Skanna passets fotosida eller id-kortets baksida. Du kan också skriva in uppgifterna själv. Läs chipet i två omgångar och följ kamerans instruktioner. I den automatiska betan aktiveras ditt test-ID när kontrollerna är godkända, utan e-post. I andra testmiljöer kan operatörens aktivering behövas. Du behöver bara läsa chipet när du registrerar dig.") }
             TjippSection("Legitimera") { Text("Starta inloggningen hos testtjänsten. Skanna QR-koden, kontrollera tjänst och kod och godkänn i appen.") }
             TjippSection("ID på plats") { Text("Tryck på kortet under Mitt ID. Låt kontrollanten skanna QR-koden. Kontrollera mottagaren och jämför koden på båda skärmarna innan du delar. Kontrollanten ska jämföra bilden på sin egen skärm med dig. Du kan alltid avstå och visa fysisk legitimation.") }
             TjippSection("På samma telefon") { Text("Om tjänstens sida går att öppna på telefonen, välj Öppna Tjipp där. Du behöver inte skanna din egen skärm. Pilotens nuvarande testsida öppnas på Macen och används med QR-kod.") }
-            TjippSection("Om du blir avbruten") { Text("Appen låses när du lämnar den. Lås upp igen och hämta status. Om du redan godkänt, kontrollera Aktivitet innan du börjar om. En utgången QR-kod kräver en ny inloggning, inte en ny passregistrering.") }
-            TjippSection("Behöver du hjälp?") { Text("En hjälpare kan förklara stegen, men du ska själv kontrollera mottagaren och godkänna. Dela inte din enhetskod. Om pass- eller kamerakontrollen inte fungerar för dig, avbryt och kontakta den som ordnade pilottestet. Någon alternativ registreringsmetod finns ännu inte.") }
+            TjippSection("Om du blir avbruten") { Text("Appen låses när du lämnar den. Lås upp igen och hämta status. Om du redan godkänt, kontrollera Aktivitet innan du börjar om. En utgången QR-kod kräver en ny inloggning, inte en ny registrering.") }
+            TjippSection("Behöver du hjälp?") { Text("En hjälpare kan förklara stegen, men du ska själv kontrollera mottagaren och godkänna. Dela inte din enhetskod. Om chip- eller kamerakontrollen inte fungerar för dig, avbryt och kontakta den som ordnade pilottestet. Någon alternativ registreringsmetod finns ännu inte.") }
             TjippSection("Spärra") { Text("Du spärrar ditt ID under Inställningar. Spärren är permanent.") }
             TjippSection("Om Tjipp") { Text("Appen är under utveckling och är inte en godkänd e-legitimation.") }
         }.navigationTitle("Så fungerar det").navigationBarTitleDisplayMode(.inline)
@@ -763,15 +783,15 @@ struct RecoveryView: View {
                     Link("Öppna spärrsidan", destination: endpoint)
                 }
             }
-            TjippSection("Ny telefon") { Text("Installera appen och registrera dig på nytt med passet. Appen visar när ditt test-ID är aktiverat. Nyckeln kan inte flyttas mellan telefoner eller återställas från en säkerhetskopia.") }
+            TjippSection("Ny telefon") { Text("Installera appen och registrera dig på nytt med pass eller nationellt id-kort. Appen visar när ditt test-ID är aktiverat. Nyckeln kan inte flyttas mellan telefoner eller återställas från en säkerhetskopia.") }
         }.navigationTitle("Förlorad telefon")
     }
 }
 struct PrivacyView: View {
     var body: some View {
         TjippPage(title: "Integritet", showsBrand: false) {
-            TjippSection("På telefonen") { Text("Serveradress, eventuell kopplingskod och din separata spärrkod lagras i nyckelringen. ID-nyckeln skyddas av telefonen. Appen sparar inte passuppgifter eller bilder.") }
-            TjippSection("På servern") { Text("Chipdata och kamerabilder behandlas i minnet. Registret sparar namn, födelsedatum, nationalitet, passets utfärdarland, giltighet, foto och eventuellt personnummer från chipet krypterat samt publik nyckel, status och händelser. Operatören ansvarar för lagringstiderna och kan aktivera eller spärra ditt ID.") }
+            TjippSection("På telefonen") { Text("Serveradress, eventuell kopplingskod och din separata spärrkod lagras i nyckelringen. ID-nyckeln skyddas av telefonen. Appen sparar inte id-handlingens uppgifter eller bilder.") }
+            TjippSection("På servern") { Text("Chipdata och kamerabilder behandlas i minnet. Registret sparar namn, födelsedatum, nationalitet, utfärdarland, giltighet och eventuellt personnummer från chipet krypterat samt publik nyckel, status och händelser. För pass sparas även ett foto. Fotot från nationellt id-kort används bara för identitetskontrollen. Operatören ansvarar för lagringstiderna och kan aktivera eller spärra ditt ID.") }
             TjippSection("När du legitimerar dig") { Text("Appen visar vilken tjänst du loggar in hos och vilka uppgifter du delar. En spärrad nyckel kan inte användas igen.") }
             TjippSection("Vid ett möte") { Text("QR-koden innehåller en tillfällig referens. Kontrollanten får ditt namn och originalbilden först när du godkänt delningen. Du kan radera originalbilden under Inställningar → Personuppgifter.") }
             TjippSection("Godkännande") { Text("Du bekräftar med Face ID, Touch ID eller enhetskod. När en tjänst kräver det anger du även din säkerhetskod. Den kontrolleras av Tjipp-servern och sparas där bara som en kontrollsumma, aldrig i klartext. Spärr kräver aldrig kod. Appen låses när du lämnar den.") }
@@ -783,7 +803,7 @@ struct PrivacyView: View {
 struct CameraCheckView: View {
     @StateObject private var camera = CaptureCamera()
     @State private var running = false
-    @State private var status = "Prova kameran utan att läsa passet. Bilderna används bara i detta lokala prov och sparas eller skickas inte."
+    @State private var status = "Prova kameran utan att läsa chipet. Bilderna används bara i detta lokala prov och sparas eller skickas inte."
     @State private var task: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {

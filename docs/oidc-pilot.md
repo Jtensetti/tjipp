@@ -23,7 +23,8 @@ sådan nivå i testvyn avslås. Denna avgränsade integration är inte ett
 påstående om fullständig Sweden Connect-profilöverensstämmelse.
 
 Testsidan begär samma privata identitetsattribut som SAML: interna
-identitetsreferenser, namn, födelsedatum från MRZ och passporträtt.
+identitetsreferenser, namn och födelsedatum från MRZ. Passfoto är valfritt
+och saknas alltid när registreringen gjordes med nationellt id-kort.
 Godkännandet i appen anger detta syfte. Attribut finns endast i kortlivade
 serversessioner och överförs via verifierad TLS; inga token eller bilder
 ska skrivas till åtkomstlogg eller webbläsarens lokala lagring. Ytterligare

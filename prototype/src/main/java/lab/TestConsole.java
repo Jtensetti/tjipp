@@ -62,7 +62,7 @@ final class TestConsole {
     }
   }
   static final List<Case> CASES = List.of(
-      new Case("login", "Legitimering", "Grundinloggning", "Signerad AuthnRequest med ForceAuthn och exakt autentiseringskontext. Svaret ska vara signerat och krypterat, bundet till begäran och innehålla alla begärda attribut men inga andra.",
+      new Case("login", "Legitimering", "Grundinloggning", "Signerad AuthnRequest med ForceAuthn och exakt autentiseringskontext. Svaret ska vara signerat och krypterat, bundet till begäran och innehålla alla obligatoriska attribut. Passfoto är valfritt.",
           "Deployment Profile §§5.3–6.2", "Skanna QR-koden och godkänn i appen.", Entity.SERVICE, Request.LOGIN, null, null),
       new Case("login-pin", "Legitimering", "Inloggning med säkerhetskod", "Tjänsten begär nivån med säkerhetskod, som BankID:s krav på säkerhetskod. Appen ska kräva koden utöver Face ID, och svaret ska intyga den nivån.",
           "Egen kontext https://idp.folkidentitet.se/ns/loa/passport-native-pin/v1; DP §5.4.4", "Skriv din säkerhetskod i appen och godkänn med Face ID.", Entity.SERVICE, Request.LOGIN_PIN, null, null),
@@ -306,7 +306,7 @@ final class TestConsole {
       PhoneIdentity person = null;
       try { person = PhoneIdentity.fromAttributes(identityAttributes); }
       catch (IllegalArgumentException e) { /* reported below */ }
-      checks.add(new Check("Alla begärda attribut och inga andra", person != null, identityAttributes.size() + " identitetsattribut"));
+      checks.add(new Check("Alla obligatoriska attribut och inga oönskade attribut", person != null, identityAttributes.size() + " identitetsattribut"));
       if (person != null) {
         checks.add(new Check("Ditt ID är aktivt i registret just nu", phone.active(person), "Spärr eller utgång stoppar resultatet"));
         facts.add(new String[]{"Namn", person.displayName()});

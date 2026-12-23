@@ -8,7 +8,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.IOException;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,16 +26,9 @@ final class PassportReader {
 
     PassportReader(Activity host) { this.host = host; }
 
-    static boolean valid(String number, String birth, String expiry) {
-        return number != null && number.matches("[A-Za-z0-9<]{1,9}")
-            && birth != null && birth.matches("[0-9]{6}")
-            && expiry != null && expiry.matches("[0-9]{6}");
-    }
-
-    JSONObject read(String number, String birth, String expiry) throws Exception {
-        if (!valid(number, birth, expiry)) throw new IllegalArgumentException("Passuppgifter");
-        BACKey access = new BACKey(number.toUpperCase(Locale.ROOT), birth, expiry);
-        return scan((scan, chip) -> PassportDocument.read(new IsoDepCardService(chip), access));
+    JSONObject read(DocumentType type, String number, String birth, String expiry) throws Exception {
+        BACKey access = type.access(number, birth, expiry);
+        return scan((scan, chip) -> PassportDocument.read(new IsoDepCardService(chip), type, access));
     }
 
     JSONObject relay(JSONObject initial, Step step) throws Exception {

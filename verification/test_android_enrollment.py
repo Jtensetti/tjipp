@@ -119,6 +119,17 @@ class AndroidEnrollmentTests(unittest.TestCase):
             'signature':sign(self.key,base64.b64decode(challenge['signingInput']))})
         self.assertEqual('PENDING_REVIEW',snapshot['state'])
 
+    def test_android_card_uses_authenticated_photo_only_during_enrollment(self):
+        card = synthetic_document()
+        card.identity.update(documentType='SWEDISH_NATIONAL_ID', issuingState='SWE', nationality='SWE')
+        self.passport.return_value = card
+        ident = self.enroll()
+        self.biometry.assert_called_once_with(card.portrait, [b'a', b'b', b'c'])
+        snapshot = self.holder(ident, 'snapshot')
+        self.assertEqual('PENDING_REVIEW', snapshot['state'])
+        self.assertEqual('SWEDISH_NATIONAL_ID', snapshot['identity']['documentType'])
+        self.assertNotIn('portraitJpeg', snapshot['identity'])
+
     def enroll(self):
         accepted = self.post('/native/consent', self.consent())
         document = {'id':self.ident,'nonce':accepted['nonce'],'devicePublicKey':spki(self.key),

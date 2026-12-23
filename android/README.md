@@ -3,10 +3,11 @@
 En app, `se.folkidentitet.tjipp`, utan Google-tjänster. Samma bygge går till
 F-Droid, Obtainium och senare Play.
 
-- **Registrering:** samtycke, telefonens hårdvarunyckel med attestering, passets
-  chip via NFC (läses två gånger) och tre ansiktsbilder. Slutar i `PENDING_REVIEW`;
-  ID:t aktiveras manuellt, som på iPhone.
-- **Mitt ID:** status, passfoto och namn, aktivitet.
+- **Registrering:** samtycke, telefonens hårdvarunyckel med attestering, två
+  NFC-läsningar av svenskt pass eller nationellt id-kort från Polisen och tre
+  ansiktsbilder. Slutar i `PENDING_REVIEW`. ID:t aktiveras manuellt som på iPhone.
+- **Mitt ID:** status, namn och aktivitet. Passprofiler visar även passfoto.
+  Id-kortets porträtt används bara för identitetskontrollen.
 - **Legitimera och skriv under:** öppnas via `openid://request/<id>` (QR-kod med
   telefonens kamera eller länk). Kontrollkod, text att skriva under och vid behov
   säkerhetskod. Varje godkännande kräver biometri.
@@ -79,13 +80,26 @@ bygger från källkoden och publicerar vår signerade APK om bygget är identisk
 
 NFC, Keystore, biometri och kamera måste provas på en riktig telefon.
 
-## Passläsning
+## Chipläsning
 
-PACE (ECDH-GM, AES, parametrar 12–18) med uppgifterna från passets maskinläsbara
-zon; ingen reserv till BAC. JMRTD läser SOD, DG1, DG14 och DG2 som skickas
-oförändrade till servern. Därefter styr servern chipautentiseringen; appen
-godtar bara de kommandon `ChipSession` tillåter. Varje steg väntar högst 45
-sekunder på kontakt och avbryts efter 70.
+Välj pass (TD3) eller nationellt id-kort (TD1) och skriv in handlingens nummer,
+födelsedatum och sista giltighetsdag. Kortnumret har åtta eller nio tecken.
+Appen behöver varken personnumret eller CAN-koden för att öppna chipet.
+
+JMRTD använder uppgifterna för PACE (ECDH-GM, AES, parametrar 12–18) utan
+reserv till BAC. Appen kontrollerar att DG1 stämmer med valet och inmatningen.
+För svenska id-kort kontrolleras även de fyra kontrollsiffrorna i TD1.
+SOD, DG1, DG14 och DG2 skickas oförändrade. Servern avgör handlingstypen utifrån
+signerad DG1 och styr chipautentiseringen vid andra läsningen. Appen godtar
+bara de kommandon `ChipSession` tillåter. Varje steg väntar högst 45 sekunder
+på kontakt och avbryts efter 70.
+
+Testa båda läsningarna på fysisk telefon med båda handlingstyperna före release.
+Kontrollera att byte av handling mellan läsningarna avvisas, att passprofilen
+fortfarande visar foto och att kortprofilen fungerar utan porträtt även efter
+aktivering. Testerna i `DocumentTypeTest` täcker DG1 med data från svenska
+provkort ([2021](https://www.consilium.europa.eu/prado/sv/SWE-BO-03002/index.html)
+och [2022](https://www.consilium.europa.eu/prado/sv/SWE-BO-04001/index.html)).
 
 ## Licenser
 

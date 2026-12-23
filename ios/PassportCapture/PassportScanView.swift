@@ -7,9 +7,17 @@ import CoreImage
 struct PassportScanView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var authorized = false
-    @State private var message = "Placera hela passets porträttsida i ramen"
+    @State private var message: String
     @State private var captured = false
+    let document: EnrollmentDocument
     let onRead: (PassportMRZ) -> Void
+
+    init(document: EnrollmentDocument, onRead: @escaping (PassportMRZ) -> Void) {
+        self.document = document
+        self.onRead = onRead
+        _message = State(initialValue: document == .nationalID
+            ? "Placera hela id-kortets baksida i ramen" : "Placera hela passets porträttsida i ramen")
+    }
 
     var body: some View {
         NavigationStack {
@@ -17,15 +25,15 @@ struct PassportScanView: View {
                 VStack(spacing: 20) {
                     if authorized && DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
                         GeometryReader { geometry in
-                            let frame = PassportPageFrame.rect(in: geometry.size)
+                            let frame = PassportPageFrame.rect(in: geometry.size, document: document)
                             ZStack {
-                                MRZCamera(pageFrame: frame, onRead: { value in onRead(value); dismiss() }, onGuidance: { text, ready in
+                                MRZCamera(pageFrame: frame, document: document, onRead: { value in onRead(value); dismiss() }, onGuidance: { text, ready in
                                     message = text; captured = ready
                                 }, onFailure: {
                                     message = "Kameraläsningen är inte tillgänglig. Stäng och fyll i uppgifterna manuellt."
                                     authorized = false
                                 })
-                                PassportGuideOverlay(captured: captured)
+                                PassportGuideOverlay(captured: captured, document: document)
                             }
                         }.frame(height: 400).clipShape(RoundedRectangle(cornerRadius: 24))
                     } else {
@@ -33,14 +41,14 @@ struct PassportScanView: View {
                     }
                     Text(message).font(.headline).multilineTextAlignment(.center)
                         .accessibilityIdentifier("passport.instruction")
-                    Text("Fotograferas automatiskt när hela sidan och kodraderna kan läsas. Håll passet plant och undvik reflexer.")
+                    Text("Bilden tas automatiskt när kodraderna kan läsas. Håll \(document.noun) plant och undvik reflexer.")
                         .font(.subheadline).multilineTextAlignment(.center)
                     Text("Bilden används bara på telefonen för att läsa uppgifterna. Den sparas eller skickas inte.")
                         .font(.footnote).foregroundStyle(Palette.muted)
                 }.padding(20)
             }
             .tjippScreen()
-            .navigationTitle("Skanna passuppgifter").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(document == .nationalID ? "Skanna id-kort" : "Skanna passuppgifter").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { dismiss() } } }
             .task {
                 let allowed = await AVCaptureDevice.requestAccess(for: .video)
@@ -58,18 +66,20 @@ struct PassportScanView: View {
 }
 
 enum PassportPageFrame {
-    static func rect(in size: CGSize) -> CGRect {
-        let width = min(size.width * 0.90, size.height * 0.76 * 1.42)
-        let height = width / 1.42
+    static func rect(in size: CGSize, document: EnrollmentDocument = .passport) -> CGRect {
+        let aspect: CGFloat = document == .nationalID ? 85.6 / 53.98 : 1.42
+        let width = min(size.width * 0.90, size.height * 0.76 * aspect)
+        let height = width / aspect
         return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
     }
 }
 
 struct PassportGuideOverlay: View {
     var captured = false
+    var document: EnrollmentDocument = .passport
     var body: some View {
         GeometryReader { geometry in
-            let frame = PassportPageFrame.rect(in: geometry.size)
+            let frame = PassportPageFrame.rect(in: geometry.size, document: document)
             ZStack {
                 Path { path in
                     path.addRect(CGRect(origin: .zero, size: geometry.size))
@@ -79,17 +89,19 @@ struct PassportGuideOverlay: View {
                     .frame(width: frame.width, height: frame.height).position(x: frame.midX, y: frame.midY)
                 RoundedRectangle(cornerRadius: 12).stroke(captured ? .green : .white, lineWidth: 3)
                     .frame(width: frame.width, height: frame.height).position(x: frame.midX, y: frame.midY)
-                Image(systemName: "person.crop.rectangle").resizable().scaledToFit()
-                    .frame(width: frame.width * 0.23, height: frame.height * 0.48)
-                    .position(x: frame.minX + frame.width * 0.18, y: frame.minY + frame.height * 0.36)
-                    .foregroundStyle(.white.opacity(0.6))
-                VStack(spacing: 5) {
-                    ForEach(0..<2) { _ in
+                if document == .passport {
+                    Image(systemName: "person.crop.rectangle").resizable().scaledToFit()
+                        .frame(width: frame.width * 0.23, height: frame.height * 0.48)
+                        .position(x: frame.minX + frame.width * 0.18, y: frame.minY + frame.height * 0.36)
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                VStack(spacing: 2) {
+                    ForEach(0..<(document == .nationalID ? 3 : 2), id: \.self) { _ in
                         Text(String(repeating: "‹", count: 27)).font(.system(size: 14, weight: .bold, design: .monospaced))
                             .lineLimit(1).minimumScaleFactor(0.5)
                     }
-                }.frame(width: frame.width * 0.90, height: frame.height * 0.2)
-                    .position(x: frame.midX, y: frame.minY + frame.height * 0.83).foregroundStyle(.white.opacity(0.7))
+                }.frame(width: frame.width * 0.90, height: frame.height * (document == .nationalID ? 0.30 : 0.20))
+                    .position(x: frame.midX, y: frame.minY + frame.height * (document == .nationalID ? 0.79 : 0.83)).foregroundStyle(.white.opacity(0.7))
                 Label(captured ? "Bilden är tagen" : "Automatisk fotografering", systemImage: captured ? "checkmark.circle.fill" : "camera.fill")
                     .font(.caption.weight(.semibold)).padding(10).background(.black.opacity(0.7), in: Capsule())
                     .foregroundStyle(.white).position(x: geometry.size.width / 2, y: 30)
@@ -100,10 +112,11 @@ struct PassportGuideOverlay: View {
 
 private struct MRZCamera: UIViewControllerRepresentable {
     let pageFrame: CGRect
+    let document: EnrollmentDocument
     let onRead: (PassportMRZ) -> Void
     let onGuidance: (String, Bool) -> Void
     let onFailure: () -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(onRead: onRead, onGuidance: onGuidance, onFailure: onFailure) }
+    func makeCoordinator() -> Coordinator { Coordinator(document: document, onRead: onRead, onGuidance: onGuidance, onFailure: onFailure) }
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(recognizedDataTypes: [.text(languages: ["en-US"])],
             qualityLevel: .accurate, recognizesMultipleItems: true, isHighFrameRateTrackingEnabled: false,
@@ -123,11 +136,12 @@ private struct MRZCamera: UIViewControllerRepresentable {
         var finished = false
         var candidate: PassportMRZ?
         var task: Task<Void, Never>?
+        let document: EnrollmentDocument
         let onRead: (PassportMRZ) -> Void
         let onGuidance: (String, Bool) -> Void
         let onFailure: () -> Void
-        init(onRead: @escaping (PassportMRZ) -> Void, onGuidance: @escaping (String, Bool) -> Void, onFailure: @escaping () -> Void) {
-            self.onRead = onRead; self.onGuidance = onGuidance; self.onFailure = onFailure
+        init(document: EnrollmentDocument, onRead: @escaping (PassportMRZ) -> Void, onGuidance: @escaping (String, Bool) -> Void, onFailure: @escaping () -> Void) {
+            self.document = document; self.onRead = onRead; self.onGuidance = onGuidance; self.onFailure = onFailure
         }
         func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) { read(allItems) }
         func dataScanner(_ scanner: DataScannerViewController, didUpdate updatedItems: [RecognizedItem], allItems: [RecognizedItem]) { read(allItems) }
@@ -137,9 +151,10 @@ private struct MRZCamera: UIViewControllerRepresentable {
         }
         private func read(_ items: [RecognizedItem]) {
             guard !finished else { return }
-            candidate = PassportMRZ.parse(items.compactMap { item -> String? in
+            let read = PassportMRZ.parse(items.compactMap { item -> String? in
                 if case .text(let value) = item { return value.transcript }; return nil
             }.joined(separator: "\n"))
+            candidate = read?.document == document ? read : nil
         }
         func start(_ scanner: DataScannerViewController) {
             task = Task { [weak self, weak scanner] in
@@ -196,7 +211,9 @@ enum PassportPhotoAssessment {
                     && b.width > 0.45 && (1.1...1.85).contains(aspect)
             }
             guard let page = pages.max(by: { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height }) else {
-                return "Visa hela porträttsidan, med lite luft runt kanterna"
+                return expected.document == .nationalID
+                    ? "Visa hela id-kortets baksida med lite luft runt kanterna"
+                    : "Visa hela porträttsidan med lite luft runt kanterna"
             }
             let ci = CIImage(cgImage: image)
             func vector(_ point: CGPoint) -> CIVector { CIVector(x: point.x * ci.extent.width, y: point.y * ci.extent.height) }
@@ -208,11 +225,12 @@ enum PassportPhotoAssessment {
             text.recognitionLevel = .accurate; text.usesLanguageCorrection = false; text.recognitionLanguages = ["en-US"]
             try VNImageRequestHandler(cgImage: crop, options: [:]).perform([text])
             let lines = (text.results ?? []).compactMap { observation -> String? in
-                guard observation.boundingBox.midY < 0.35, let value = observation.topCandidates(1).first, value.confidence >= 0.75 else { return nil }
+                guard observation.boundingBox.midY < (expected.document == .nationalID ? 0.42 : 0.35),
+                      let value = observation.topCandidates(1).first, value.confidence >= 0.75 else { return nil }
                 return value.string
             }.joined(separator: "\n")
             guard PassportMRZ.parse(lines) == expected else { return "Håll stilla och undvik reflexer över kodraderna" }
             return nil
-        } catch { return "Bilden kunde inte läsas. Håll passet plant och försök igen" }
+        } catch { return "Bilden kunde inte läsas. Håll \(expected.document.noun) plant och försök igen" }
     }
 }
