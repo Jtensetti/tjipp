@@ -29,6 +29,24 @@ final class MeetingCardTests: XCTestCase {
         let decoded = detector.features(in: CIImage(cgImage: pixels)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
         XCTAssertEqual(decoded, [payload])
     }
+    @MainActor func testScannerAcceptsServicePixelsButNotAnInPersonCodeForTheSameID() throws {
+        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                                                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        for payload in ["openid://request/" + id, session().qrPayload] {
+            let pixels = try XCTUnwrap(MeetingQR.render(payload)?.cgImage)
+            let codes = detector.features(in: CIImage(cgImage: pixels))
+                .compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+            XCTAssertEqual(codes, [payload])
+            let decoded = try XCTUnwrap(codes.first)
+            if payload == session().qrPayload {
+                XCTAssertNil(RequestLink.url(from: decoded))
+            } else {
+                let url = try XCTUnwrap(RequestLink.url(from: decoded))
+                XCTAssertEqual(RequestLink.identifier(url), id)
+            }
+        }
+    }
+
     func testOnlyExplicitActiveOpeningCanReturnANewSession() throws {
         let opened = snapshot(session())
         try opened.validate(for: credential, action: "meeting-open", now: now)

@@ -12,7 +12,7 @@ enum WalletError: LocalizedError {
             case "PIN_INCORRECT":
                 let left = remaining ?? 0
                 return "Fel säkerhetskod. Du har \(left) försök kvar innan koden spärras."
-            case "PIN_LOCKED": return "Säkerhetskoden är spärrad efter för många fel. Registrera ditt ID på nytt med pass eller nationellt id-kort för att välja ny kod. Inloggning med Face ID fungerar fortfarande."
+            case "PIN_LOCKED": return "Säkerhetskoden är spärrad efter för många fel. Registrera ditt ID på nytt med pass eller nationellt id-kort för att välja ny kod. Du kan fortfarande logga in hos tjänster som inte kräver säkerhetskoden."
             case "PIN_WEAK": return "Koden är för lätt att gissa. Undvik samma siffra, följder som 123456, upprepningar och ditt födelsedatum."
             default: return "Tjänsten kräver en säkerhetskod. Välj en säkerhetskod under Inställningar och försök igen."
             }
@@ -83,7 +83,7 @@ enum CredentialState: String, Codable {
     var guidance: String {
         switch self {
         case .pending: return "Registreringen är klar och väntar på aktivering. Du behöver inte läsa chipet igen. Hämta status under Mitt ID efter att ditt ID aktiverats."
-        case .active: return "Ditt test-ID är aktivt. Starta en inloggning på testsidan och skanna QR-koden."
+        case .active: return "Ditt ID är aktivt. Starta en inloggning hos tjänsten och välj Skanna QR-kod."
         case .revoked: return "Ditt ID är spärrat och kan inte användas. Gå till Inställningar för att ta bort den spärrade nyckeln och registrera ett nytt ID."
         case .expired: return "Ditt ID har gått ut. Spärra det först under Inställningar. När spärren är bekräftad kan du ta bort den gamla nyckeln och registrera ett nytt ID."
         }
@@ -110,6 +110,14 @@ struct WalletRequest: Codable, Identifiable, Equatable {
     var needsSecurityCode: Bool { verification == "pin" }
     var expired: Bool { expiresAt <= Date().timeIntervalSince1970 }
     var isSigning: Bool { signMessage != nil }
+    static func validLabel(_ text: String, limit: Int) -> Bool {
+        !text.isEmpty && text.unicodeScalars.count <= limit &&
+            text == text.trimmingCharacters(in: .whitespacesAndNewlines) &&
+            !text.unicodeScalars.contains {
+                CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0)
+                    || $0.properties.generalCategory == .format
+            }
+    }
     /// Same rules as the server: bounded plain text, no control or bidirectional override characters.
     static func validSignMessage(_ text: String) -> Bool {
         let forbidden: Set<UInt32> = [0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff]
@@ -146,6 +154,8 @@ struct WalletEvent: Codable, Identifiable {
         switch kind {
         case "CAPTURE_VERIFIED": return "Id- och personkontroll slutförd"
         case "ACTIVATED": return "ID aktiverat"
+        case "DEVICE_QR_CREATED": return "QR-kod skapad för möte"
+        case "DEVICE_STATUS_CHECKED": return "ID-status kontrollerad"
         case "REQUESTED": return "Ny begäran om legitimering"
         case "APPROVED": return "Begäran godkänd"
         case "SIGNED": return "Underskrift godkänd"
@@ -178,7 +188,7 @@ struct WalletSnapshot: Decodable {
     func validate(for id: String, action: String = "snapshot", previous: MeetingSession? = nil,
                   now: TimeInterval = Date().timeIntervalSince1970) throws {
         guard credentialId == id, environment == "PRIVATE_PILOT", !legalIdentityIssued,
-              requests.count <= 5, events.count <= 50,
+              requests.count <= 5, Set(requests.map(\.id)).count == requests.count, events.count <= 50,
               state == .active || requests.isEmpty,
               (state == .active || state == .pending) || identity == nil else { throw WalletError.rejected }
         try identity?.validate()
@@ -203,8 +213,9 @@ struct WalletSnapshot: Decodable {
         for request in requests {
             guard request.id.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil,
                   request.purpose != MeetingSession.purpose, request.id != meeting?.id,
-                  !request.relyingParty.isEmpty, request.relyingParty.count <= 100,
-                  !request.purpose.isEmpty, request.purpose.count <= 200,
+                  WalletRequest.validLabel(request.relyingParty, limit: 100),
+                  WalletRequest.validLabel(request.purpose, limit: 200),
+                  request.expiresAt.isFinite, request.expiresAt > 0, request.expiresAt <= now + 300,
                   request.code.range(of: "^[0-9]{6}\\z", options: .regularExpression) != nil,
                   request.signMessage.map({ WalletRequest.validSignMessage($0) && request.purpose.hasPrefix("Skriv under") }) ?? true,
                   request.verification == nil || request.verification == "pin" else { throw WalletError.rejected }
@@ -365,10 +376,21 @@ enum SecurityCode {
     }
 }
 enum RequestLink {
+    // Both server endpoints encode exactly this ASCII string. Never resolve a
+    // scanned URL, decode path escapes or use its host as a network destination.
+    private static let prefix = "openid://request/"
+    private static func identifier(in text: String) -> String? {
+        guard text.utf8.count == prefix.utf8.count + 64, text.hasPrefix(prefix) else { return nil }
+        let value = text.utf8.dropFirst(prefix.utf8.count)
+        guard value.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+        return String(decoding: value, as: UTF8.self)
+    }
+    static func url(from text: String) -> URL? {
+        guard identifier(in: text) != nil else { return nil }
+        return URL(string: text)
+    }
     static func identifier(_ url: URL) -> String? {
-        guard url.scheme == "openid", url.host == "request", url.user == nil, url.password == nil,
-              url.port == nil, url.query == nil, url.fragment == nil else { return nil }
-        let id = String(url.path.dropFirst())
-        return id.range(of: "^[a-f0-9]{64}\\z", options: .regularExpression) != nil ? id : nil
+        guard url.baseURL == nil else { return nil }
+        return identifier(in: url.absoluteString)
     }
 }

@@ -214,6 +214,38 @@ final class WalletSecurityTests: XCTestCase {
             XCTAssertNil(RequestLink.identifier(URL(string:value)!))
         }
     }
+    func testQRAndPasteRequireTheExactServerEncoding() throws {
+        let valid = "openid://request/" + requestID
+        let url = try XCTUnwrap(RequestLink.url(from: valid))
+        XCTAssertEqual(RequestLink.identifier(url), requestID)
+        let invalid = [
+            "tjipp:meeting:v1:" + requestID, "https://example.invalid/" + requestID,
+            valid + "/", valid + "?", valid + "#", valid + "\n", " " + valid, valid.uppercased(),
+            "openid://%72equest/" + requestID, "openid://request/%62" + String(requestID.dropFirst()),
+            "openid://request//" + requestID, "openid://request/../" + requestID,
+            "openid://request/" + String(repeating: "a", count: 10000)
+        ]
+        for text in invalid {
+            XCTAssertNil(RequestLink.url(from: text))
+            if let url = URL(string: text) { XCTAssertNil(RequestLink.identifier(url)) }
+        }
+    }
+
+    func testDuplicateRequestsAndMisleadingDisplayTextAreRejected() throws {
+        func check(_ requests: [WalletRequest]) throws {
+            try WalletSnapshot(credentialId: ident, state: .active, createdAt: 1, expiresAt: 2000, requests: requests,
+                               events: [], environment: "PRIVATE_PILOT", legalIdentityIssued: false)
+                .validate(for: ident, now: now)
+        }
+        try check([request])
+        XCTAssertThrowsError(try check([request, request]))
+        for text in ["A\u{202e}B", "A\u{200b}B", "A\nB", " ", " Kund"] {
+            XCTAssertThrowsError(try check([WalletRequest(id: requestID, relyingParty: text,
+                purpose: "Logga in", code: request.code, expiresAt: 1100)]))
+            XCTAssertThrowsError(try check([WalletRequest(id: requestID, relyingParty: "Tjänst",
+                purpose: text, code: request.code, expiresAt: 1100)]))
+        }
+    }
     func testSnapshotFromOtherCredentialOrEnvironmentRejected() {
         let empty = WalletSnapshot(credentialId:"other",state:.active,createdAt:1,expiresAt:2000,requests:[],events:[],environment:"PRIVATE_PILOT",legalIdentityIssued:false)
         XCTAssertThrowsError(try empty.validate(for:ident))

@@ -43,6 +43,20 @@ final class WalletHTTP {
                   (try? RevocationProof.endpoint(for: walletOrigin)) != nil else { throw WalletError.configuration }
         }
         #endif
+        return try await transfer(request, url: url, limit: limit)
+    }
+
+    // The existing private display service uses system TLS on a fixed AWS
+    // origin. Never accept a wallet URL, a QR destination or a redirect here.
+    func sendOwnerCard(_ request: URLRequest) async throws -> (Data, Int) {
+        guard let url = request.url, request.httpMethod == "POST",
+              ["/pilot/challenge", "/pilot/execute"].contains(where: {
+                  url.absoluteString == OwnerPilotEndpoint.origin + $0
+              }) else { throw WalletError.configuration }
+        return try await transfer(request, url: url, limit: 2048)
+    }
+
+    private func transfer(_ request: URLRequest, url: URL, limit: Int) async throws -> (Data, Int) {
         try Task.checkCancellation()
         let (stream, response) = try await session.bytes(for: request)
         // Cancel the transfer on every exit, including rejected headers and oversized chunked responses.

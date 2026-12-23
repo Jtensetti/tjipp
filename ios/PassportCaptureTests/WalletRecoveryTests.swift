@@ -18,6 +18,113 @@ import LocalAuthentication
         return (model, vault)
     }
 
+    func testOnlyAnActiveUnlockedIDCanScanAndAReviewCannotBeReplaced() throws {
+        for state in [CredentialState.pending, .expired, .revoked] {
+            let (model, _) = try prepared(state: state)
+            model.startRequestScan()
+            XCTAssertNil(model.requestScan)
+        }
+        let (model, _) = try prepared(state: .active)
+        let request = WalletRequest(id: String(repeating: "b", count: 64), relyingParty: "Tjänst",
+                                    purpose: "Logga in", code: "123456", expiresAt: Date().timeIntervalSince1970 + 100)
+        model.focusedRequest = request
+        model.startRequestScan()
+        model.open(try XCTUnwrap(URL(string: "openid://request/" + String(repeating: "c", count: 64))))
+        XCTAssertNil(model.requestScan)
+        XCTAssertEqual(model.focusedRequest, request)
+        XCTAssertFalse(model.busy)
+        model.lock()
+        model.startRequestScan()
+        XCTAssertNil(model.requestScan)
+    }
+
+    func testDisplayCardMayScanButCannotAuthorizeOrReplaceARegistration() throws {
+        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
+        model.configureRecoveryPreview(credential: credential, state: .pending)
+        let expires = Date().timeIntervalSince1970 + 60
+        let card = OwnerPilotDisplay(displayName: "TEST PERSON", portraitJpeg: "/9j/2Q==",
+            expiresAt: expires, qrPayload: OwnerPilotEndpoint.origin + "/p/" + credential.id, code: "012345")
+        model.configureOwnerPreview(card)
+        XCTAssertNotNil(model.currentOwnerCard)
+        XCTAssertFalse(model.canResumeRegistration)
+        XCTAssertFalse(model.canForgetCredential)
+        XCTAssertNil(RequestLink.url(from: card.qrPayload))
+        let request = WalletRequest(id: credential.id, relyingParty: "Test", purpose: "Logga in",
+                                    code: "012345", expiresAt: expires)
+        model.decide(request, approve: true)
+        XCTAssertFalse(model.busy)
+        XCTAssertNil(model.focusedRequest)
+        model.startRequestScan()
+        XCTAssertNotNil(model.requestScan)
+        model.openMeeting()
+        XCTAssertFalse(model.presentingMeeting)
+        model.lock()
+        XCTAssertNil(model.requestScan)
+        XCTAssertNil(model.currentOwnerCard)
+        XCTAssertNil(model.ownerPilot)
+        XCTAssertFalse(model.ownerPilotEnrolled)
+    }
+
+    func testNationalCardCannotReuseThePrivatePassportPortrait() throws {
+        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
+        let identity = PassportIdentity(displayName: "TEST PERSON", birthDateMrz: "990101",
+                                        portraitJpeg: nil, documentType: .nationalID)
+        model.configureRecoveryPreview(credential: credential, state: .pending, identity: identity)
+        XCTAssertThrowsError(try OwnerPilotRecord(snapshot: XCTUnwrap(model.snapshot), credential: credential,
+                                                   now: Date().timeIntervalSince1970))
+        model.configureOwnerPreview(OwnerPilotDisplay(displayName: "TEST PERSON", portraitJpeg: "/9j/2Q==",
+            expiresAt: Date().timeIntervalSince1970 + 60, qrPayload: "test", code: "012345"))
+        XCTAssertNil(model.currentOwnerCard)
+        XCTAssertFalse(model.canPresentMeeting)
+        model.lock()
+    }
+
+    func testScanIsBoundToOnePresentationAndLockDropsUnprocessedCode() throws {
+        let (model, _) = try prepared(state: .active)
+        let link = try XCTUnwrap(RequestLink.url(from: "openid://request/" + String(repeating: "d", count: 64)))
+        model.startRequestScan()
+        let old = try XCTUnwrap(model.requestScan)
+        model.openMeeting()
+        model.open(link)
+        XCTAssertFalse(model.presentingMeeting)
+        XCTAssertFalse(model.busy)
+        model.requestScan = nil
+        model.finishRequestScan()
+        XCTAssertFalse(model.busy)
+        model.startRequestScan()
+        let current = try XCTUnwrap(model.requestScan)
+        model.receiveScan(link, session: old)
+        XCTAssertEqual(model.requestScan?.id, current.id)
+        model.receiveScan(try XCTUnwrap(URL(string: "tjipp:meeting:v1:" + credential.id)), session: current)
+        XCTAssertEqual(model.requestScan?.id, current.id)
+        model.receiveScan(link, session: current)
+        XCTAssertNil(model.requestScan)
+        XCTAssertFalse(model.busy)
+        model.lock()
+        model.configureRecoveryPreview(credential: credential, state: .active)
+        model.finishRequestScan()
+        XCTAssertEqual(model.selectedTab, 0)
+        XCTAssertFalse(model.busy)
+        XCTAssertNil(model.focusedRequest)
+        model.lock()
+    }
+
+    func testScanningCanOnlyStartInspectionAfterDismissal() throws {
+        let (model, _) = try prepared(state: .active)
+        let link = try XCTUnwrap(RequestLink.url(from: "openid://request/" + String(repeating: "c", count: 64)))
+        model.startRequestScan()
+        model.receiveScan(link, session: try XCTUnwrap(model.requestScan))
+        XCTAssertFalse(model.busy)
+        model.finishRequestScan()
+        XCTAssertEqual(model.selectedTab, 1)
+        XCTAssertTrue(model.busy)
+        XCTAssertFalse(model.isRefreshingStatus)
+        XCTAssertTrue(model.isInspectingRequest)
+        XCTAssertNil(model.focusedRequest)
+        XCTAssertNil(model.decisionMessage)
+        model.lock()
+    }
+
     func testCancellingStatusReadKeepsTheKeyAndReleasesRegistration() async throws {
         let (model, vault) = try prepared()
         model.refresh()
