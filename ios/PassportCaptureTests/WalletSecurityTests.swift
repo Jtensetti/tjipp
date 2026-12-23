@@ -2,6 +2,31 @@ import XCTest
 @testable import PassportCapture
 
 final class WalletSecurityTests: XCTestCase {
+    func testOnlyFullyFramedCodesCanStartReview() {
+        let view = CGRect(x: 0, y: 0, width: 320, height: 320)
+        XCTAssertTrue(RequestScanTarget.contains(CGRect(x: 80, y: 80, width: 160, height: 160), in: view))
+        for code in [CGRect.zero, CGRect(x: 0, y: 10, width: 70, height: 70),
+                     CGRect(x: 90, y: -50, width: 120, height: 120),
+                     CGRect(x: 55, y: 200, width: 120, height: 120)] {
+            XCTAssertFalse(RequestScanTarget.contains(code, in: view))
+        }
+        XCTAssertFalse(RequestScanTarget.contains(view, in: .zero))
+    }
+
+    func testCallingNameRequiresAnExplicitChoiceAndPreservesCompoundSurname() throws {
+        let name = "EVA MIA VON LIND"
+        XCTAssertEqual(CardName(name, preference: nil).greeting, "Hej!")
+        XCTAssertEqual(CardName(name, preference: nil).front, "Eva Mia Von Lind")
+        let preference = try XCTUnwrap(CardNamePreference(fullName: name, given: 1, familyStart: 2))
+        XCTAssertEqual(CardName(name, preference: preference).greeting, "Hej, Mia!")
+        XCTAssertEqual(CardName(name, preference: preference).front, "Mia Von Lind")
+        XCTAssertNil(CardName("ANNA MIA VON LIND", preference: preference).choice)
+        XCTAssertNil(CardNamePreference(fullName: name, given: 2, familyStart: 2))
+        XCTAssertNil(CardNamePreference(fullName: name, given: -1, familyStart: 2))
+        XCTAssertNil(CardNamePreference(fullName: name, given: 0, familyStart: 4))
+        XCTAssertEqual(CardName("ALIX", preference: nil).greeting, "Hej!")
+    }
+
     func testSecurityCodeTranscript() throws {
         let nonce = Data(repeating: 0xb1, count: 32)
         let raw = Data("fixture".utf8)
@@ -29,7 +54,7 @@ final class WalletSecurityTests: XCTestCase {
     }
     @MainActor func testRefreshFailureDoesNotClaimAnActionWasSent() {
         let message = WalletModel.failureMessage(action: "snapshot", error: URLError(.notConnectedToInternet))
-        XCTAssertTrue(message.contains("Hämta status"))
+        XCTAssertTrue(message.contains("Hämta ID-status under Inställningar"))
         XCTAssertFalse(message.contains("ditt val"))
         XCTAssertTrue(WalletModel.failureMessage(action: "approve", error: URLError(.timedOut)).contains("innan du försöker igen"))
     }

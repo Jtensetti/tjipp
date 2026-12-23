@@ -24,37 +24,46 @@ final class WalletUITests: XCTestCase {
         close.tap()
         XCTAssertTrue(front.waitForExistence(timeout: 5))
     }
-    func testHomeAndLegitimeraOpenTheSameScannerWithoutShowingPersonalQR() {
+    func testScannerLivesUnderLegitimeraAndRefreshUnderSettings() {
         let app = makeApp()
         app.launchArguments = ["--recovery-preview", "--ACTIVE"]
         app.launch()
-        for id in ["home.identify", "requests.scan"] {
-            if id == "requests.scan" {
-                app.buttons["Legitimera"].tap()
-                XCTAssertFalse(app.buttons["meeting.open"].exists)
-            }
-            let button = app.buttons[id]
-            XCTAssertTrue(button.waitForExistence(timeout: 5))
-            XCTAssertEqual(button.label, "Skanna QR-kod")
-            if id == "home.identify" {
-                XCTAssertTrue(button.isHittable)
-                XCTAssertLessThan(button.frame.maxY, app.buttons["meeting.open"].frame.minY)
-                XCTAssertFalse(app.staticTexts["Utveckling"].exists)
-            }
-            for _ in 0..<4 {
-                if button.isHittable && button.frame.maxY < app.frame.maxY - 90 { break }
-                app.swipeUp()
-            }
-            button.tap()
-            let cancel = app.buttons["scanner.cancel"]
-            XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.debugDescription)
-            XCTAssertFalse(app.images["meeting.qr"].exists)
-            XCTAssertFalse(app.buttons["meeting.close"].exists)
-            XCTAssertFalse(app.buttons["approval.approve"].exists)
-            cancel.tap()
-            XCTAssertTrue(button.waitForExistence(timeout: 5))
-            XCTAssertFalse(app.buttons["meeting.close"].exists)
-        }
+        XCTAssertTrue(app.buttons["meeting.open"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Skanna QR-kod"].exists)
+        XCTAssertFalse(app.buttons["home.guide"].exists)
+        XCTAssertFalse(app.buttons["Hämta ID-status"].exists)
+        XCTAssertFalse(app.buttons["Hämta status"].exists)
+        app.buttons["Legitimera"].tap()
+        let button = app.buttons["requests.scan"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertEqual(button.label, "Skanna QR-kod")
+        XCTAssertFalse(app.buttons["meeting.open"].exists)
+        XCTAssertFalse(app.buttons["Hämta ID-status"].exists)
+        button.tap()
+        let cancel = app.buttons["scanner.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.images["meeting.qr"].exists)
+        XCTAssertFalse(app.buttons["approval.approve"].exists)
+        cancel.tap()
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        app.buttons["Inställningar"].tap()
+        XCTAssertTrue(app.buttons["settings.refresh"].waitForExistence(timeout: 5))
+    }
+
+    func testChoosingSecondNameUpdatesGreetingAndFront() {
+        let app = makeApp()
+        app.launchArguments = ["--design-preview", "--multiple-names"]
+        app.launch()
+        XCTAssertEqual(app.staticTexts["home.greeting"].label, "Hej!")
+        app.buttons["Inställningar"].tap()
+        app.buttons["settings.name"].tap()
+        let choice = app.buttons["name.choice.1"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        XCTAssertTrue(app.buttons["settings.name"].waitForExistence(timeout: 5))
+        app.buttons["Mitt ID"].tap()
+        XCTAssertEqual(app.staticTexts["home.greeting"].label, "Hej, Mia!")
+        XCTAssertEqual(app.staticTexts["card.name"].label, "Mia Lind")
     }
 
     func testTermsAreAvailableBeforeUnlock() {
@@ -227,7 +236,7 @@ final class WalletUITests: XCTestCase {
         app.buttons["Inställningar"].tap(); app.buttons["Lås appen"].tap()
         app.buttons["Mitt ID"].tap()
         XCTAssertFalse(app.staticTexts["Hej, Alex!"].exists)
-        XCTAssertFalse(app.staticTexts["ALEX LIND"].exists)
+        XCTAssertFalse(app.staticTexts["Alex Lind"].exists)
     }
     func testSecurityCodeSaveStaysAboveKeyboard() {
         let app = makeApp(); app.launchArguments = ["--usability-preview"]; app.launch()

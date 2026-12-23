@@ -34,20 +34,6 @@ struct OwnerPilotActivation: View {
     }
 }
 
-struct DeviceCardActions: View {
-    @EnvironmentObject private var model: WalletModel
-    var body: some View {
-        if model.ownerPilotBlocked {
-            Text("Visningskortet är dolt. Slutför spärren under Inställningar.")
-        } else if model.currentOwnerCard == nil {
-            Button("Hämta visningskort", action: model.refreshOwnerPilot)
-                .buttonStyle(TjippSecondaryButtonStyle()).disabled(model.busy)
-        }
-        Button("Hämta ID-status", action: model.refresh)
-            .buttonStyle(TjippSecondaryButtonStyle()).disabled(model.busy)
-    }
-}
-
 struct OwnerPilotSettings: View {
     @EnvironmentObject private var model: WalletModel
 

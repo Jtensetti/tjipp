@@ -12,23 +12,27 @@ struct QRScanView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    Text("Rikta kameran mot QR-koden på sidan där du vill logga in eller skriva under.")
-                        .font(.headline)
                     if reader.failed {
                         Image(systemName: "camera.fill").font(.largeTitle).accessibilityHidden(true)
                     } else {
-                        RequestCameraPreview(session: reader.session)
-                            .aspectRatio(3.0 / 4, contentMode: .fit).frame(maxHeight: 350)
-                            .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 24))
+                        Color.black.aspectRatio(1, contentMode: .fit)
+                            .overlay { RequestCameraPreview(reader: reader) }
+                            .overlay {
+                                ScanCorners().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                                    .shadow(color: .black.opacity(0.7), radius: 2)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 24))
                             .opacity(phase == .active ? 1 : 0).accessibilityHidden(true)
                     }
                     if !reader.message.isEmpty {
-                        Text(reader.message).font(.subheadline).accessibilityIdentifier("scanner.message")
+                        Text(reader.message).font(.headline).accessibilityIdentifier("scanner.message")
+                    } else {
+                        Text("Håll QR-koden inom ramen.").font(.headline)
                     }
-                    Text("Skanna bara om du själv har startat ärendet. Du får se vem som frågar och ta ställning innan du godkänner.")
-                        .font(.subheadline).foregroundStyle(Palette.muted)
-                    Text("Har du en länk från tjänsten? Stäng kameran och välj Öppna en länk i stället under Legitimera.")
-                        .font(.footnote).foregroundStyle(Palette.muted)
+                    if !reader.failed {
+                        Text("Skanna bara om du själv har startat ärendet.")
+                            .font(.subheadline).foregroundStyle(Palette.muted)
+                    }
                 }.multilineTextAlignment(.center).padding(24)
             }
             .tjippScreen().navigationTitle("Skanna QR-kod").navigationBarTitleDisplayMode(.inline)
@@ -62,14 +66,45 @@ struct QRScanView: View {
     }
 }
 
-// The shared face camera preview mirrors the image. Keep the rear camera
-// unmirrored and show the whole frame that is being searched for QR codes.
+// Use the very same target in the view and for converted metadata bounds.
+// The camera can detect a code in the portion cropped out by aspect fill.
+enum RequestScanTarget {
+    static func frame(in bounds: CGRect) -> CGRect {
+        let side = min(bounds.width, bounds.height) * 0.78
+        return CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+    }
+
+    static func contains(_ code: CGRect, in bounds: CGRect) -> Bool {
+        !bounds.isEmpty && !code.isEmpty && frame(in: bounds).contains(code)
+    }
+}
+
+private struct ScanCorners: Shape {
+    func path(in rect: CGRect) -> Path {
+        let target = RequestScanTarget.frame(in: rect)
+        let arm = target.width * 0.17
+        var path = Path()
+        for dx in [CGFloat(-1), CGFloat(1)] {
+            for dy in [CGFloat(-1), CGFloat(1)] {
+                let x = target.midX + dx * target.width / 2
+                let y = target.midY + dy * target.height / 2
+                path.move(to: CGPoint(x: x - dx * arm, y: y))
+                path.addArc(tangent1End: CGPoint(x: x, y: y),
+                            tangent2End: CGPoint(x: x, y: y - dy * arm), radius: arm / 2)
+                path.addLine(to: CGPoint(x: x, y: y - dy * arm))
+            }
+        }
+        return path
+    }
+}
+
 private struct RequestCameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
+    let reader: RequestQRReader
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
-        view.preview.videoGravity = .resizeAspect
-        view.preview.session = session
+        view.preview.videoGravity = .resizeAspectFill
+        view.preview.session = reader.session
+        reader.preview = view.preview
         return view
     }
     func updateUIView(_ uiView: PreviewView, context: Context) {}
@@ -78,6 +113,7 @@ private struct RequestCameraPreview: UIViewRepresentable {
 // The AVFoundation delegate is registered on .main below. Swift checks that
 // isolation at runtime for this Objective-C protocol. All UI state stays here.
 @MainActor private final class RequestQRReader: NSObject, ObservableObject, @preconcurrency AVCaptureMetadataOutputObjectsDelegate {
+    weak var preview: AVCaptureVideoPreviewLayer?
     private let camera = RequestCameraSession()
     var session: AVCaptureSession { camera.session }
     @Published private(set) var message = ""
@@ -120,7 +156,13 @@ private struct RequestCameraPreview: UIViewRepresentable {
             return
         }
         guard let code = objects.first as? AVMetadataMachineReadableCodeObject, code.type == .qr,
-              let text = code.stringValue, let url = RequestLink.url(from: text) else {
+              let preview, let visible = preview.transformedMetadataObject(for: code),
+              RequestScanTarget.contains(visible.bounds, in: preview.bounds) else {
+            let hint = "Håll hela QR-koden inom ramen."
+            if message != hint { message = hint }
+            return
+        }
+        guard let text = code.stringValue, let url = RequestLink.url(from: text) else {
             let hint = "Den här koden går inte att använda. Skanna tjänstens QR-kod för Tjipp."
             if message != hint { message = hint }
             return
