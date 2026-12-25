@@ -98,6 +98,19 @@ public record SandboxConfig(String idp, String organization, String contact) {
       throw new IllegalStateException("Unexpected Sweden Connect Sandbox OIDC trust anchor key");
   }
 
+  // Advertise the intersection of server capabilities and Sweden Connect's sandbox policy.
+  public static void customizeProvider(com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata md) {
+    var allowed = Set.of("RS256", "RS384", "RS512", "ES256", "ES384", "ES512");
+    java.util.function.Predicate<com.nimbusds.jose.JWSAlgorithm> supported =
+        algorithm -> allowed.contains(algorithm.getName());
+    md.setIDTokenJWSAlgs(md.getIDTokenJWSAlgs().stream().filter(supported).toList());
+    md.setUserInfoJWSAlgs(md.getUserInfoJWSAlgs().stream().filter(supported).toList());
+    md.setRequestObjectJWSAlgs(md.getRequestObjectJWSAlgs().stream().filter(supported).toList());
+    md.setTokenEndpointJWSAlgs(md.getTokenEndpointJWSAlgs().stream().filter(supported).toList());
+    if ("https://tjipp-sweden-connect-sandbox.onrender.com".equals(md.getIssuer().getValue()))
+      md.setServiceDocsURI(URI.create(md.getIssuer().getValue() + "/sandbox-info"));
+  }
+
   public void apply(Map<String, Object> p, TestKeys keys) throws Exception {
     validateTrust(keys.directory());
     if (!Files.isRegularFile(keys.directory().resolve("federation.p12")))
@@ -111,6 +124,7 @@ public record SandboxConfig(String idp, String organization, String contact) {
 
     // This standalone mode has no phone-pilot origins, but still serves OIDC.
     p.put("authn-server.oidc.enabled", true);
+    p.put("lab.synthetic-sandbox", true);
     p.put("authn-server.oidc.issuer", idp);
     p.put("authn-server.oidc.keys.signing[0].credential.bundle", "lab-idp");
     p.put("authn-server.oidc.keys.signing[0].default-key", true);
@@ -143,7 +157,7 @@ public record SandboxConfig(String idp, String organization, String contact) {
     p.put("authn-server.entity-information.organization.names.en", organization);
     p.put("authn-server.entity-information.organization.display-names.sv", organization);
     p.put("authn-server.entity-information.organization.display-names.en", organization);
-    p.put("authn-server.entity-information.organization.urls.sv", "https://tensetti.se");
+    p.put("authn-server.entity-information.organization.urls.sv", "https://folkidentitet.se");
     p.put("authn-server.entity-information.contact-persons.technical.email-addresses[0]", contact);
     p.put("authn-server.oidc.entity-information.logo-uri", idp + "/logo.svg");
     p.put("authn-server.oidc.entity-information.contacts[0]", contact);

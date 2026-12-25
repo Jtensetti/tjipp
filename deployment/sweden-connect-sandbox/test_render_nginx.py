@@ -106,6 +106,8 @@ def main():
                     time.sleep(0.05)
             else:
                 raise AssertionError('nginx never became ready')
+            status, docs = request('/sandbox-info')
+            assert status == 200 and b'Folkidentitet IdP AB' in docs and b'PKCE S256' in docs
             # Larger than nginx's memory buffer: exercises actual body-temp writes.
             payload = b'SAMLRequest=' + b'x' * 65536
             status, data = request('/saml2/authn', payload)

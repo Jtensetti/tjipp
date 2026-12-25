@@ -35,6 +35,7 @@ public class IdpApplication {
   }
   @Bean
   AuthnServerConfigurerAdapter labProtocolSecurity(@Value("${lab.phone:false}") boolean phone, @Value("${authn-server.oidc.enabled:false}") boolean oidc,
+      @Value("${lab.synthetic-sandbox:false}") boolean syntheticSandbox,
       @Value("${lab.sandbox:false}") boolean sandbox) {
     return (http, configurer) -> {
       // Replace the upstream matcher that exempts ALL protocol/provider endpoints from CSRF.
@@ -44,7 +45,9 @@ public class IdpApplication {
       if (oidc) configurer.protocol(se.swedenconnect.spring.authnserver.oidc.config.OidcProviderConfigurer.class,
           op -> {
             op.attributeMapping(lab.phone.PhoneAttributes.oidcMapping()).requirePkce(true);
-            if (lab.FederationCrypto.ecOnly()) op.discoveryEndpoint(endpoint -> endpoint.providerMetadataCustomizer(md -> {
+            if (syntheticSandbox) op.discoveryEndpoint(endpoint ->
+                endpoint.providerMetadataCustomizer(lab.SandboxConfig::customizeProvider));
+            else if (lab.FederationCrypto.ecOnly()) op.discoveryEndpoint(endpoint -> endpoint.providerMetadataCustomizer(md -> {
               var es256 = com.nimbusds.jose.JWSAlgorithm.ES256;
               md.setTokenEndpointJWSAlgs(java.util.List.of(es256));
               md.setRequestObjectJWSAlgs(md.getRequestObjectJWSAlgs().stream()

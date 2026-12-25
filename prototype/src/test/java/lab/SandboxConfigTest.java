@@ -22,6 +22,12 @@ class SandboxConfigTest {
     assertEquals(SandboxConfig.SP_METADATA, properties.get("authn-server.saml.metadata-providers[0].location"));
     assertNotNull(properties.get("authn-server.saml.metadata-providers[0].validation-certificate"));
     assertEquals(true, properties.get("authn-server.oidc.enabled"));
+    assertEquals(true, properties.get("lab.synthetic-sandbox"));
+    assertEquals("https://folkidentitet.se", properties.get("authn-server.entity-information.organization.urls.sv"));
+    for (String lang : new String[]{"sv", "en"}) {
+      assertEquals(config.organization(), properties.get("authn-server.entity-information.organization.names." + lang));
+      assertEquals(config.organization(), properties.get("authn-server.entity-information.organization.display-names." + lang));
+    }
     assertEquals(SandboxConfig.INTERMEDIATE, properties.get("authn-server.oidc.federation.authority-hints[0]"));
     assertEquals(SandboxConfig.TRUST_ANCHOR, properties.get("authn-server.oidc.federation.trust-anchor.entity-id"));
     assertEquals(true, properties.get("authn-server.oidc.federation.enabled"));
