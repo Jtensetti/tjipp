@@ -107,6 +107,10 @@ Den 22 december 2026 uppdaterades Tomcat från 11.0.26 för att åtgärda
 De tre inbäddade Tomcat-komponenterna har samma POM-beroenden bortsett
 från versionsbytet. Låsfilen och deras SBOM-poster har uppdaterats från
 JAR-filer kontrollerade mot Maven Centrals SHA-512-värden.
+Den 25 december 2026 uppdaterades Spring Security till **7.1.3** för att åtgärda
+[CVE-2026-59273](https://spring.io/security/cve-2026-59273/).
+Spring Framework **7.0.11** och Micrometer **1.17.3** följer de versioner
+som Spring Security 7.1.3 deklarerar i sina POM-filer.
 SQLite-advisoryn [CVE-2023-32697](https://github.com/xerial/sqlite-jdbc/security/advisories/GHSA-6phf-6h5g-97j2)
 är rättad i 3.41.2.2, före den använda versionen.
 

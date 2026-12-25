@@ -1,0 +1,22 @@
+name: Render sandbox certificates
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 6 * * *'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check published sandbox metadata and certificate lifetime
+        run: |
+          origin=https://tjipp-sweden-connect-sandbox.onrender.com
+          curl --fail --silent --show-error --retry 2 --max-time 75 --max-filesize 1000000 \
+            "$origin/saml2/metadata" -o "$RUNNER_TEMP/metadata.xml"
+          python3 integrations/tools/metadata_preflight.py "$RUNNER_TEMP/metadata.xml" \
+            --role idp --expected-entity "$origin/idp" --minimum-cert-days 7

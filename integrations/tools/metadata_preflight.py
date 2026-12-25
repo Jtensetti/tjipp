@@ -18,7 +18,8 @@ NS = {
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 
-def inspect(xml: bytes, role: str, expected_entity: str | None = None) -> list[dict]:
+def inspect(xml: bytes, role: str, expected_entity: str | None = None,
+            minimum_cert_days: int = 0) -> list[dict]:
     """Find metadata-profile gaps; never decide whether a federation trusts this entity."""
     issues = []
 
@@ -104,9 +105,12 @@ def inspect(xml: bytes, role: str, expected_entity: str | None = None) -> list[d
             if b"SIGNATURE ALGORITHM: SHA1" in upper or b"SIGNATURE ALGORITHM: MD5" in upper:
                 issue("warning", "WEAK_SIGNATURE", f"KeyDescriptor {index} certificate uses a weak signature algorithm")
             try:
-                valid = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-checkend", "0"],
+                valid = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-checkend", str(minimum_cert_days * 86400)],
                                        input=der, capture_output=True, timeout=10, check=False)
-                if valid.returncode != 0:
+                if valid.returncode != 0 and minimum_cert_days:
+                    issue("error", "CERT_ROTATION_DUE",
+                          f"KeyDescriptor {index} expires within {minimum_cert_days} days or has expired")
+                elif valid.returncode != 0:
                     issue("warning", "EXPIRED_CERT", f"KeyDescriptor {index} certificate is expired (recommended to rotate)")
             except (OSError, subprocess.TimeoutExpired):
                 issue("error", "OPENSSL", "Unable to check certificate validity")
@@ -129,9 +133,13 @@ def main(argv=None) -> int:
     p.add_argument("--role", choices=("idp", "sp"), required=True)
     p.add_argument("--expected-entity", required=True)
     p.add_argument("--json", action="store_true", help="Machine-readable result")
+    p.add_argument("--minimum-cert-days", type=int, default=0,
+                   help="Fail if a certificate expires within this many days")
     args = p.parse_args(argv)
+    if args.minimum_cert_days < 0:
+        p.error("--minimum-cert-days must be non-negative")
     try:
-        findings = inspect(args.metadata.read_bytes(), args.role, args.expected_entity)
+        findings = inspect(args.metadata.read_bytes(), args.role, args.expected_entity, args.minimum_cert_days)
     except OSError as ex:
         p.error(f"Cannot read metadata: {ex.strerror}")
     passed = not any(i["level"] == "error" for i in findings)

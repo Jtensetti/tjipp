@@ -46,8 +46,26 @@ exakt Origin, CSRF-token och flödestoken. Vidga inte regeln.
 python3 deployment/sweden-connect-sandbox/test_render_nginx.py
 ```
 
-Hämta och kontrollera metadatan efter varje ny driftsättning, eftersom
-nycklarna kan bytas vid ombygge.
+TLS-, SAML- och federationscertifikaten skapas tillsammans när avbilden byggs.
+En omstart återanvänder samma certifikat. GitHub-jobbet *Render sandbox certificates*
+läser publicerad SAML-metadata dagligen och larmar en vecka före förfall.
+
+Vid larm eller `CertificateExpiredException` från `SandboxKeys.validate`:
+
+1. Kontrollera tjänstens repo, revision och Dockerfile i Render. Samordna nyckelbytet
+   med den som sköter sandboxregistreringen. Den 25 december 2026 körde tjänsten
+   revision `54abff4` från det arkiverade repot `Jtensetti/openID`, med manuell
+   driftsättning. En push till Tjipp återställer därför inte tjänsten på egen hand.
+2. Bygg **exakt den avsedda revisionen med rensad byggcache**. För en historisk
+   revision behöver både commit och cacheval anges. Arkivets `main` låg på
+   `ab5e513`, en annan revision än den som kördes. Då en ny avbild byggs
+   utan cache körs `sandbox-init` och alla lokala testcertifikat förnyas tillsammans.
+   En planerad rotation kan också göras genom att höja `SANDBOX_KEY_GENERATION`
+   i Dockerfilen och bygga den granskade revisionen.
+3. Kontrollera att `/healthz` svarar och att `/saml2/metadata` ger rätt entityID
+   och nytt certifikat. Verifiera även OIDC:s signerade Entity Configuration.
+4. Uppdatera registreringen för berörda protokoll och prova inloggningen hos
+   sandboxens externa testklient. En frisk container visar bara att IdP:n startat.
 
 ## Kontroll före registrering
 

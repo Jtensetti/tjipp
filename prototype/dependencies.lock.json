@@ -162,14 +162,14 @@
       "sha256": "d4d7a60e081d26bf11643f49a345d2171754d2b2e77e58ce387f8d1932e57810"
     },
     {
-      "coordinate": "io.micrometer:micrometer-commons:jar:1.17.1",
+      "coordinate": "io.micrometer:micrometer-commons:jar:1.17.3",
       "scope": "compile",
-      "sha256": "f2cee6ef046e72eec8128474c7f58c6217173b45ae373c30de0289f2a56ab0fd"
+      "sha256": "2ac34ae35353e5ee6615dbb33988ef3c21c7374f99d38752292b0886d9a633da"
     },
     {
-      "coordinate": "io.micrometer:micrometer-observation:jar:1.17.1",
+      "coordinate": "io.micrometer:micrometer-observation:jar:1.17.3",
       "scope": "compile",
-      "sha256": "eb34f0cd84a879393ae5c21160fc06385ccdc74f36a4d1e31b199f59acfdaf71"
+      "sha256": "d8dfb7b9af14fe0765c2ca69f7348a3e6d1821bdf0162bcd66441f81f1d65112"
     },
     {
       "coordinate": "jakarta.activation:jakarta.activation-api:jar:2.1.4",
@@ -767,64 +767,64 @@
       "sha256": "0d92b532b1d4020640e72d78c31af175c23db8e0ddd45b81855b7fdf4c9c70f0"
     },
     {
-      "coordinate": "org.springframework.security:spring-security-config:jar:7.1.1",
+      "coordinate": "org.springframework.security:spring-security-config:jar:7.1.3",
       "scope": "compile",
-      "sha256": "1f947c853f14cab76563464ee22e72f6672f3913db52647d2f5d1df5f2b1e5a5"
+      "sha256": "8c81451308976e76421cce0c8b831f1913e6928d18db12bee74b97328473a4cf"
     },
     {
-      "coordinate": "org.springframework.security:spring-security-core:jar:7.1.1",
+      "coordinate": "org.springframework.security:spring-security-core:jar:7.1.3",
       "scope": "compile",
-      "sha256": "98a5011baa78df36fb184e6ce0e8e086ca9a64fcdd8f161c0a96475a3a0907bd"
+      "sha256": "3c04940e60549165b239536b4028c4d9631a30d4e04219f4030133f2dd950d53"
     },
     {
-      "coordinate": "org.springframework.security:spring-security-crypto:jar:7.1.1",
+      "coordinate": "org.springframework.security:spring-security-crypto:jar:7.1.3",
       "scope": "compile",
-      "sha256": "6e8bb2337faccabd30626f917ed1d2bfa9dde982229b6b373b644d1a01635403"
+      "sha256": "94464a2d5f1cf2463f4a36d87a0b545e05c5d9beec00f77a400ed13f830e87d4"
     },
     {
-      "coordinate": "org.springframework.security:spring-security-web:jar:7.1.1",
+      "coordinate": "org.springframework.security:spring-security-web:jar:7.1.3",
       "scope": "compile",
-      "sha256": "dece134a2332c976a2c94ecf13f816c64e8ea7f2139795485afe655fba0408f3"
+      "sha256": "921e3baaf6994ab9f3b9da191a589890cd0072ed74925e6495735cdc380f0bd6"
     },
     {
-      "coordinate": "org.springframework:spring-aop:jar:7.0.9",
+      "coordinate": "org.springframework:spring-aop:jar:7.0.11",
       "scope": "compile",
-      "sha256": "b8c5d6bfcb1f4993f2cc124f7ab7fac40edf5256b9e43c2f7250a733cb5510e9"
+      "sha256": "28d59e3ae4a1ee80732afec263e5d8f491e7afd3e4a99afeadba01ff912dc211"
     },
     {
-      "coordinate": "org.springframework:spring-beans:jar:7.0.9",
+      "coordinate": "org.springframework:spring-beans:jar:7.0.11",
       "scope": "compile",
-      "sha256": "ff218b827a25c9e8929b0cd56dfb56916cea9d5b669ed97dc7cb262508ff548b"
+      "sha256": "3e9e2d03bae9f4b728e776ce08e5a17dcdf88cf6b1dcd0ce2a9ecd98f36bac68"
     },
     {
-      "coordinate": "org.springframework:spring-context:jar:7.0.9",
+      "coordinate": "org.springframework:spring-context:jar:7.0.11",
       "scope": "compile",
-      "sha256": "7552a2fcfa30cea53eb14d7a65a7a8e1b1dd82e832a7164fb7e6fb105f438858"
+      "sha256": "23a1e8889b4e17acdac8b56011abe6bb760e5450fe6e2e6954cbeca7d1a2a09d"
     },
     {
-      "coordinate": "org.springframework:spring-core:jar:7.0.9",
+      "coordinate": "org.springframework:spring-core:jar:7.0.11",
       "scope": "compile",
-      "sha256": "5195f4722699b39878d99a832549fe65df2890b159d063b88fff31b1ca65ae36"
+      "sha256": "0a062b6d1a31b75edb016f79ddb0c70387aa3b5331de0a3b768a70ed3e3aaf26"
     },
     {
-      "coordinate": "org.springframework:spring-expression:jar:7.0.9",
+      "coordinate": "org.springframework:spring-expression:jar:7.0.11",
       "scope": "compile",
-      "sha256": "046434c40f43819729b9b1db0e6c659dfa68184c1c2c2efa5f7b3a5b27c4e2e2"
+      "sha256": "a01dcd8612b8312bcc11eddfa55c0ef8f099b3e85604797d426cfd1d226eb9bc"
     },
     {
-      "coordinate": "org.springframework:spring-test:jar:7.0.9",
+      "coordinate": "org.springframework:spring-test:jar:7.0.11",
       "scope": "test",
-      "sha256": "6ce8fc116f5d309b9ac50a6738bd1b15ea4012a4a5563c0ee89b795bfc9af0dc"
+      "sha256": "a85d0f72ab6a6c21f2268e9d29c785f6f129a5c7b90a3ebe7f63da93972e2f46"
     },
     {
-      "coordinate": "org.springframework:spring-web:jar:7.0.9",
+      "coordinate": "org.springframework:spring-web:jar:7.0.11",
       "scope": "compile",
-      "sha256": "941ced476427bde2533872f293da535fd0258de3f3a650a7f1bfe01ed2927302"
+      "sha256": "04844c4992ea921b9da879fbdcab93de2936a69c89682d840c115d4a6bb45fb7"
     },
     {
-      "coordinate": "org.springframework:spring-webmvc:jar:7.0.9",
+      "coordinate": "org.springframework:spring-webmvc:jar:7.0.11",
       "scope": "compile",
-      "sha256": "8f114c1461692c5e534e82b27de23b7fb23370db8dee7ce0c92d5106906c9555"
+      "sha256": "9dea3c2a55aae6e7b340e1bf31e673418032c1cbd743876d7d5f948284fbfe81"
     },
     {
       "coordinate": "org.thymeleaf:thymeleaf-spring6:jar:3.1.5.RELEASE",
