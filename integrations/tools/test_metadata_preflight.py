@@ -48,6 +48,10 @@ class MetadataPreflightTest(unittest.TestCase):
         self.assertFalse(any(x["level"] == "error" for x in result), result)
         self.assertIn("SHARED_KEY", {x["code"] for x in result})
 
+    def test_rotation_window_rejects_a_still_valid_one_day_certificate(self):
+        result = preflight.inspect(self.xml(), "idp", "https://id.example.test/idp", minimum_cert_days=7)
+        self.assertIn("CERT_ROTATION_DUE", {item["code"] for item in result if item["level"] == "error"})
+
     def test_missing_organization_and_logo_fail(self):
         xml = self.xml().replace(b"<md:Organization>", b"<md:NotOrganization>").replace(b"</md:Organization>", b"</md:NotOrganization>")
         xml = xml.replace(b"<mdui:Logo ", b"<mdui:NotLogo ").replace(b"</mdui:Logo>", b"</mdui:NotLogo>")
