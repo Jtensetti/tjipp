@@ -66,6 +66,39 @@ struct CaptureGuidance: Equatable {
     var progress: Double { min(1, (Double(completed) + holdProgress) / 3) }
 }
 
+/// A one-shot shutter per pose. A double tap on one instruction cannot take
+/// a photograph for the next instruction or a subsequent registration.
+struct ManualShutter: Equatable {
+    let run: UUID
+    let index: Int
+}
+
+struct ManualCaptureGuide {
+    let sequence: [CapturePose]
+    private let run = UUID()
+    private(set) var count = 0
+    private var armed = false
+    init(sequence: [CapturePose]) { self.sequence = sequence }
+    var shutter: ManualShutter? {
+        guard count < sequence.count && !armed else { return nil }
+        return ManualShutter(run: run, index: count)
+    }
+    var guidance: CaptureGuidance {
+        let pose = sequence[min(count, sequence.count - 1)]
+        return CaptureGuidance(pose: pose, completed: count, hint: count == sequence.count ? "Tre bilder tagna" : pose.title,
+                               completedPoses: Set(sequence.prefix(count)), sequence: sequence)
+    }
+    mutating func arm(_ input: ManualShutter) {
+        if input == shutter { armed = true }
+    }
+    mutating func takeFrame() -> Bool {
+        guard armed && count < sequence.count else { return false }
+        armed = false
+        count += 1
+        return true
+    }
+}
+
 // Local composition/quality guidance, never an identity or liveness decision.
 struct CaptureGuide {
     static let captureDuration = 0.18

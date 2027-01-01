@@ -25,6 +25,7 @@ class AndroidPolicy:
     min_version: int
     revoked_serials: frozenset[int]
     status_expires_at: int
+    play_signing_sha256: bytes | None = None
 
 
 # AOSP KeyDescription (https://source.android.com/docs/security/features/keystore/attestation).
@@ -110,7 +111,9 @@ def _check_description(data, challenge, policy):
     package = app["packages"][0]
     _require(bytes(package["name"]) == policy.package.encode("ascii"))
     _require(int(package["version"]) >= policy.min_version)
-    _require(compare_digest(bytes(app["digests"][0]), policy.signing_sha256))
+    signer = bytes(app["digests"][0])
+    _require(compare_digest(signer, policy.signing_sha256) or
+             (policy.play_signing_sha256 is not None and compare_digest(signer, policy.play_signing_sha256)))
 
     # KM_PURPOSE_SIGN, EC, P-256, SHA-256, GENERATED, biometric per operation.
     # NoAuthRequired, AuthTimeout and AllowWhileOnBody are excluded by schema.
@@ -166,6 +169,9 @@ def verify_attestation(chain: list[bytes], challenge: bytes, policy: AndroidPoli
         _require(isinstance(policy.roots, tuple) and policy.package)
         _require(type(policy.min_version) is int and policy.min_version >= 1)
         _require(type(policy.signing_sha256) is bytes and len(policy.signing_sha256) == 32)
+        if policy.play_signing_sha256 is not None:
+            _require(type(policy.play_signing_sha256) is bytes and len(policy.play_signing_sha256) == 32
+                     and policy.play_signing_sha256 != policy.signing_sha256)
         _require(isinstance(policy.revoked_serials, frozenset))
         _require(all(type(s) is int and s > 0 for s in policy.revoked_serials))
         _require(type(policy.status_expires_at) is int and now < policy.status_expires_at <= now + 86400)

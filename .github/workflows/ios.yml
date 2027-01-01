@@ -6,43 +6,79 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    runs-on: macos-26
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Select the newest stable Xcode 26
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          from pathlib import Path
+          import re
+          installed = {}
+          for app in Path('/Applications').glob('Xcode_26*.app'):
+              match = re.fullmatch(r'Xcode_(26(?:\.\d+)*)\.app', app.name)
+              if match and (app / 'Contents/Developer').is_dir():
+                  installed[tuple(map(int, match[1].split('.')))] = app
+          if not installed:
+              raise SystemExit('No stable Xcode 26 installation found')
+          print(f'DEVELOPER_DIR={installed[max(installed)]}/Contents/Developer')
+          PY
       - name: Record compiler and resolve locked Swift dependencies
         run: |
           python3 ios/scripts/project.py
           git diff --exit-code -- ios/PassportCapture.xcodeproj
           xcodebuild -version
+          xcodebuild -version | grep -Eq '^Xcode 26(\.|$)'
+          xcrun --sdk iphoneos --show-sdk-version | grep -Eq '^26(\.|$)'
           xcodebuild -resolvePackageDependencies -project ios/PassportCapture.xcodeproj -scheme PassportCapture -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -onlyUsePackageVersionsFromResolvedFile
           git diff --exit-code -- ios/PassportCapture.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-      - name: Build iOS target
+      - name: Build iOS release with the production transport configuration
         run: |
-          for name in wallet-active wallet-backup revoke-active revoke-backup; do
-            openssl ecparam -name prime256v1 -genkey -noout | openssl pkey -pubout > "$RUNNER_TEMP/$name.pub"
-          done
-          python3 ios/scripts/transport_pins.py prepare ios/PassportCapture/Info.plist "$RUNNER_TEMP/unsigned-test.plist" --host api.folkidentitet.se "$RUNNER_TEMP/wallet-active.pub" "$RUNNER_TEMP/wallet-backup.pub" --retired api.openid.tensetti.io --host revoke.example.org "$RUNNER_TEMP/revoke-active.pub" "$RUNNER_TEMP/revoke-backup.pub" --revocation-url https://revoke.example.org/revoke
-          xcodebuild -project ios/PassportCapture.xcodeproj -scheme PassportCapture -configuration Release -destination 'generic/platform=iOS' -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -derivedDataPath "$RUNNER_TEMP/ios-build" -disableAutomaticPackageResolution INFOPLIST_FILE="$RUNNER_TEMP/unsigned-test.plist" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          python3 deployment/mobile/transport.py check
+          python3 deployment/mobile/transport.py plist
+          xcodebuild -project ios/PassportCapture.xcodeproj -scheme PassportCapture -configuration Release -destination 'generic/platform=iOS' -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -derivedDataPath "$RUNNER_TEMP/ios-build" -disableAutomaticPackageResolution INFOPLIST_FILE="$GITHUB_WORKSPACE/.local/mobile/TjippRelease.plist" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          app="$RUNNER_TEMP/ios-build/Build/Products/Release-iphoneos/PassportCapture.app"
+          test -s "$app/PrivacyInfo.xcprivacy"
+          PYTHONPATH=deployment/mobile python3 -c 'from pathlib import Path; import sys, transport; transport.verify_plist(Path(sys.argv[1]))' "$app/Info.plist"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24.22.1'
       - name: Verify CryptoKit signatures with server
         run: swift ios/scripts/crypto-interop.swift | node verification/device-signature.mjs
-      - name: Boot iPhone simulator
+      - name: Boot an available iPhone on the newest installed iOS 26 runtime
         run: |
-          SIMULATOR_ID=$(xcrun simctl create 'openID CI iPhone' com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+          mkdir -p "$RUNNER_TEMP/ios-evidence"
+          SIMULATOR_ID=$(python3 - <<'PY'
+          import json, os, subprocess
+          inventory = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', '-j']))
+          runtimes = [r for r in inventory['runtimes'] if r['isAvailable']
+                      and r['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-26-')]
+          if not runtimes:
+              raise SystemExit('No iOS 26 simulator runtime found')
+          runtime = max(runtimes, key=lambda r: tuple(map(int, r['version'].split('.'))))
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              print('STORE_RUNTIME=' + runtime['identifier'], file=env)
+          phones = [d for d in inventory['devices'].get(runtime['identifier'], [])
+                    if d['isAvailable'] and d['name'].startswith('iPhone ')]
+          if phones:
+              print(max(phones, key=lambda d: (d['name'] == 'iPhone 16 Pro', d['name'].endswith(' Pro'), d['name']))['udid'])
+          else:
+              subprocess.run(['xcrun', 'simctl', 'create', 'Tjipp CI iPhone',
+                              'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro',
+                              runtime['identifier']], check=True)
+          PY
+          )
           printf 'SIMULATOR_ID=%s\n' "$SIMULATOR_ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$SIMULATOR_ID"
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
       - name: Test signing boundaries and SwiftUI screens
         run: xcodebuild -project ios/PassportCapture.xcodeproj -scheme PassportCapture -configuration Debug -destination "id=$SIMULATOR_ID" -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -derivedDataPath "$RUNNER_TEMP/ios-simulator" -resultBundlePath "$RUNNER_TEMP/ios-evidence/Tests.xcresult" -disableAutomaticPackageResolution -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
       - name: Capture app screenshot
         run: |
+          export SIMCTL_CHILD_TJIPP_DISABLE_ICON_CHANGES=1
           xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
           xcrun simctl terminate "$SIMULATOR_ID" se.openid.PassportCapture || true
           xcrun simctl launch "$SIMULATOR_ID" se.openid.PassportCapture
@@ -52,6 +88,23 @@ jobs:
           xcrun simctl launch "$SIMULATOR_ID" se.openid.PassportCapture --capture-guide-preview
           sleep 3
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/ios-evidence/openID-capture-guide.png"
+      - name: Export Swedish App Store screens for medium and large iPhones
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ios-evidence/Tests.xcresult" --output-path "$RUNNER_TEMP/medium-shots"
+          python3 ios/scripts/store_shots.py "$RUNNER_TEMP/medium-shots" "$RUNNER_TEMP/ios-evidence/sv-SE" medium
+          xcrun simctl shutdown "$SIMULATOR_ID"
+          phone=$(xcrun simctl create "Tjipp Store" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$STORE_RUNTIME")
+          trap 'xcrun simctl shutdown "$phone" || true; xcrun simctl delete "$phone"' EXIT
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl status_bar "$phone" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+          xcodebuild test-without-building -project ios/PassportCapture.xcodeproj -scheme PassportCapture \
+            -configuration Debug -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/ios-simulator" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -disableAutomaticPackageResolution \
+            -only-testing:PassportCaptureUITests/WalletUITests/testStoreScreensWithoutPersonalData \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/store.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/store.xcresult" --output-path "$RUNNER_TEMP/store-shots"
+          python3 ios/scripts/store_shots.py "$RUNNER_TEMP/store-shots" "$RUNNER_TEMP/ios-evidence/sv-SE" large
       - name: Save simulator screenshot and test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2, MIT

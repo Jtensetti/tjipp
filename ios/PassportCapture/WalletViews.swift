@@ -10,16 +10,18 @@ struct WalletRootView: View {
             NavigationStack { SettingsView() }.tabItem { Label("Inställningar", systemImage: "slider.horizontal.3") }.tag(3)
         }
         .tjippTheme()
-        .onChange(of: model.selectedTab) { tab in
-            if tab != 2 { model.refreshMissingCard() }
+        .task(id: model.snapshot?.expiresAt) { await model.observeExpiry() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            model.expireIfNeeded()
         }
         .sheet(item: $model.requestScan, onDismiss: model.finishRequestScan) { session in
             QRScanView { url in model.receiveScan(url, session: session) }
         }
-        .sheet(isPresented: $model.registrationPresented) {
+        .sheet(isPresented: $model.registrationPresented, onDismiss: {
+            if model.verification.completed { model.refresh() }
+        }) {
             EnrollmentView(flow: model.verification).environmentObject(model)
         }
-        .sheet(isPresented: $model.settingsPresented) { NavigationStack { ConnectionView() }.environmentObject(model) }
         .sheet(item: $model.focusedRequest) { request in
             NavigationStack { ApprovalView(request: request) }.environmentObject(model)
         }
@@ -55,27 +57,19 @@ struct HomeView: View {
                 } else {
                     Text("Mitt ID").font(TjippLayout.title).accessibilityIdentifier("home.heading")
                 }
-                MeetingCard()
+                if model.credentialState == .pending {
+                    EmptyPanel(symbol: "hourglass", title: model.statusTitle ?? "Ansökan", message: model.statusGuidance ?? "")
+                } else {
+                    MeetingCard()
+                }
                 if !model.presentingMeeting {
-                    if model.configuration?.isPublicBeta == true {
-                        Text("Anslutningen har stängts. Byt anslutning under Inställningar.")
-                            .font(.subheadline).foregroundStyle(Palette.muted)
-                    }
-                    if !model.usesOwnerCard, let state = model.credentialState, state != .active {
+                    if let state = model.credentialState, state != .active && state != .pending {
                         Text(state.guidance).font(.subheadline).foregroundStyle(Palette.muted)
                     }
                     VStack(spacing: 12) {
                         if !model.unlocked {
                             PrimaryButton(title: "Öppna Tjipp", symbol: "faceid") { model.unlock() }
                                 .accessibilityIdentifier("home.unlock").disabled(model.busy)
-                        } else if model.configuration == nil {
-                            PrimaryButton(title: "Anslut till Tjipp") { model.settingsPresented = true }
-                        } else if model.usesOwnerCard {
-                            if model.ownerPilotBlocked {
-                                Text("Visningskortet är dolt. Slutför spärren under Inställningar.")
-                            }
-                        } else if model.configuration?.isPublicBeta == true {
-                            PrimaryButton(title: "Till Inställningar") { model.selectedTab = 3 }
                         } else if model.credential == nil {
                             PrimaryButton(title: "Registrera med pass eller nationellt id-kort", symbol: "person.crop.rectangle.badge.plus") { model.beginRegistration() }
                                 .accessibilityIdentifier("home.register").disabled(!model.canResumeRegistration)
@@ -84,10 +78,10 @@ struct HomeView: View {
                         } else if model.canOfferRegistration {
                             Button("Fortsätt registreringen") { model.beginRegistration() }.font(.subheadline)
                                 .accessibilityIdentifier("home.resumeRegistration").disabled(!model.canResumeRegistration)
-                            Text("Om registreringen avbröts kan du fortsätta med samma nyckel. Du behöver fortfarande läsa chipet och göra ansiktskontrollen.")
+                            Text("Om registreringen avbröts kan du fortsätta med samma nyckel. Du behöver läsa chipet och ta tre bilder igen.")
                                 .font(.footnote).foregroundStyle(Palette.muted)
                         }
-                        if let message = model.statusMessage, model.currentOwnerCard == nil {
+                        if let message = model.statusMessage {
                             Text(message).font(.subheadline).foregroundStyle(Palette.muted).accessibilityIdentifier("home.statusMessage")
                         }
                         if model.busy { ProgressView("Hämtar status…").accessibilityIdentifier("home.progress") }
@@ -112,22 +106,12 @@ struct IdentityCard: View {
     @Environment(\.tjippTheme) private var theme
     @EnvironmentObject var model: WalletModel
     @Environment(\.dynamicTypeSize) private var textSize
-    private var device: OwnerPilotDisplay? { model.currentOwnerCard }
-    private var active: Bool { model.usesOwnerCard ? device != nil : model.credentialState == .active }
+    private var active: Bool { model.credentialState == .active }
     private var status: String {
-        if model.usesOwnerCard {
-            if model.ownerPilotBlocked { return model.ownerPilotEnrolled ? "Spärr pågår" : "Spärrat" }
-            if active { return "Visningskort" }
-            return model.busy ? "Hämtar status…" : "Status inte hämtad"
-        }
-        return model.credentialState?.title ?? (model.unlocked ? "Status inte hämtad" : "Låst")
+        model.statusTitle ?? (model.unlocked ? "Status inte hämtad" : "Låst")
     }
-    private var portrait: String? {
-        model.usesOwnerCard ? device?.portraitJpeg : model.snapshot?.identity?.portraitJpeg
-    }
-    private var reference: String? {
-        model.usesOwnerCard ? (device != nil ? model.credential?.id : nil) : model.snapshot?.credentialId
-    }
+    private var portrait: String? { active ? model.snapshot?.identity?.portraitJpeg : nil }
+    private var reference: String? { model.snapshot?.credentialId }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -151,19 +135,19 @@ struct IdentityCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(model.cardName?.front ?? (model.unlocked ? (model.credential != nil ? "Mitt ID" : "Inget ID registrerat") : "Låst")).font(.title2.weight(.medium))
                         .privacySensitive().accessibilityIdentifier("card.name")
-                    if !model.usesOwnerCard, let identity = model.snapshot?.identity {
+                    if active, let identity = model.snapshot?.identity {
                         if identity.documentType == .nationalID {
                             Text("Registrerat med nationellt id-kort").font(.caption)
                         }
                         Text("Födelsedatum · \(identity.birthDateMrz)").font(.caption)
                         if let number = identity.passportPersonalNumber {
-                            Text("Identitetsnummer · \(number)").font(.caption).textSelection(.enabled)
-                            Text("Avläst från chipet. Inte kontrollerat mot folkbokföringen.").font(.caption2)
+                            Text("Identitetsnummer från chipet · \(number)").font(.caption).textSelection(.enabled)
                         }
                     }
-                    if device != nil {
-                        Text("För kontroll på plats").font(.caption)
-                    } else if !model.usesOwnerCard && model.credential == nil {
+                    if active, let end = model.snapshot?.expiresAt, let day = DocumentValidity.lastDay(end) {
+                        Text("Giltigt till och med \(day)").font(.caption.weight(.medium))
+                            .accessibilityIdentifier("card.validThrough")
+                    } else if model.credential == nil {
                         Text(model.unlocked ? "Pass eller nationellt id-kort" : "Lås upp för att se ditt ID")
                             .font(.caption).fixedSize(horizontal: false, vertical: true)
                     }
@@ -218,14 +202,10 @@ struct RequestsView: View {
                 if !model.unlocked {
                     EmptyPanel(symbol: "lock", title: "Legitimera dig", message: "Lås upp för att se dina begäranden.")
                     PrimaryButton(title: "Öppna Tjipp", symbol: "faceid") { model.unlock() }
-                } else if model.busy && (model.snapshot == nil || model.usesOwnerCard) {
+                } else if model.busy && model.snapshot == nil {
                     EmptyPanel(symbol: "hourglass", title: "Hämtar status…", message: "Vi kontrollerar ditt ID innan du legitimerar dig.")
-                } else if model.currentOwnerCard != nil {
-                    PrimaryButton(title: "Skanna QR-kod", symbol: "qrcode.viewfinder", action: model.startRequestScan)
-                        .accessibilityIdentifier("requests.scan")
-                    Text("För att logga in eller skriva under behöver du ett aktivt ID hos tjänsten. Visningskortet gäller bara på plats.")
-                } else if model.snapshot?.state != .active {
-                    EmptyPanel(symbol: "person.crop.rectangle", title: model.snapshot?.state.title ?? "Status inte hämtad", message: model.snapshot?.state.guidance ?? model.statusMessage ?? "Välj Hämta ID-status under Inställningar.")
+                } else if model.credentialState != .active {
+                    EmptyPanel(symbol: "person.crop.rectangle", title: model.statusTitle ?? "Status inte hämtad", message: model.statusGuidance ?? model.statusMessage ?? "Välj Hämta ID-status under Inställningar.")
                     PrimaryButton(title: "Till Mitt ID") { model.selectedTab = 0 }
                 } else {
                     if let message = model.decisionMessage {
@@ -476,20 +456,15 @@ struct ActivityView: View {
     @EnvironmentObject var model: WalletModel
     var body: some View {
         TjippPage(title: "Aktivitet", showsBrand: true) {
-            if model.usesOwnerCard {
-                Text("Sedan du låste upp Tjipp").font(.subheadline).foregroundStyle(Palette.muted)
-                if model.deviceActivity.isEmpty {
-                    EmptyPanel(symbol: "clock", title: "Ingen aktivitet ännu", message: "Här ser du när ditt ID har kontrollerats eller en QR-kod skapats.")
-                }
-            } else if !model.unlocked || model.snapshot == nil {
+            if !model.unlocked || model.snapshot == nil {
                 EmptyPanel(symbol: "clock", title: "Din aktivitet", message: "Lås upp och uppdatera ditt ID för att se händelser.")
             } else if model.snapshot?.events.isEmpty == true {
                 EmptyPanel(symbol: "clock", title: "Inga händelser ännu", message: "Här visas dina legitimeringar och underskrifter.")
             }
-            if !model.usesOwnerCard && model.unlocked && model.credential != nil {
+            if model.unlocked && model.credential != nil {
                 Button("Hämta senaste aktivitet") { model.refresh() }.buttonStyle(TjippSecondaryButtonStyle()).disabled(model.busy)
             }
-            ForEach(model.usesOwnerCard ? model.deviceActivity : (model.snapshot?.events ?? [])) { event in
+            ForEach(model.snapshot?.events ?? []) { event in
                 TjippSection { HStack(alignment: .top, spacing: 14) {
                     Image(systemName: event.kind == "REVOKED" ? "xmark.shield" : "checkmark.circle").font(.title3).foregroundStyle(theme.accent)
                     VStack(alignment: .leading, spacing: 5) {
@@ -535,7 +510,7 @@ private struct CardNameSettings: View {
                 Text("Valet gäller hälsningen och kortets framsida på den här telefonen. Vid ID-kontroll används hela namnet.")
                     .font(.subheadline).foregroundStyle(Palette.muted)
             } else if model.busy {
-                ProgressView("Hämtar visningskort…")
+                ProgressView("Hämtar ID-status…")
             } else {
                 Text("Gå tillbaka och välj Hämta ID-status för att visa namnet igen.")
             }
@@ -562,11 +537,9 @@ struct SettingsView: View {
     @EnvironmentObject var model: WalletModel
     @State private var revoke = false
     @State private var forget = false
-    @State private var changeEnvironment = false
     @State private var deletePortrait = false
     var body: some View {
         TjippPage(title: "Inställningar", showsBrand: true) {
-            if model.canStartOwnerPilot { OwnerPilotActivation() }
             TjippSection("Ditt Tjipp") {
                 if !model.unlocked { Button { model.unlock() } label: { Label("Lås upp Tjipp", systemImage: "faceid") } }
                 else {
@@ -587,20 +560,11 @@ struct SettingsView: View {
                             } else { ProgressView() }
                         } else if let message = model.statusMessage {
                             Text(message).font(.subheadline)
-                        } else if let state = model.credentialState {
-                            Text(state.title).font(.subheadline).foregroundStyle(Palette.muted)
-                        } else if model.currentOwnerCard != nil {
-                            Text("Visningskortet är giltigt. ID-status kunde inte hämtas.").font(.subheadline)
+                        } else if let title = model.statusTitle {
+                            Text(title).font(.subheadline).foregroundStyle(Palette.muted)
                         }
                     }
                     Button { model.lock() } label: { Label("Lås appen", systemImage: "lock") }
-                    if model.configuration?.isPublicBeta == true {
-                        Label("Tidigare anslutning", systemImage: "network")
-                        Text("Anslutningen är stängd. Ditt ID ligger kvar när du byter.").font(.caption).foregroundStyle(Palette.muted)
-                    } else {
-                        Button { model.settingsPresented = true } label: { Label("Anslutning", systemImage: "network") }
-                        if let configuration = model.configuration { Text(configuration.origin).font(.caption).foregroundStyle(Palette.muted).textSelection(.enabled) }
-                    }
                     if let credential = model.credential {
                         LabeledContent("Enhet", value: "Den här telefonen")
                         VStack(alignment: .leading, spacing: 8) {
@@ -611,7 +575,7 @@ struct SettingsView: View {
                 }
             }
             if model.unlocked && model.ownerPilotEnrolled { OwnerPilotSettings() }
-            if model.unlocked && model.credential != nil && model.snapshot?.state == .active, let code = model.snapshot?.securityCode {
+            if model.unlocked && model.credential != nil && model.credentialState == .active, let code = model.snapshot?.securityCode {
                 TjippSection("Säkerhetskod") {
                     NavigationLink(code.locked ? "Säkerhetskoden är spärrad" : code.set ? "Byt säkerhetskod" : "Välj säkerhetskod") { SecurityCodeView() }
                     if code.set && !code.locked && code.attemptsRemaining < SecurityCode.attempts {
@@ -643,90 +607,34 @@ struct SettingsView: View {
                     if model.canForgetCredential {
                         Button("Ta bort nyckeln från telefonen", role: .destructive) { forget = true }
                             .accessibilityIdentifier("settings.forgetCredential")
-                    } else if model.snapshot?.state == .expired {
+                    } else if model.credentialState == .expired {
                         Text("Spärra även ett utgånget ID innan du tar bort nyckeln. Då bevaras möjligheten att bekräfta spärren och registrera på nytt.").font(.caption)
                     }
                     NavigationLink { RecoveryView() } label: { TjippNavigationRow(title: "Jag har förlorat min telefon", symbol: "iphone.slash") }
                 }
             }
-            TjippSection("Anslutning") {
-                Text(model.environment == .folkidentitet ? "Tjipp på folkidentitet.se" : "Tidigare anslutning")
-                    .font(.subheadline.weight(.medium))
-                Text("Varje anslutning har en egen nyckel. Tidigare nycklar och kvitton finns kvar när du byter.")
-                    .font(.caption).foregroundStyle(Palette.muted)
-                Button(model.environment == .original ? "Anslut till nya Tjipp" : "Öppna tidigare anslutning") {
-                    changeEnvironment = true
-                }.disabled(!model.canSwitchEnvironment).accessibilityIdentifier("settings.switchEnvironment")
-            }
             TjippSection("Utseende") {
                 NavigationLink { AppearanceView() } label: { TjippNavigationRow(title: "Färg och mönster", symbol: "paintpalette") }
                     .accessibilityIdentifier("settings.appearance")
             }
-            TjippSection("Kameraprov") {
-                NavigationLink { CameraCheckView() } label: { TjippNavigationRow(title: "Prova ansiktskameran", symbol: "camera") }
-            }
             TjippSection("Om") {
                 NavigationLink { GuideView() } label: { TjippNavigationRow(title: "Så fungerar det", symbol: "questionmark.circle") }
-                NavigationLink { PilotTermsView() } label: { TjippNavigationRow(title: "Användarvillkor", symbol: "doc.plaintext") }
-                NavigationLink { PilotPrivacyView() } label: { TjippNavigationRow(title: "Personuppgifter och säkerhet", symbol: "hand.raised") }
+                NavigationLink { TermsView() } label: { TjippNavigationRow(title: "Användarvillkor", symbol: "doc.plaintext") }
+                NavigationLink { PrivacyView() } label: { TjippNavigationRow(title: "Personuppgifter och säkerhet", symbol: "hand.raised") }
                 LabeledContent("Version", value: AppBuild.current.display)
                     .accessibilityElement(children: .ignore).accessibilityLabel("Version")
                     .accessibilityValue(AppBuild.current.display).accessibilityIdentifier("settings.version")
             }
         }.navigationTitle("Inställningar")
-            .confirmationDialog("Byt anslutning?", isPresented: $changeEnvironment, titleVisibility: .visible) {
-                Button(model.environment == .original ? "Anslut till nya Tjipp" : "Öppna tidigare anslutning") {
-                    do { try model.switchEnvironment(to: model.environment == .original ? .folkidentitet : .original) }
-                    catch { model.error = error.localizedDescription }
-                }
-            } message: { Text("Appen låses. Lås upp igen för den valda anslutningen. Din tidigare nyckel behålls och kan fortfarande nås genom att byta tillbaka.") }
             .confirmationDialog("Radera originalbilden?", isPresented: $deletePortrait, titleVisibility: .visible) {
                 Button("Radera originalbilden", role: .destructive) { model.deleteMeetingPortrait() }
             } message: { Text("Du kan inte längre dela bilden vid möten med det här ID:t. Ditt ID och den lilla profilbilden finns kvar.") }
             .confirmationDialog("Spärra detta ID permanent?", isPresented: $revoke, titleVisibility: .visible) {
                 Button("Spärra permanent", role: .destructive) { model.revoke() }
-            } message: { Text("När spärren har bekräftats kan du inte längre använda detta ID eller ett kopplat visningskort. Logga också ut hos tjänster där du redan är inloggad. Du behöver registrera dig på nytt för att få ett nytt ID.") }
+            } message: { Text("När spärren har bekräftats kan du inte längre använda detta ID. Logga också ut hos tjänster där du redan är inloggad. Du behöver registrera dig på nytt för att få ett nytt ID.") }
             .confirmationDialog("Ta bort den spärrade nyckeln?", isPresented: $forget, titleVisibility: .visible) {
                 Button("Ta bort nyckeln", role: .destructive) { do { try model.forgetRevokedCredential() } catch { model.error = error.localizedDescription } }
             } message: { Text("ID:t är redan spärrat. Nyckeln kan inte återställas. Telefonens samtyckeskvitton tas också bort. Spara önskade kopior under Dina samtycken först. Serverns uppgifter raderas inte av detta.") }
-    }
-}
-struct ConnectionView: View {
-    @EnvironmentObject var model: WalletModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var origin = ""
-    @State private var pairing = ""
-    @State private var error: String?
-    private enum Field: Hashable { case origin, pairing }
-    @FocusState private var focusedField: Field?
-    var body: some View {
-        TjippPage(title: "Anslutning") {
-            TjippSection {
-                Text("Ange serveradressen och den kopplingskod du fått för anslutningen.")
-            }
-            TjippSection("Server") {
-                Text("Serveradress").font(.subheadline.weight(.medium))
-                TextField("https://server:8765", text: $origin).accessibilityLabel("Serveradress").textFieldStyle(TjippFieldStyle()).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("connection.origin")
-                    .focused($focusedField, equals: .origin).submitLabel(.next).onSubmit { focusedField = .pairing }
-                    .disabled(model.credential != nil)
-                Text("Kopplingskod").font(.subheadline.weight(.medium))
-                SecureField("Kopplingskod", text: $pairing).textFieldStyle(TjippFieldStyle()).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("connection.pairing")
-                    .focused($focusedField, equals: .pairing)
-            }
-            if let error { Text(error).foregroundStyle(Palette.error).accessibilityIdentifier("connection.error") }
-            Text("Telefonen måste lita på serverns HTTPS-certifikat.").font(.footnote).foregroundStyle(Palette.muted)
-        }.scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Anslutning").navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom, spacing: 0) { BottomActionBar {
-                PrimaryButton(title: "Spara anslutning") {
-                    focusedField = nil
-                    do { try model.saveConfiguration(origin: origin, pairing: pairing); dismiss() }
-                    catch { self.error = error.localizedDescription }
-                }.accessibilityIdentifier("connection.save")
-            } }
-            .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Klart") { focusedField = nil } } }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { dismiss() } } }
-            .onAppear { origin = model.configuration?.origin ?? model.environment.suggestedOrigin; pairing = model.configuration?.pairing ?? "" }
     }
 }
 struct EnrollmentView: View {
@@ -734,7 +642,6 @@ struct EnrollmentView: View {
     @EnvironmentObject var model: WalletModel
     @Environment(\.dismiss) private var dismiss
     @State private var scanPassport = false
-    @State private var cameraPractice = false
     @State private var scanned = false
     @State private var inputIssue: PassportAccessKey.Field?
     @FocusState private var focusedField: PassportAccessKey.Field?
@@ -752,23 +659,22 @@ struct EnrollmentView: View {
                             EnrollmentNoticeView(notice: notice)
                             Toggle("Jag accepterar användarvillkoren", isOn: $flow.termsAccepted)
                                 .accessibilityIdentifier("enrollment.terms")
-                            Toggle("Jag samtycker uttryckligen till den beskrivna biometriska identitetskontrollen", isOn: $flow.biometricsAccepted)
-                                .accessibilityIdentifier("enrollment.biometrics")
-                            Text("Du kan avstå och stänga registreringen. Dina val och textversionen sparas före chipkontrollen. Du hittar kvittot och kan återkalla samtycket under Inställningar → Dina samtycken.")
+                            reviewChoice
+                            Text("Du hittar kvittot under Inställningar → Personuppgifter → Dina samtycken. Där kan du också återkalla ett samtycke eller avbryta en väntande ansökan.")
                                 .font(.footnote).foregroundStyle(Palette.muted)
                         } else if flow.loadingNotice {
                             ProgressView("Hämtar information inför registrering")
                         } else {
                             Button("Hämta information inför registrering") { Task { await flow.loadNotice() } }
                         }
-                        if flow.noticeText != nil && flow.termsAccepted && flow.biometricsAccepted {
+                        if flow.noticeText != nil && flow.selectionComplete {
                             documentEntry
                         }
                     }
                     if flow.cameraVisible {
-                        GuidedCaptureView(camera: flow.camera)
+                        GuidedCaptureView(camera: flow.camera, manual: flow.review == .manual)
                     } else if flow.readyForCamera {
-                        CaptureIntroduction()
+                        CaptureIntroduction(manual: flow.review == .manual)
                         PrimaryButton(title: "Börja", symbol: "person.crop.rectangle") { flow.startCamera() }
                     } else if flow.busy {
                         if flow.phase == 1 { PassportPlacementView(document: flow.documentType) }
@@ -776,15 +682,15 @@ struct EnrollmentView: View {
                     }
                     if flow.passportRead && !flow.completed { Label("Uppgifterna i chipet är lästa", systemImage: "checkmark.circle.fill").font(.subheadline) }
                     if flow.failed { PrimaryButton(title: "Börja om", symbol: "arrow.clockwise") { scanned = false; flow.retry() } }
-                    if flow.completed { Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Palette.ink) }
+                    if flow.completed { Image(systemName: flow.review == .manual ? "hourglass" : "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Palette.ink) }
                     if !flow.status.isEmpty { Text(flow.status).font(.subheadline).accessibilityAddTraits(.updatesFrequently) }
                     if flow.completed {
-                        PrimaryButton(title: "Till mitt ID") { dismiss(); model.refresh() }
+                        PrimaryButton(title: "Till mitt ID") { dismiss() }
                     }
                 }.padding(24)
             }.scrollDismissesKeyboard(.interactively).tjippScreen().navigationTitle("Registrera").navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !flow.busy && !flow.completed && !flow.failed && flow.noticeText != nil && flow.termsAccepted && flow.biometricsAccepted {
+                    if !flow.busy && !flow.completed && !flow.failed && flow.noticeText != nil && flow.selectionComplete {
                         BottomActionBar {
                             PrimaryButton(title: "Läs \(flow.documentType.noun)", symbol: "wave.3.right") {
                                 inputIssue = flow.inputIssue
@@ -799,11 +705,6 @@ struct EnrollmentView: View {
                 .task { if flow.notice == nil { await flow.loadNotice() } }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(flow.busy ? "Avbryt" : "Stäng") { flow.cancel(); dismiss() } } }
                 .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Klart") { focusedField = nil } } }
-                .sheet(isPresented: $cameraPractice) {
-                    NavigationStack {
-                        CameraCheckView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng kameraprovet") { cameraPractice = false } } }
-                    }
-                }
                 .sheet(isPresented: $scanPassport) {
                     PassportScanView(document: flow.documentType) { value in
                         guard value.document == flow.documentType else { return }
@@ -813,6 +714,31 @@ struct EnrollmentView: View {
                 }
                 .interactiveDismissDisabled(flow.busy)
                 .onDisappear { flow.cancel() }
+        }
+    }
+
+    @ViewBuilder private var reviewChoice: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Så jämförs dina bilder").font(.headline)
+            Toggle("Jag samtycker till automatisk biometrisk ansiktsanalys", isOn: Binding(
+                get: { flow.biometricsAccepted },
+                set: { flow.review = $0 ? .automatic : nil }
+            )).accessibilityIdentifier("enrollment.biometrics")
+            Text("Tjipp jämför tre bilder av dig med fotot i chipet. När alla kontroller godkänts aktiveras ditt ID direkt.")
+                .font(.subheadline)
+            if flow.notice?.manualReviewAvailable == true {
+                Divider()
+                Button {
+                    flow.review = flow.review == .manual ? nil : .manual
+                } label: {
+                    Label("Fortsätt utan automatisk ansiktsanalys", systemImage: flow.review == .manual ? "checkmark.circle.fill" : "circle")
+                }.accessibilityIdentifier("enrollment.manual")
+                    .accessibilityValue(flow.review == .manual ? "Vald" : "Inte vald")
+                Text("Du tar samma tre bilder själv. En handläggare jämför dem med fotot i chipet. Ditt ID aktiveras först när handläggaren har godkänt ansökan.")
+                    .font(.subheadline)
+            }
+        }.onChange(of: flow.review) { _ in
+            focusedField = nil; scanned = false; inputIssue = nil
         }
     }
 
@@ -829,7 +755,7 @@ struct EnrollmentView: View {
             Text("Använd ett svenskt nationellt id-kort från Polisen. Fotot i chipet används bara för att kontrollera din identitet. Det sparas inte i Mitt ID och kan inte delas vid id-kontroll på plats.")
                 .font(.subheadline).foregroundStyle(Palette.muted)
                 .accessibilityIdentifier("enrollment.idCardPrivacy")
-        } else if flow.notice?.meetingPortraitAvailable == true {
+        } else if flow.biometricsAccepted && flow.notice?.meetingPortraitAvailable == true {
             TjippSection {
                 Toggle("Spara passbilden för id-kontroller på plats", isOn: $flow.meetingPortrait)
                     .accessibilityIdentifier("enrollment.meetingPortrait")
@@ -844,8 +770,6 @@ struct EnrollmentView: View {
                 Text("2. Se till att du har en stabil internetanslutning.")
                 Text("3. Lägg \(document.noun) plant. Håll telefonens överkant mot det vid båda läsningarna.")
                 Text("4. Sitt eller stå bekvämt med jämnt ljus. Du kan stödja telefonen när du tar ansiktsbilder.")
-                Button("Prova kameran först – utan att skicka bilder") { focusedField = nil; cameraPractice = true }
-                    .accessibilityIdentifier("enrollment.cameraPractice")
             }.font(.subheadline).padding(.top, 8)
         }
         PrimaryButton(title: document == .nationalID ? "Skanna id-kortets baksida" : "Skanna passuppgifter", symbol: "doc.viewfinder") { focusedField = nil; scanPassport = true }
@@ -874,15 +798,14 @@ struct GuideView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         TjippPage(title: "Så fungerar det", showsBrand: false) {
-            TjippSection("Innan du börjar") { Text("Du behöver ett svenskt pass eller ett nationellt id-kort från Polisen, en kompatibel iPhone och stabil internetanslutning. Du kan prova ansiktskameran under Inställningar utan att skicka bilder.") }
-            TjippSection("Registrera en gång") { Text("Skanna passets fotosida eller id-kortets baksida. Du kan också skriva in uppgifterna själv. Läs chipet i två omgångar och följ kamerans instruktioner. När kontrollerna är klara väntar ditt ID på aktivering. Status uppdateras när du låser upp Tjipp. Du kan också välja Hämta ID-status under Inställningar.") }
+            TjippSection("Innan du börjar") { Text("Du behöver ett svenskt pass eller ett nationellt id-kort från Polisen, en kompatibel iPhone och stabil internetanslutning.") }
+            TjippSection("Registrera en gång") { Text("Skanna passets fotosida eller id-kortets baksida. Du kan också skriva in uppgifterna själv. Läs chipet i två omgångar och följ kamerans instruktioner. Du väljer om dina tre bilder ska jämföras automatiskt eller av en handläggare. När handlingen och bilderna har godkänts blir ditt ID aktivt. Det gäller till och med handlingens sista giltighetsdag om du inte spärrar det tidigare. Du ser datumet i Mitt ID.") }
             TjippSection("Legitimera") { Text("Starta själv inloggningen eller underskriften hos tjänsten. Öppna Legitimera och tryck på Skanna QR-kod. Skanning öppnar bara begäran. Kontrollera mottagaren, jämför de sex siffrorna och läs hela texten innan du godkänner. Avbryt om något inte stämmer.") }
             TjippSection("ID på plats") { Text("Tryck på texten ”Vänd kortet för id-kontroll på plats” under Mitt ID. Den funktionen kräver att du valt att spara passets originalbild. Låt kontrollanten skanna din kod. Kontrollera mottagaren och jämför koden på båda skärmarna innan du delar. Kontrollanten ska jämföra bilden på sin egen skärm med dig. Du kan alltid avstå och visa fysisk legitimation.") }
-            TjippSection("Privat visningskort") { Text("Om det står Visningskort på kortet kan den som skannar bara kontrollera kortets status och jämföra sex siffror med dig. Kortet ger ingen rätt att logga in eller skriva under.") }
             TjippSection("På samma telefon") { Text("Om du loggar in på din iPhone kan du välja tjänstens knapp för att öppna Tjipp. Har du fått en Tjipp-länk direkt på sidan kan du klistra in den under Legitimera.") }
             TjippSection("Om du blir avbruten") { Text("Appen låses när du lämnar den. Lås upp igen så uppdateras statusen. Om du redan godkänt, kontrollera Aktivitet innan du börjar om. En utgången QR-kod kräver en ny inloggning, inte en ny registrering.") }
-            TjippSection("Behöver du hjälp?") { Text("Du kan ta hjälp med instruktionerna. Kontrollera själv vem som frågar och håll dina koder hemliga. Om kontrollen av chip eller ansikte inte fungerar kan du avbryta och kontakta den som bjöd in dig.") }
-            TjippSection("Spärra") { Text("Öppna Inställningar och välj vad du vill spärra. Kontrollera att spärren bekräftas. Den är permanent. Att radera appen spärrar inte ditt ID.") }
+            TjippSection("Behöver du hjälp?") { Text("Du kan ta hjälp med instruktionerna. Kontrollera själv vem som frågar och håll dina koder hemliga. Om kontrollen av chip eller ansikte inte fungerar kan du avbryta och kontakta den ansvariga som anges vid registreringen.") }
+            TjippSection("Spärra") { Text("Välj Inställningar → Spärra mitt ID. Kontrollera att spärren bekräftas. Den är permanent. Att radera appen spärrar inte ditt ID.") }
         }.navigationTitle("Så fungerar det").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klart") { dismiss() } } }
     }
@@ -899,37 +822,5 @@ struct RecoveryView: View {
             }
             TjippSection("Ny telefon") { Text("Installera appen och registrera dig på nytt med pass eller nationellt id-kort. Appen visar när ditt ID är aktiverat. Nyckeln kan inte flyttas mellan telefoner eller återställas från en säkerhetskopia.") }
         }.navigationTitle("Förlorad telefon")
-    }
-}
-struct CameraCheckView: View {
-    @StateObject private var camera = CaptureCamera()
-    @State private var running = false
-    @State private var status = "Prova kameran utan att läsa chipet. Bilderna används bara i detta lokala prov och sparas eller skickas inte."
-    @State private var task: Task<Void, Never>?
-    @Environment(\.scenePhase) private var scenePhase
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                if !running { Text(status).accessibilityAddTraits(.updatesFrequently) }
-                if running { GuidedCaptureView(camera: camera, showsDiagnostics: true) }
-                else {
-                    CaptureIntroduction()
-                    PrimaryButton(title: "Starta kameraprov", symbol: "camera") {
-                        running = true; status = "Följ ovalen och instruktionerna."
-                        task = Task { @MainActor in
-                            defer { running = false; camera.stop() }
-                            do {
-                                _ = try await camera.capture()
-                                try Task.checkCancellation()
-                                status = "Kameraprovet är klart. Tre bilder kunde tas. Det här var ingen identitetskontroll."
-                            } catch is CancellationError { status = "Kameraprovet avbröts." }
-                            catch { status = error.localizedDescription }
-                        }
-                    }
-                }
-            }.padding(24)
-        }.tjippScreen().navigationTitle("Prova ansiktskameran")
-            .onDisappear { task?.cancel(); camera.stop() }
-            .onChange(of: scenePhase) { phase in if phase == .background { task?.cancel(); camera.stop() } }
     }
 }

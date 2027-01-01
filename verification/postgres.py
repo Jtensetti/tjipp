@@ -120,6 +120,11 @@ class PostgresWallet(Wallet):
         if row is None: raise ValueError('credential unavailable')
         return row
 
+    def _issue(self, db, ident, expiry, sealed):
+        # Only the opt-in proofing login can execute the owner-controlled function.
+        actual = db.execute('SELECT issue_document(?,?)', (ident, sealed)).fetchone()[0]
+        if actual != expiry: raise ValueError('document expiry mismatch')
+
     def activate(self, *args, **kwargs):
         raise ValueError('activation requires two separate operator accounts')
 

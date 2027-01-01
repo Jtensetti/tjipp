@@ -2,16 +2,21 @@ import SwiftUI
 
 struct GuidedCaptureView: View {
     @ObservedObject var camera: CaptureCamera
-    var showsDiagnostics = false
+    let manual: Bool
     var body: some View {
-        CaptureGuideView(guidance: camera.guidance, showsDiagnostics: showsDiagnostics) { CameraPreview(session: camera.session) }
+        CaptureGuideView(guidance: camera.guidance, manual: manual) { CameraPreview(session: camera.session) }
+        if manual, let shutter = camera.shutter {
+            PrimaryButton(title: "Ta bild \(shutter.index + 1) av 3", symbol: "camera") {
+                camera.takePhoto(shutter)
+            }.accessibilityIdentifier("capture.shutter")
+        }
     }
 }
 
 struct CaptureGuideView<Preview: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let guidance: CaptureGuidance
-    var showsDiagnostics = false
+    var manual = false
     @ViewBuilder var preview: () -> Preview
 
     var body: some View {
@@ -34,21 +39,13 @@ struct CaptureGuideView<Preview: View>: View {
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: guidance.proximity)
                 }.allowsHitTesting(false).accessibilityHidden(true)
                 VStack {
-                    Label(guidance.completed == 3 ? "Tre bilder tagna" : "Automatiskt", systemImage: "camera.fill")
+                    Label(guidance.completed == 3 ? "Tre bilder tagna" : (manual ? "Manuellt" : "Automatiskt"), systemImage: "camera.fill")
                         .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(10)
                         .background(.black.opacity(0.65), in: Capsule())
                     Spacer()
                     if guidance.confirmedPose != nil {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 40))
                             .foregroundStyle(.green).padding(.bottom, 16).accessibilityHidden(true)
-                    }
-                    if showsDiagnostics {
-                        HStack(spacing: 12) {
-                            check("Avstånd", guidance.distanceOK)
-                            check("Mitten", guidance.centered)
-                            check("Vinkel", guidance.angleOK)
-                            check("Bild", guidance.qualityOK)
-                        }.padding(10).background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
                     }
                 }.foregroundStyle(.white).padding(16)
             }
@@ -86,13 +83,6 @@ struct CaptureGuideView<Preview: View>: View {
         // Amber means geometry is close but image quality still needs attention.
         return guidance.acceptable ? .green : .orange
     }
-    private func check(_ title: String, _ ready: Bool) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: ready ? "checkmark.circle.fill" : "circle.dashed")
-                .foregroundStyle(ready ? Palette.mint : Color.white.opacity(0.7))
-            Text(title).font(.caption2)
-        }
-    }
 }
 
 private struct CaptureMask: Shape {
@@ -122,6 +112,7 @@ private struct OvalSegment: Shape {
 }
 
 struct CaptureIntroduction: View {
+    var manual = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turned = false
     var body: some View {
@@ -130,8 +121,8 @@ struct CaptureIntroduction: View {
                 .font(.system(size: 64, weight: .light))
                 .rotation3DEffect(.degrees(reduceMotion ? 0 : (turned ? 25 : -25)), axis: (x: 0, y: 1, z: 0))
                 .accessibilityHidden(true)
-            Text("Vi tar tre bilder automatiskt").font(.title3.bold())
-            Text("Titta mot kameran och vrid huvudet lite åt båda hållen i den ordning som visas. Strecken visar hur nära rätt position du är.")
+            Text(manual ? "Ta tre bilder för granskning" : "Vi tar tre bilder automatiskt").font(.title3.bold())
+            Text(manual ? "Placera ansiktet i ovalen, följ instruktionen och tryck på Ta bild för varje position. Efter den tredje bilden skickas alla tre till en handläggare." : "Titta mot kameran och vrid huvudet lite åt båda hållen i den ordning som visas. Strecken visar hur nära rätt position du är.")
                 .font(.subheadline).multilineTextAlignment(.center)
         }.onAppear {
             guard !reduceMotion else { return }

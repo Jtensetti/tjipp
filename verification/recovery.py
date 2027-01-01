@@ -55,12 +55,14 @@ def backup(wallet, destination):
 
 def _discard_meeting_portraits(db):
     # Restores revoke every credential. A backup must not resurrect a withdrawn image.
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_portraits'").fetchone():
+    for table in ('meeting_portraits','manual_reviews'):
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            continue
         validate_snapshot_schema(db)
         db.execute('PRAGMA secure_delete=ON')
         if db.execute('PRAGMA secure_delete').fetchone()[0] != 1:
             raise ValueError('secure deletion unavailable')
-        db.execute('DELETE FROM meeting_portraits')
+        db.execute('DELETE FROM '+table)
 
 
 def backup_database(source, destination):

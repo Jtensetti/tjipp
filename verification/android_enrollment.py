@@ -32,7 +32,7 @@ def policy_from_bytes(raw, *, now=None):
     now = int(time.time()) if now is None else now
     value = json.loads(raw, object_pairs_hook=unique_object)
     fields = {'roots', 'signingSha256', 'minVersion', 'revokedSerials', 'statusExpiresAt'}
-    if not isinstance(value, dict) or set(value) != fields:
+    if not isinstance(value, dict) or set(value) not in (fields, fields | {'playSigningSha256'}):
         raise ValueError('Android policy fields')
     if (not isinstance(value['roots'], list) or not 1 <= len(value['roots']) <= 8
             or not isinstance(value['signingSha256'], str)
@@ -44,10 +44,17 @@ def policy_from_bytes(raw, *, now=None):
             or type(value['statusExpiresAt']) is not int
             or not now < value['statusExpiresAt'] <= now + 86400):
         raise ValueError('Android policy')
+    play = None
+    if 'playSigningSha256' in value:
+        digest = value['playSigningSha256']
+        if (not isinstance(digest, str) or not re.fullmatch('[a-fA-F0-9]{64}', digest)
+                or digest.lower() == value['signingSha256'].lower()):
+            raise ValueError('distinct Play signing certificate required')
+        play = bytes.fromhex(digest)
     roots = tuple(decode(r, 16384) for r in value['roots'])
     for root in roots:
         x509.load_der_x509_certificate(root)
-    return AndroidPolicy(roots=roots, package=PACKAGE,
+    return AndroidPolicy(roots=roots, package=PACKAGE, play_signing_sha256=play,
         signing_sha256=bytes.fromhex(value['signingSha256']), min_version=value['minVersion'],
         revoked_serials=frozenset(int(s, 16) for s in value['revokedSerials']),
         status_expires_at=value['statusExpiresAt'])

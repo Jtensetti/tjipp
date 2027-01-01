@@ -31,6 +31,7 @@ COLUMNS = {
     'passport_evidence': 'credential policy signer_key anchor_key cms_digest cms_signature signer_signature anchor_signature',
     'profiles': 'credential person version sealed verified document_expires',
     'meeting_portraits': 'credential sealed',
+    'manual_reviews': 'credential deadline sealed',
     'profile_evidence': 'credential version verified document_expires purged',
     'persons': 'id document_tag',
     'document_links': 'document_tag person',
@@ -60,13 +61,14 @@ OPTIONAL = {'notice_contacts', 'notice_outbox', 'revocation_codes'}
 REGISTRY = {'registry_bindings', 'registry_evidence', 'registry_replacements'}
 LATER = {'passport_issuance', 'passport_evidence', 'retention_runs', 'profile_evidence', 'enrollment_policies',
          'enrollment_consents', 'credential_consents', 'consent_retention_runs',
-         'erasure_runs', 'erasure_subjects', 'meeting_portraits'} | REGISTRY
+         'erasure_runs', 'erasure_subjects', 'meeting_portraits','manual_reviews'} | REGISTRY
 EXCLUDED = {
     'requests': ['secret_hash', 'code'],
     'federation_requests': ['secret_hash', 'code'],
     'security_codes': ['hash'],
     'revocation_codes': ['sealed'],
     'meeting_portraits': ['sealed'],
+    'manual_reviews': ['sealed'],
     'enrollment_consents': ['proof'],
 }
 MAX_BYTES = 4 * 1024 * 1024
@@ -145,9 +147,10 @@ def review_evidence(data, vault, end):
         payload = decode(base64.b64decode(proof['payload'], validate=True))
         choice = payload['acceptance']
         if (payload['receipt'] != row['id'] or type(choice) is not dict
-                or set(choice) != {'policyDigest', 'termsAccepted', 'biometricsAccepted'}
-                or choice['policyDigest'] != row['policy_digest']
-                or choice['termsAccepted'] is not True or choice['biometricsAccepted'] is not True):
+                or choice.get('policyDigest') != row['policy_digest'] or choice.get('termsAccepted') is not True
+                or not ((set(choice)=={'policyDigest','termsAccepted','biometricsAccepted'} and choice['biometricsAccepted'] is True)
+                    or (set(choice)=={'policyDigest','termsAccepted','biometricsAccepted','manualReview'}
+                        and choice['manualReview'] is True and choice['biometricsAccepted'] is False))):
             raise ValueError('recorded consent choice binding')
         row['recordedAcceptance'] = choice
     receipt_subjects = {r['id']: r['subject'] for r in consents}
@@ -205,6 +208,8 @@ def collect(db, case, vault, end):
     if {r['id'] for r in credentials} | {r['subject'] for r in consents} | {r['credential'] for r in erased} != ids:
         raise ValueError('case key has no retained registration or consent evidence')
     profiles = get('profiles', 'credential', ids)
+    if 'manual_reviews' in present:
+        get('manual_reviews', 'credential', ids)
     if 'meeting_portraits' in present:
         get('meeting_portraits', 'credential', ids)
     mappings = get('profile_documents', 'credential', ids)

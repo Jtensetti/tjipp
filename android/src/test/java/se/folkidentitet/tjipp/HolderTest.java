@@ -120,10 +120,68 @@ public class HolderTest {
         assertThrows(Exception.class, () -> Holder.snapshot(data, ID, NOW));
     }
 
+    @Test public void issuedCredentialExpiresAtExclusiveBoundary() throws Exception {
+        long end = java.time.Instant.parse("2030-05-16T22:00:00Z").getEpochSecond();
+        JSONObject data=snapshot().put("environment","PRODUCTION").put("tjippIssued",true).put("expiresAt",end);
+        assertTrue(Holder.snapshot(data,ID,NOW).validAt(end-1));
+        assertFalse(Holder.snapshot(data,ID,NOW).validAt(end));
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,end));
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data.put("expiresAt",end+1),ID,NOW));
+        data.put("expiresAt",end);
+        data.put("tjippIssued",false);
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,NOW));
+        data.put("state","PENDING_REVIEW").put("requests",new JSONArray()).put("expiresAt",JSONObject.NULL);
+        var pending=Holder.snapshot(data,ID,NOW);
+        assertFalse(pending.active());
+        assertNull(pending.identity());
+        data.put("tjippIssued",true);
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,NOW));
+        for (String state : new String[]{"EXPIRED","REVOKED"}) {
+            data.put("state",state).remove("identity");
+            assertFalse(Holder.snapshot(data,ID,NOW).active());
+        }
+    }
+
+    @Test public void earlierRegistrationsAreNeverActiveOrInManualReviewInThePublicWallet() throws Exception {
+        JSONObject data=snapshot();
+        var old=Holder.walletSnapshot(data,ID,NOW,"snapshot",null,true);
+        assertEquals("EARLIER_REGISTRATION",old.state());
+        assertFalse(old.active());
+        assertNull(old.identity());
+        assertTrue(old.requests().isEmpty());
+        assertNotNull(old.revocationCode());
+        assertThrows(IllegalArgumentException.class,()->Holder.walletSnapshot(data,ID,NOW,"inspect",null,true));
+        data.put("state","PENDING_REVIEW").put("requests",new JSONArray()).put("expiresAt",JSONObject.NULL);
+        assertEquals("EARLIER_REGISTRATION",Holder.walletSnapshot(data,ID,NOW,"snapshot",null,true).state());
+        data.put("environment","PRODUCTION").put("tjippIssued",false);
+        assertEquals("PENDING_REVIEW",Holder.walletSnapshot(data,ID,NOW,"snapshot",null,true).state());
+        data.put("environment","PRIVATE_PILOT").put("state","REVOKED").remove("identity");
+        assertTrue(Holder.walletSnapshot(data,ID,NOW,"revoke",null,true).revoked());
+    }
+
+    @Test public void meetingCannotAuthorizeLoginAndMustRemainBound() throws Exception {
+        String key="e".repeat(64);
+        JSONObject meeting=new JSONObject().put("id",key).put("expiresAt",NOW+80);
+        JSONObject data=snapshot().put("hasMeetingPortrait",true).put("meeting",meeting);
+        var opened=Holder.snapshot(data,ID,NOW,"meeting-open",null).meeting();
+        assertEquals("tjipp:meeting:v1:"+key,opened.payload());
+        assertThrows(Exception.class,()->Holder.snapshot(data,ID,NOW));
+        JSONObject request=new JSONObject().put("id",key).put("expiresAt",NOW+80).put("code","123456")
+            .put("purpose","Dela namn och ansiktsbild för id-kontroll på plats").put("relyingParty","Åre kommun");
+        meeting.put("request",request);
+        var claimed=Holder.snapshot(data,ID,NOW,"meeting-status",opened).meeting();
+        assertThrows(IllegalArgumentException.class,()->new Holder.Operation(ORIGIN,ID,"approve",claimed.request(),null));
+        assertThrows(IllegalArgumentException.class,()->new Holder.Operation(ORIGIN,ID,"meeting-share",LOGIN,null,claimed));
+        new Holder.Operation(ORIGIN,ID,"meeting-share",claimed.request(),null,claimed);
+        request.put("code","654321");
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,NOW,"meeting-status",claimed));
+    }
+
     @Test public void requestLinks() {
         assertEquals(REQ, Holder.requestLink(Uri.parse("openid://request/" + REQ)));
         for (String bad : new String[]{"https://request/" + REQ, "openid://other/" + REQ, "openid://request/" + REQ + "?x=1",
-                "openid://request/" + REQ.substring(1), "openid://user@request/" + REQ})
+                "openid://request/" + REQ.substring(1), "openid://user@request/" + REQ, "openid://request/%62"+REQ.substring(1),
+                "openid://request/"+REQ+"#x", "openid://request/"+REQ+"/"})
             assertNull(bad, Holder.requestLink(Uri.parse(bad)));
     }
 }

@@ -15,16 +15,68 @@
         <activity android:name="se.folkidentitet.tjipp.Main" android:exported="true"
             android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="openid" android:host="request"/>
             </intent-filter>
         </activity>
+        <activity-alias android:name=".IconHav" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/symbol" android:enabled="true" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconSkog" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/ic_skog" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconAprikos" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/ic_aprikos" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLera" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/ic_lera" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconSol" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/ic_sol" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLavendel" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/ic_lavendel" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconRos" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/ic_ros" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconGrafit" android:targetActivity="se.folkidentitet.tjipp.Main"
+            android:icon="@drawable/ic_grafit" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <activity android:name="se.folkidentitet.tjipp.Registration" android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
     </application>

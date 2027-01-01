@@ -1,10 +1,10 @@
 {
   "bomFormat" : "CycloneDX",
   "specVersion" : "1.6",
-  "serialNumber" : "urn:uuid:75ab6724-0e1b-4ec6-8046-1000c37f74e2",
+  "serialNumber" : "urn:uuid:d9bb8ab0-a34a-3ac5-adfd-5a0d7ff0b173",
   "version" : 1,
   "metadata" : {
-    "timestamp" : "2026-12-22T14:31:10Z",
+    "timestamp" : "2027-01-01T13:03:54Z",
     "lifecycles" : [
       {
         "phase" : "build"
@@ -67,7 +67,8 @@
       "licenses" : [
         {
           "license" : {
-            "name" : "NOASSERTION"
+            "name" : "Tjipp Source-Available License 1.0",
+            "url" : "https://github.com/Jtensetti/openID/blob/main/LICENSE"
           }
         }
       ],
@@ -3753,45 +3754,45 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-core@7.1.1?type=jar",
-      "publisher" : "Pivotal Software, Inc.",
+      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-core@7.1.4?type=jar",
+      "publisher" : "VMware, Inc.",
       "group" : "org.springframework.security",
       "name" : "spring-security-core",
-      "version" : "7.1.1",
+      "version" : "7.1.4",
       "description" : "Spring Security",
       "scope" : "required",
       "hashes" : [
         {
           "alg" : "MD5",
-          "content" : "e9c072aeb1ab83fb92dd5a0bc556a857"
+          "content" : "c0540f453575750ee0c3b2d6027caa75"
         },
         {
           "alg" : "SHA-1",
-          "content" : "c0373b564151af7a3001ccfbea589bf37dd6dc3b"
+          "content" : "75cbf67d6314d63560ed8ccdb59961eb0146288a"
         },
         {
           "alg" : "SHA-256",
-          "content" : "98a5011baa78df36fb184e6ce0e8e086ca9a64fcdd8f161c0a96475a3a0907bd"
+          "content" : "b78d4d1c5906cc75f28c1cb3a6c8244b65874222a677e0720f29276cafde2e2e"
         },
         {
           "alg" : "SHA-512",
-          "content" : "bd41ab3ca8e514a83154ba79dc28b6166c97e69f8f029d6c0a6aa53861c1a51543081f36cf284560e883b02bc8a949c52f3757368363a3bf28104f6d7d938725"
+          "content" : "2163a2a88f88f044ffb7fad8cb6b9e48bd902ab3713215a8ee823b16d0b6dcec4f018c11e192fd643a6723a43b79ccc7bbaca455dd4b7e4f97911627afe564a9"
         },
         {
           "alg" : "SHA-384",
-          "content" : "852f7bbf2a1526bbf5faf160e6963f95ebc7dcc4f005bb444298907384fca0230aa32b548ffa0367bcc6148ea0a95ffe"
+          "content" : "b1a5c09b7e92dd690e7711aa0e9ba6ea590fa6add55cac1170c8c74fe4cfddf29e788e02cd91a63678dbff9f43e5b696"
         },
         {
           "alg" : "SHA3-384",
-          "content" : "59cc5ba4e4fd41bef1363c9a93a99dfd818b55685ea93b28530f558ec8fc5ea18a53417f202fd248c15f8676a2476042"
+          "content" : "96f594adcebf8bb85ae0b27e1ea4c7459dd497f9d3b06639439e43394145838d2b9318dc2e1e48b2d92ee19d889662ae"
         },
         {
           "alg" : "SHA3-256",
-          "content" : "0461486a58a781cd271b27ad74049552355ad8c8408c7a36ebcb70676cae1ac0"
+          "content" : "64fec36d4b4f29b3f220ba92b1dfb2d0973c74d6c3b389673fd40da4a275b419"
         },
         {
           "alg" : "SHA3-512",
-          "content" : "1517a9932d0059cf6a6ac8177f286085dd80fd639ea88a3c8e70dcbb785591003c8a0f944494903f3ad7cc525b0edbb5efdb232b349fdb1617c5992c28f8e9ab"
+          "content" : "b64f463a6919e54a1a4ecdb01cfa454dd3ed9384f7ccaa52178298faf133c197db916f38e692c3560cdfc28cdd78437f178dc4eae67bdb63f3c0fa0f33671738"
         }
       ],
       "licenses" : [
@@ -3801,7 +3802,7 @@
           }
         }
       ],
-      "purl" : "pkg:maven/org.springframework.security/spring-security-core@7.1.1?type=jar",
+      "purl" : "pkg:maven/org.springframework.security/spring-security-core@7.1.4?type=jar",
       "externalReferences" : [
         {
           "type" : "website",
@@ -3819,45 +3820,45 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-crypto@7.1.1?type=jar",
-      "publisher" : "Pivotal Software, Inc.",
+      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-crypto@7.1.4?type=jar",
+      "publisher" : "VMware, Inc.",
       "group" : "org.springframework.security",
       "name" : "spring-security-crypto",
-      "version" : "7.1.1",
+      "version" : "7.1.4",
       "description" : "Spring Security",
       "scope" : "required",
       "hashes" : [
         {
           "alg" : "MD5",
-          "content" : "cd2777efdf4d91dd0b264f608af574ef"
+          "content" : "fffaa0c430b0775e04745b1b9b94d100"
         },
         {
           "alg" : "SHA-1",
-          "content" : "5356e8056e4dcb18b12550c422fb12e0c8e742ae"
+          "content" : "33a1adf0123290ec0498b63827fd8d9ffe01a658"
         },
         {
           "alg" : "SHA-256",
-          "content" : "6e8bb2337faccabd30626f917ed1d2bfa9dde982229b6b373b644d1a01635403"
+          "content" : "0927882aadae5056721a56f260a460598883c150b29aaf4172ddd367170f18d3"
         },
         {
           "alg" : "SHA-512",
-          "content" : "be604c50d5077ff45f4ffcd0e7da3bc6fa78b971fd4f6c0e930ef9ca366668b3d511870f26e5bb59aa0ddcf7cd633c5cb56578a01d3e444e74da5dbc76f0927c"
+          "content" : "ea84ff342f2b4ccc40512ad070acf8e2988546e0a9bdf6db1ecdb0684d5657344405ebf2600581af165af45f68df8ad8d04722fa7aca365489f8a995f390cb19"
         },
         {
           "alg" : "SHA-384",
-          "content" : "1fe09fb586d6c7fbafcd8bd6cc42d0a5366f5baa4a28e42af881ac30f42a774503c64569d118c853a02032ab955ecb00"
+          "content" : "bf747888251de791d3c8af52b9766b193113619adc2b5b2b6878e24061623935cdb565a03fd9b13dda2ae88c80a81087"
         },
         {
           "alg" : "SHA3-384",
-          "content" : "ecabfd3da0cc3ab650c1abe3599fa5d8f8ae2813872c4050a38ed5b934d5a98a8cee061946b3a2ad1517555d55a4c9e1"
+          "content" : "11db8e110d1528268326f7c79bca381adceb105c5631ab00c5788a805fed3168b7dcc96b118abecf36286ed79ce3d6b9"
         },
         {
           "alg" : "SHA3-256",
-          "content" : "9600277f3c0c7c4dcb602d3533027bf58551dc428826586a9c9b8fdc95223ac7"
+          "content" : "f2edebbb38c34eddfe6e88cccb2c4d46d9b28dcd860da8a7a621296f7fbb8719"
         },
         {
           "alg" : "SHA3-512",
-          "content" : "20ffe9427a40ac3e72083052bdf67357a975bc0047f53fcd33ba04315c04707f4039a59c18ad1879631dade542f42f93babe4fac22ff869e8d98aa291b85aeab"
+          "content" : "5d46ef247504ac5674dde3e81e78a668c410b6215c5234b5285c419e0d54408494c8324012391c77ecee455b61e1c2db7d48346e4b9d5a369b0159be58b81923"
         }
       ],
       "licenses" : [
@@ -3867,7 +3868,7 @@
           }
         }
       ],
-      "purl" : "pkg:maven/org.springframework.security/spring-security-crypto@7.1.1?type=jar",
+      "purl" : "pkg:maven/org.springframework.security/spring-security-crypto@7.1.4?type=jar",
       "externalReferences" : [
         {
           "type" : "website",
@@ -3885,45 +3886,45 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-web@7.1.1?type=jar",
-      "publisher" : "Pivotal Software, Inc.",
+      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-web@7.1.4?type=jar",
+      "publisher" : "VMware, Inc.",
       "group" : "org.springframework.security",
       "name" : "spring-security-web",
-      "version" : "7.1.1",
+      "version" : "7.1.4",
       "description" : "Spring Security",
       "scope" : "required",
       "hashes" : [
         {
           "alg" : "MD5",
-          "content" : "cc76d1f39558ef5eeaee80997caac280"
+          "content" : "9b95a124342e3a70b3764a1becf5d005"
         },
         {
           "alg" : "SHA-1",
-          "content" : "449685cf2be4029b1200f1d0860a15caa5c2d05b"
+          "content" : "b4fb7398c56b37aa121c646a0d9b4711341af383"
         },
         {
           "alg" : "SHA-256",
-          "content" : "dece134a2332c976a2c94ecf13f816c64e8ea7f2139795485afe655fba0408f3"
+          "content" : "9fd41da6bb2da054df2ff229932f4cd827f1266f4c82f117d55c600511d424e9"
         },
         {
           "alg" : "SHA-512",
-          "content" : "241558616200a61221a5519d3af2e54bff5f12e50a2663d7241ac0f11feb0d8f52ac16dccae3f40e9ae2f86eb615c591aa4114979c17c617719f2582923fd440"
+          "content" : "199cf67f3a60290a0d27afb17692687530e8ca736d2e78e6218000a2e294f4d42f090ecb915ff421916620ceebdf9ebc98077364d1bb7e3ee61c82836ba800dc"
         },
         {
           "alg" : "SHA-384",
-          "content" : "3e9cc8922000acfd8d9c82eb72dc4437ae78f4f6150eac509315765b4524314248dc115f0296788c1fc88f2ed394312e"
+          "content" : "68d2c1356114c3799c4aefb6b55045db3612b0f30c0be65b5dc783cd3ea193c6f7dedddaf17718e3739b0649bdaac380"
         },
         {
           "alg" : "SHA3-384",
-          "content" : "05f866c056d291c62b84dd0545fc42dd645d4720154244af8a7da899f55fa162ce0df0c03a9c7e80fe85baffd5ea68fd"
+          "content" : "d2c20aa50b8d1020583a351373da1b99dee81fd7933de07620c8e41e4bb1bf9b0bc4ca3dc81071c5d4b212516e276338"
         },
         {
           "alg" : "SHA3-256",
-          "content" : "a06f75edb8d2f695534847f0163e6612a5057065090f78d5b0c5528e40eeb00e"
+          "content" : "7c0e65d02a0ede73a6e70419d358aa105ba0356841760a9dc450112a465cb513"
         },
         {
           "alg" : "SHA3-512",
-          "content" : "12718c86004cca5bec2dd95d443546ab81458da7caf52a539b43073e0d822bbb4a708bcfa22c82841bee8adf5d5e2bec0286b811842504e63addc275c2fa56aa"
+          "content" : "d0e033d855728155c5ffceda1574a139fd5b53af41ebff905c6f4571ee60fb62d54e1b4fb8c21339e9f10630b5e22098904a85ec2767a0bbeab6d30514b0137b"
         }
       ],
       "licenses" : [
@@ -3933,7 +3934,7 @@
           }
         }
       ],
-      "purl" : "pkg:maven/org.springframework.security/spring-security-web@7.1.1?type=jar",
+      "purl" : "pkg:maven/org.springframework.security/spring-security-web@7.1.4?type=jar",
       "externalReferences" : [
         {
           "type" : "website",
@@ -3951,45 +3952,45 @@
     },
     {
       "type" : "library",
-      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-config@7.1.1?type=jar",
-      "publisher" : "Pivotal Software, Inc.",
+      "bom-ref" : "pkg:maven/org.springframework.security/spring-security-config@7.1.4?type=jar",
+      "publisher" : "VMware, Inc.",
       "group" : "org.springframework.security",
       "name" : "spring-security-config",
-      "version" : "7.1.1",
+      "version" : "7.1.4",
       "description" : "Spring Security",
       "scope" : "required",
       "hashes" : [
         {
           "alg" : "MD5",
-          "content" : "08ebfc196ab56b26cd5d36ebb5497f70"
+          "content" : "494a3999fe52ddef8be4286f36910fb3"
         },
         {
           "alg" : "SHA-1",
-          "content" : "06aadefb4acc552578b28f0b95908158861bea08"
+          "content" : "f18a40bd82ca4709ff48f1914b5b734780e7605a"
         },
         {
           "alg" : "SHA-256",
-          "content" : "1f947c853f14cab76563464ee22e72f6672f3913db52647d2f5d1df5f2b1e5a5"
+          "content" : "58fe0a922eb6b9a5f1d24bcfb09012dccc1db7388668abb4ed9167f3e50de75b"
         },
         {
           "alg" : "SHA-512",
-          "content" : "d3bc1b86d7b8d2a7cc06356cf08ab087fd2d0635689cb50d369b9091f62d0b9ee73c216f2543b1a561e7162d6b6b3b59361fe4274a7e5becba73867b2508469c"
+          "content" : "e5cd6e822514309128ca120ea0c52869b97ba4f1f5aeb4de93a017682ec85a47a45ef103c326c309984d9418df9ec775462412afa7e97d2fe0eede5de4cf21f2"
         },
         {
           "alg" : "SHA-384",
-          "content" : "0b59b9f9120d03d2078ff4ae622123b7117c51ed9291d331e534fc0356e991cccecf465dedb29badf3f675dcbcdfd519"
+          "content" : "97dc48fe97644a3b1df3acbcf06cfc68cb273468b1f1ea8892928ffeb9dd78de37bab9854a4c44f34a1b7e71adf810c8"
         },
         {
           "alg" : "SHA3-384",
-          "content" : "244fce9ce3daae33208550195dc2dcfd4b67ba4d50651d5601ed387d5e46949b250b337a530a5866b25aaa245c245d9d"
+          "content" : "0f7f718cc99484f13903ecf8867061cf98e0e38f4ee7c3e290919a36edd3aa4990a1057e5ec711e207c3b7c9001018f2"
         },
         {
           "alg" : "SHA3-256",
-          "content" : "83930aa2cc8eeae4729a3b59a989fcc3b1c1fb3af4ea9b3c189aa759e49a3374"
+          "content" : "3e2932c83d619c64c438fee90fa64967388dd35f92c9b1a924d14384a60e1f9b"
         },
         {
           "alg" : "SHA3-512",
-          "content" : "e3e46b8a34892a5d5c968e714e66d3ec9b288ca7a6ec322993480dafa60d08435fd8964374fb536588cdeec846d27a22b37b40241156da29187dd93804b50f92"
+          "content" : "d6f180f0f55e250d196738f38b3736a230d4d8e0abc84ebcbf0df410e960a94aff39633785490a69ba2388cb2032e402388afce3b2e429541a2929ab4a76ceb5"
         }
       ],
       "licenses" : [
@@ -3999,7 +4000,7 @@
           }
         }
       ],
-      "purl" : "pkg:maven/org.springframework.security/spring-security-config@7.1.1?type=jar",
+      "purl" : "pkg:maven/org.springframework.security/spring-security-config@7.1.4?type=jar",
       "externalReferences" : [
         {
           "type" : "website",
@@ -13390,10 +13391,10 @@
     {
       "ref" : "pkg:maven/se.swedenconnect.spring.authnserver/authn-server-core@1.0.3?type=jar",
       "dependsOn" : [
-        "pkg:maven/org.springframework.security/spring-security-core@7.1.1?type=jar",
-        "pkg:maven/org.springframework.security/spring-security-web@7.1.1?type=jar",
+        "pkg:maven/org.springframework.security/spring-security-core@7.1.4?type=jar",
+        "pkg:maven/org.springframework.security/spring-security-web@7.1.4?type=jar",
         "pkg:maven/org.springframework/spring-webmvc@7.0.9?type=jar",
-        "pkg:maven/org.springframework.security/spring-security-config@7.1.1?type=jar",
+        "pkg:maven/org.springframework.security/spring-security-config@7.1.4?type=jar",
         "pkg:maven/org.springframework.boot/spring-boot-actuator@4.1.1?type=jar",
         "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86?type=jar",
         "pkg:maven/org.bouncycastle/bcutil-jdk18on@1.86?type=jar",
@@ -13407,9 +13408,9 @@
       ]
     },
     {
-      "ref" : "pkg:maven/org.springframework.security/spring-security-core@7.1.1?type=jar",
+      "ref" : "pkg:maven/org.springframework.security/spring-security-core@7.1.4?type=jar",
       "dependsOn" : [
-        "pkg:maven/org.springframework.security/spring-security-crypto@7.1.1?type=jar",
+        "pkg:maven/org.springframework.security/spring-security-crypto@7.1.4?type=jar",
         "pkg:maven/org.springframework/spring-aop@7.0.9?type=jar",
         "pkg:maven/org.springframework/spring-beans@7.0.9?type=jar",
         "pkg:maven/org.springframework/spring-context@7.0.9?type=jar",
@@ -13419,13 +13420,13 @@
       ]
     },
     {
-      "ref" : "pkg:maven/org.springframework.security/spring-security-crypto@7.1.1?type=jar",
+      "ref" : "pkg:maven/org.springframework.security/spring-security-crypto@7.1.4?type=jar",
       "dependsOn" : [ ]
     },
     {
-      "ref" : "pkg:maven/org.springframework.security/spring-security-web@7.1.1?type=jar",
+      "ref" : "pkg:maven/org.springframework.security/spring-security-web@7.1.4?type=jar",
       "dependsOn" : [
-        "pkg:maven/org.springframework.security/spring-security-core@7.1.1?type=jar",
+        "pkg:maven/org.springframework.security/spring-security-core@7.1.4?type=jar",
         "pkg:maven/org.springframework/spring-core@7.0.9?type=jar",
         "pkg:maven/org.springframework/spring-aop@7.0.9?type=jar",
         "pkg:maven/org.springframework/spring-beans@7.0.9?type=jar",
@@ -13435,9 +13436,9 @@
       ]
     },
     {
-      "ref" : "pkg:maven/org.springframework.security/spring-security-config@7.1.1?type=jar",
+      "ref" : "pkg:maven/org.springframework.security/spring-security-config@7.1.4?type=jar",
       "dependsOn" : [
-        "pkg:maven/org.springframework.security/spring-security-core@7.1.1?type=jar",
+        "pkg:maven/org.springframework.security/spring-security-core@7.1.4?type=jar",
         "pkg:maven/org.springframework/spring-aop@7.0.9?type=jar",
         "pkg:maven/org.springframework/spring-beans@7.0.9?type=jar",
         "pkg:maven/org.springframework/spring-context@7.0.9?type=jar",
@@ -13487,7 +13488,7 @@
     {
       "ref" : "pkg:maven/se.swedenconnect.spring.audit/audit-support@1.0.2?type=jar",
       "dependsOn" : [
-        "pkg:maven/org.springframework.security/spring-security-core@7.1.1?type=jar",
+        "pkg:maven/org.springframework.security/spring-security-core@7.1.4?type=jar",
         "pkg:maven/org.jspecify/jspecify@1.0.1?type=jar",
         "pkg:maven/org.springframework.boot/spring-boot-actuator@4.1.1?type=jar",
         "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.21?type=jar",

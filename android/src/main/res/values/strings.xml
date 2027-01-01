@@ -3,4 +3,12 @@
     <string name="abort">Avbryt</string>
     <string name="shutter">Ta bild</string>
     <string name="pose">%1$d av 3\n%2$s</string>
+    <string name="scan_title">Håll QR-koden inom ramen.</string>
+    <string name="scan_hint">Skanna bara om du själv har startat ärendet.</string>
+    <string name="invalid_qr">Visa en enda QR-kod från Tjipp.</string>
+    <string name="appearance">%1$s · %2$s</string>
+    <string name="selected_color">✓ %1$s</string>
+    <string name="document_hint">Håll handlingen plant och fyll ramen med kodraderna. Bilden stannar på telefonen.</string>
+    <string name="passport_title">Placera passets två kodrader i ramen.</string>
+    <string name="card_title">Placera de tre kodraderna på kortets baksida i ramen.</string>
 </resources>

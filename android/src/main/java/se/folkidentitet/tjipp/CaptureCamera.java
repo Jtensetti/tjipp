@@ -39,13 +39,17 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
-/** One front-camera session. The user triggers each exposure. Pose and identity are checked by the server. */
+/** Isolated camera sessions. Only user-triggered front-camera exposures can become enrollment data. */
 final class CaptureCamera {
     private static final String FAILURE = "Kameran kunde inte användas. Stäng andra kameraappar och försök igen.";
     private static final String ABORTED = "Fotograferingen avbröts.";
     private final Activity host;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable timeout = () -> finish("Tiden gick ut. Börja om i jämnt ljus.");
+    private boolean scanning;
+    private String scanned;
+    private DocumentType document;
+    private DocumentScan.Fields candidate;
+    private final Runnable timeout = () -> finish(scanning ? "Tiden gick ut. Skanna koden igen." : "Tiden gick ut. Börja om i jämnt ljus.");
     private final HandlerThread thread = new HandlerThread("TjippCapture");
     private final List<byte[]> frames = new ArrayList<>(3);
     private final AtomicBoolean shutter = new AtomicBoolean();
@@ -68,10 +72,21 @@ final class CaptureCamera {
 
     CaptureCamera(Activity activity) { host = activity; }
 
+    void scanDocument(DocumentType type, BiConsumer<DocumentScan.Fields,String> callback) {
+        scanning = true;
+        document = type;
+        start(null,(frames,error) -> callback.accept(error==null ? candidate : null,error));
+    }
+
+    void scan(BiConsumer<String,String> callback) {
+        scanning = true;
+        start(null, (frames, error) -> callback.accept(scanned, error));
+    }
+
     void start(List<String> poses, BiConsumer<List<byte[]>,String> callback) {
         if (closed || completion != null || callback == null) throw new IllegalStateException();
         completion = callback;
-        if (!CaptureFrame.validOrder(poses)) {
+        if (!scanning && !CaptureFrame.validOrder(poses)) {
             finish("Ogiltig ordning för fotograferingen. Börja om.");
             return;
         }
@@ -79,14 +94,14 @@ final class CaptureCamera {
             finish("Ge appen kameraåtkomst och försök igen.");
             return;
         }
-        order = new ArrayList<>(poses);
+        if (!scanning) order = new ArrayList<>(poses);
         try {
             showGuide();
             main.postDelayed(timeout, 45000);
             CameraManager manager = host.getSystemService(CameraManager.class);
             for (String id : manager.getCameraIdList()) {
                 CameraCharacteristics info = manager.getCameraCharacteristics(id);
-                if (!Integer.valueOf(CameraCharacteristics.LENS_FACING_FRONT)
+                if (!Integer.valueOf(scanning ? CameraCharacteristics.LENS_FACING_BACK : CameraCharacteristics.LENS_FACING_FRONT)
                         .equals(info.get(CameraCharacteristics.LENS_FACING))) continue;
                 StreamConfigurationMap map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
                 if (map == null) continue;
@@ -94,7 +109,7 @@ final class CaptureCamera {
                 if (size == null) continue;
                 sensor = info.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 pixels = new int[size.getWidth() * size.getHeight()];
-                if (Math.max(size.getWidth(), size.getHeight()) > 800) {
+                if (!scanning && Math.max(size.getWidth(), size.getHeight()) > 800) {
                     previewPixels = new int[(size.getWidth()/2) * (size.getHeight()/2)];
                 }
                 thread.start();
@@ -104,20 +119,20 @@ final class CaptureCamera {
                 manager.openCamera(id, state, main);
                 return;
             }
-            finish("Telefonen saknar en främre kamera med stöd för bildformatet.");
+            finish(scanning ? "Den bakre kameran kan inte användas." : "Telefonen saknar en främre kamera med stöd för bildformatet.");
         } catch (CameraAccessException | RuntimeException error) {
             finish(FAILURE);
         }
     }
 
-    private static Size chooseSize(Size[] sizes) {
+    private Size chooseSize(Size[] sizes) {
         if (sizes == null) return null;
         Size best = null;
         long diff = Long.MAX_VALUE;
         for (Size size : sizes) {
             int w = size.getWidth(), h = size.getHeight();
-            if (Math.min(w,h) < 240 || Math.max(w,h) > 1280) continue;
-            long score = Math.abs((long) w * h - 1280 * 720);
+            if (Math.min(w,h) < 240 || Math.max(w,h) > (document==null ? 1280 : 1920)) continue;
+            long score = Math.abs((long) w * h - (document==null ? 1280*720 : 1920*1080));
             if (score < diff) { best = size; diff = score; }
         }
         return best;
@@ -168,8 +183,9 @@ final class CaptureCamera {
             long now = SystemClock.elapsedRealtime();
             if (now - lastRender < 100 && !shutter.get()) return;
             lastRender = now;
-            boolean requested = shutter.getAndSet(false);
+            boolean requested = !scanning && shutter.getAndSet(false);
             int angle = CaptureFrame.rotation(sensor, host.getWindowManager().getDefaultDisplay().getRotation());
+            if (scanning) angle = (sensor + 360 - 90 * host.getWindowManager().getDefaultDisplay().getRotation()) % 360;
             // Sample only the preview on high-resolution cameras to reduce memory churn.
             int sample = requested || previewPixels == null ? 1 : 2;
             int[] buffer = sample == 1 ? pixels : previewPixels;
@@ -180,6 +196,9 @@ final class CaptureCamera {
             if (closed) return;
             Bitmap bitmap = Bitmap.createBitmap(buffer, angle % 180 == 0 ? width : height,
                     angle % 180 == 0 ? height : width, Bitmap.Config.ARGB_8888);
+            DocumentScan.Fields fields = document==null ? null :
+                DocumentScan.read(document,buffer,bitmap.getWidth(),bitmap.getHeight());
+            String found = scanning && document==null ? WalletQR.read(buffer, bitmap.getWidth(), bitmap.getHeight()) : null;
             byte[] data = requested ? encode(bitmap) : null;
             rendering.set(true);
             main.post(() -> {
@@ -191,6 +210,17 @@ final class CaptureCamera {
                     return;
                 }
                 preview.setImageBitmap(bitmap);
+                if (document!=null) {
+                    // Only prefill after two consecutive frames produce the same checked fields.
+                    if (fields!=null && fields.equals(candidate)) { finish(null); return; }
+                    candidate=fields;
+                    return;
+                }
+                if (scanning) {
+                    if (found != null && !found.isEmpty()) { scanned = found; finish(null); }
+                    else if (found != null) instruction.setText(R.string.invalid_qr);
+                    return;
+                }
                 if (data != null) {
                     for (byte[] previous : frames) {
                         if (Arrays.equals(previous, data)) {
@@ -261,16 +291,28 @@ final class CaptureCamera {
                 border.setColor(Color.WHITE);
                 border.setStyle(Paint.Style.STROKE);
                 border.setStrokeWidth(Math.max(2, margin/6f));
+                if (document!=null) {
+                    int w=getDrawable().getIntrinsicWidth(), h=getDrawable().getIntrinsicHeight();
+                    float dx=w*scale/2, dy=DocumentScan.bandHeight(w,h)*scale/2;
+                    canvas.drawRect(x-dx,y-dy,x+dx,y+dy,border);
+                    return;
+                }
+                if (scanning) {
+                    float half = scale * Math.min(getDrawable().getIntrinsicWidth(),
+                            getDrawable().getIntrinsicHeight()) * WalletQR.TARGET / 2;
+                    canvas.drawRoundRect(x-half, y-half, x+half, y+half, margin, margin, border);
+                    return;
+                }
                 canvas.drawOval(x-radius, y-radius*1.27f, x+radius, y+radius*1.27f, border);
             }
         };
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        preview.setScaleX(-1);
+        if (!scanning) preview.setScaleX(-1);
         layout.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView hint = new TextView(host);
         hint.setTextColor(Color.WHITE);
         hint.setGravity(Gravity.CENTER);
-        hint.setText(R.string.guide);
+        hint.setText(document!=null ? R.string.document_hint : scanning ? R.string.scan_hint : R.string.guide);
         layout.addView(hint);
         LinearLayout controls = new LinearLayout(host);
         Button cancel = new Button(host);
@@ -284,10 +326,13 @@ final class CaptureCamera {
             take.setEnabled(false);
             shutter.set(true);
         });
-        controls.addView(take, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!scanning) controls.addView(take, new LinearLayout.LayoutParams(0, -2, 1));
         layout.addView(controls, new LinearLayout.LayoutParams(-1, -2));
         dialog.setContentView(layout);
-        updatePrompt();
+        if (document!=null) instruction.setText(document==DocumentType.NATIONAL_ID
+            ? R.string.card_title : R.string.passport_title);
+        else if (scanning) instruction.setText(R.string.scan_title);
+        else updatePrompt();
         dialog.show();
         window.setLayout(-1, -1);
     }

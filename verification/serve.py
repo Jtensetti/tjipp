@@ -68,11 +68,27 @@ def proofing_commands(config):
     return passport, [*base, 'authenticate-chip', config['csca']]
 
 
+PUBLIC_ORIGIN = 'https://api.folkidentitet.se'
+
+
+def validate_issuance(value):
+    public = value.get('publicEnrollment', False)
+    issue = value.get('documentIssuance', False)
+    if type(issue) is not bool or type(public) is not bool:
+        raise ValueError('boolean issuance flags required')
+    if issue and (value['origin'] != PUBLIC_ORIGIN or value.get('developmentAttestation') is not False
+            or value.get('poseCheck','enforce') != 'enforce' or not value.get('cscaCrl')
+            or not value.get('enrollmentPolicyFile')):
+        raise ValueError('document issuance requires canonical origin, production attestation, enforced checks, CRL and notice')
+    if public and value['origin'] == PUBLIC_ORIGIN and value.get('newRegistrationsEnabled') and not issue:
+        raise ValueError('production registration requires document issuance')
+
+
 def load_config(path):
     value = json.loads(Path(path).read_text())
     required = {'bind', 'origin', 'tlsCert', 'tlsKey', 'csca', 'database', 'pairingFile'}
     required.update({'team', 'bundle', 'developmentAttestation'})
-    if not required <= set(value) or set(value) - required - {'listenPort', 'publicEnrollment', 'cscaCrl', 'poseCheck', 'trustedProxy', 'newRegistrationsEnabled', 'enrollmentPolicyFile', 'meetingConfigFile', 'androidPolicyFile'}:
+    if not required <= set(value) or set(value) - required - {'listenPort', 'publicEnrollment', 'cscaCrl', 'poseCheck', 'trustedProxy', 'newRegistrationsEnabled', 'enrollmentPolicyFile', 'meetingConfigFile', 'androidPolicyFile', 'documentIssuance'}:
         raise ValueError('Configuration fields do not match the example')
     if type(value.get('publicEnrollment', False)) is not bool: raise ValueError('Public enrollment flag')
     if type(value.get('newRegistrationsEnabled', False)) is not bool: raise ValueError('New registration flag')
@@ -86,13 +102,14 @@ def load_config(path):
             read_policy(value['enrollmentPolicyFile'])
     # 'log' keeps registration open while the uncalibrated pose limits are measured on real devices.
     if value.get('poseCheck', 'enforce') not in ('enforce', 'log'): raise ValueError('Pose check mode')
+    validate_issuance(value)
     if 'androidPolicyFile' in value:
         # Android has no App Attest counter; it gets only the consented, enforced, chip-CRL path.
-        if (value.get('publicEnrollment', False) or value.get('poseCheck', 'enforce') != 'enforce'
+        if ((value.get('publicEnrollment', False) and not value.get('documentIssuance')) or value.get('poseCheck', 'enforce') != 'enforce'
                 or 'cscaCrl' not in value or 'enrollmentPolicyFile' not in value
                 or not isinstance(value['androidPolicyFile'], str) or not Path(value['androidPolicyFile']).is_absolute()):
             raise ValueError('Android requires enforced checks, consent, chip CRL and an absolute policy path')
-    if value.get('publicEnrollment', False) and (value['developmentAttestation'] is not False or value['origin'] != 'https://api.openid.tensetti.io'):
+    if value.get('publicEnrollment', False) and (value['developmentAttestation'] is not False or value['origin'] not in ('https://api.openid.tensetti.io', PUBLIC_ORIGIN)):
         raise ValueError('Public beta requires production App Attest and the canonical origin')
     if 'meetingConfigFile' in value:
         if (value.get('publicEnrollment') or value['developmentAttestation'] is not False
@@ -257,7 +274,8 @@ def main():
                 lambda data: verify_document(command, data), None, None, wallet=wallet,
                 chip_factory=lambda data: ChipProcess(chip_command, data),
                 biometrics=score_frames, pose_enforced=config.get('poseCheck', 'enforce') == 'enforce', enrollment_policy=policy,
-                android=android if policy is not None else None)
+                android=android if policy is not None else None,
+                document_issuance=policy is not None and config.get('documentIssuance', False))
             app = Runtime(native, wallet, config['origin'], config['pairing'], public_enrollment=config.get('publicEnrollment', False),
                 trusted_proxy=config.get('trustedProxy'), new_registrations_enabled=config.get('newRegistrationsEnabled', False))
             app.crypto = crypto

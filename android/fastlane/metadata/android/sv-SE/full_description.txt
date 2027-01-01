@@ -1,17 +1,11 @@
-Du kan skaffa Tjipp med svenskt pass eller nationellt id-kort från Polisen.
+Med Tjipp skapar du ett ID på din telefon med ett svenskt pass eller nationellt id-kort från Polisen.
 
-<b>Så fungerar det</b>
-<ul>
-<li>Läs chipet med telefonens NFC. Servern kontrollerar att chipet är äkta.</li>
-<li>Ta tre ansiktsbilder som jämförs med fotot i chipet. Id-kortets foto används bara för kontrollen.</li>
-<li>Telefonens hårdvarunyckel, skyddad av biometri, blir ditt ID.</li>
-<li>Legitimera dig och skriv under genom att skanna en QR-kod. Varje godkännande kräver biometri, och tjänster kan även kräva din säkerhetskod.</li>
-</ul>
+Läs chipet med NFC och ta tre bilder. Du väljer hur bilderna ska jämföras med fotot i id-handlingen. Med automatisk ansiktsanalys aktiveras ditt ID när kontrollerna har godkänts. Om du väljer manuell granskning jämför en person bilderna och du kan följa ärendet under Mitt ID.
 
-<b>Viktigt att veta</b>
-<ul>
-<li>Tjipp är i en privat pilot. Du behöver en kopplingskod från Folkidentitet.</li>
-<li>Tjipp är ännu inte en godkänd e-legitimation enligt Diggs tillitsramverk.</li>
-<li>Appen kräver Android 9, NFC, kamera, skärmlås och stark biometri.</li>
-<li>Inga Google-tjänster, ingen reklam och ingen spårning. Källkoden är öppen (EUPL-1.2).</li>
-</ul>
+I Tjipp kan du
+
+• skanna en QR-kod eller öppna en länk från en tjänst som stöder Tjipp
+• granska mottagare, kontrollkod och eventuell underskrift innan du godkänner
+• se din aktivitet, hantera samtycken och spärra ditt ID.
+
+Ditt ID är knutet till telefonen och gäller som längst till id-handlingens sista giltighetsdag. Du behöver Android 9 eller senare, NFC, kamera, skärmlås och stark biometri för telefonens säkerhetsnyckel. Appen kräver inte Google Play-tjänster. Källkoden är öppen under EUPL-1.2.

@@ -30,11 +30,9 @@
 	<key>NFCReaderUsageDescription</key>
 	<string>Läs uppgifterna i ditt pass eller nationella id-kort och kontrollera att chipet är äkta.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Tjipp använder kameran för att skanna QR-koder när du loggar in eller skriver under. Vid registrering kan du skanna din id-handling och ta tre bilder för ansiktskontrollen.</string>
+	<string>Tjipp använder kameran för att skanna QR-koder när du loggar in eller skriver under. Vid registrering tar du tre bilder som jämförs med fotot i chipet automatiskt eller av en handläggare. Du kan också skanna din id-handling.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Öppna ditt ID och bekräfta dina val med Face ID.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Anslut till din verifieringsserver på ditt privata nätverk.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

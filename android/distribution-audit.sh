@@ -29,7 +29,7 @@ grep -q "^package: name='se\.folkidentitet\.tjipp' versionCode='[0-9]*' versionN
   exit 1
 }
 expect_line "sdkVersion:'28'"
-expect_line "targetSdkVersion:'35'"
+expect_line "targetSdkVersion:'36'"
 
 if grep -q "^application-debuggable" <<<"$badging"; then
   echo "Release APK is debuggable." >&2
@@ -56,4 +56,4 @@ if grep -Eq '(^|[[:space:]])com\.google\.(android\.gms|firebase)([[:space:].]|$)
   exit 1
 fi
 
-echo "Release audit passed: se.folkidentitet.tjipp, API 28–35, non-debuggable, expected permissions, no Play Services or Firebase."
+echo "Release audit passed: se.folkidentitet.tjipp, API 28–36, non-debuggable, expected permissions, no Play Services or Firebase."

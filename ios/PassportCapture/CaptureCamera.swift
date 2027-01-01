@@ -7,6 +7,8 @@ import Vision
 final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     @Published private(set) var guidance = CaptureGuidance()
+    @Published private(set) var shutter: ManualShutter?
+    private var manualGuide: ManualCaptureGuide?
     private let queue = DispatchQueue(label: "se.openid.camera")
     private let context = CIContext()
     private let lock = NSLock()
@@ -21,7 +23,8 @@ final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     private var videoOutput: AVCaptureVideoDataOutput?
     private var observers = [NSObjectProtocol]()
 
-    func capture(sequence: [CapturePose] = CapturePose.allCases) async throws -> [Data] {
+    func capture(sequence: [CapturePose], review: EnrollmentReview) async throws -> [Data] {
+        guard sequence.count == 3, Set(sequence).count == 3 else { throw CaptureError.unavailable }
         let run = CaptureRun()
         guard lock.withLock({
             guard activeRun == nil else { return false }
@@ -36,6 +39,7 @@ final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                 queue.async {
                     guard !run.cancelled else { continuation.resume(throwing: CancellationError()); return }
                     self.queueRun = run; self.continuation = continuation
+                    self.manualGuide = review == .manual ? ManualCaptureGuide(sequence: sequence) : nil
                     self.guide = CaptureGuide(sequence: sequence); self.frames = []; self.lastAnalysis = -Double.infinity
                     self.candidate = CaptureCandidate<Data>(); self.sessionGeneration = 0
                     self.publish(run)
@@ -93,9 +97,35 @@ final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         output.setSampleBufferDelegate(self, queue: queue)
     }
 
+    func takePhoto(_ shutter: ManualShutter) {
+        queue.async {
+            guard self.queueRun?.cancelled == false else { return }
+            self.manualGuide?.arm(shutter)
+        }
+    }
+
+    private func jpeg(_ buffer: CVPixelBuffer) throws -> Data {
+        let image = CIImage(cvPixelBuffer: buffer)
+        guard let data = context.jpegRepresentation(of: image, colorSpace: CGColorSpaceCreateDeviceRGB(),
+            options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.85]),
+            data.count <= 2_000_000 else { throw CaptureError.unavailable }
+        return data
+    }
+
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let run = queueRun, !run.cancelled, output === videoOutput,
               let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        // A manual shutter captures the next camera frame verbatim as JPEG.
+        // Return before constructing any Vision request or evaluating face quality.
+        if manualGuide != nil {
+            guard manualGuide?.takeFrame() == true else { return }
+            do {
+                frames.append(try jpeg(buffer))
+                publish(run, captured: true)
+                if frames.count == 3 { finish(.success(frames), run: run) }
+            } catch { finish(.failure(error), run: run) }
+            return
+        }
         let time = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
         guard time.isFinite, time - lastAnalysis >= 0.06 else { return }
         lastAnalysis = time
@@ -127,13 +157,7 @@ final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputS
             candidate.reset(to: guide.candidateGeneration)
             if guide.candidateEligible, let quality {
                 stage = "IMAGE_ENCODING"
-                try candidate.consider(quality: quality) {
-                    let image = CIImage(cvPixelBuffer: buffer)
-                    guard let jpeg = context.jpegRepresentation(of: image, colorSpace: CGColorSpaceCreateDeviceRGB(),
-                        options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.85]),
-                        jpeg.count <= 2_000_000 else { throw CaptureError.unavailable }
-                    return jpeg
-                }
+                try candidate.consider(quality: quality) { try self.jpeg(buffer) }
             }
             guard captureFrame else { publish(run); return }
             guard let jpeg = candidate.value else { throw CaptureError.unavailable }
@@ -153,10 +177,12 @@ final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         queue.async { self.finish(.failure(CancellationError()), run: run) }
     }
     private func publish(_ run: CaptureRun, captured: Bool = false) {
-        let value = guide.guidance
+        let value = manualGuide?.guidance ?? guide.guidance
+        let shutter = manualGuide?.shutter
         DispatchQueue.main.async {
             guard self.lock.withLock({ self.activeRun === run }), !run.cancelled else { return }
             self.guidance = value
+            self.shutter = shutter
             if captured { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
         }
     }
@@ -164,7 +190,7 @@ final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         guard queueRun === run else { return }
         observers.forEach { NotificationCenter.default.removeObserver($0) }; observers.removeAll()
         videoOutput?.setSampleBufferDelegate(nil, queue: nil); videoOutput = nil
-        session.stopRunning(); frames.removeAll(); candidate = CaptureCandidate<Data>(); queueRun = nil
+        session.stopRunning(); manualGuide = nil; frames.removeAll(); candidate = CaptureCandidate<Data>(); queueRun = nil
         let pending = continuation; continuation = nil
         pending?.resume(with: run.cancelled ? .failure(CancellationError()) : result)
     }
@@ -175,10 +201,10 @@ final class CaptureCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputS
             case .denied: return "Tillåt kameraåtkomst i telefonens Inställningar."
             case .unavailable: return "Kameran kunde inte starta. Stäng andra kameraappar och försök igen."
             case .timeout: return "Kamerakontrollen tog för lång tid. Välj en väl upplyst plats och försök igen."
-            case .setup(let stage): return "Kameran kunde inte förberedas (\(stage))."
-            case .interrupted(let reason): return "Kameran avbröts av telefonen (CAMERA_INTERRUPTED \(reason))."
-            case .runtime(let code): return "Kameran stoppades (CAMERA_RUNTIME \(code))."
-            case .analysis(let stage, let code): return "Bildanalysen kunde inte starta (\(stage) \(code))."
+            case .setup: return "Kameran kunde inte förberedas. Stäng andra kameraappar och försök igen."
+            case .interrupted: return "Telefonen avbröt fotograferingen. Försök igen."
+            case .runtime: return "Kameran stannade. Försök igen."
+            case .analysis: return "Bildanalysen kunde inte slutföras. Försök igen."
             }
         }
     }

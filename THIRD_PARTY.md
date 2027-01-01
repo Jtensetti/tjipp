@@ -99,9 +99,17 @@ Senaste push var 2026-10-19, 2026-04-24, 2026-10-15, 2026-10-15 respektive
 DataUtilities var inte arkiverade; senaste push var 2026-06-04, 2026-04-20
 respektive 2025-08-11. Aktivitet innebär inget underhålls- eller SLA-löfte.
 
-Spring Boot **4.1.1** och Java **21** kombineras med Tomcat **11.0.30**,
-Jackson **2.21.7/3.1.7** och jsoup **1.23.2** (test). Parentens ursprungliga
-versioner gav OSV-träffar och överstyrs med Maven-koordinater/BOM:er.
+Spring Boot **4.1.1** och Java **21** kombineras med Spring Security **7.1.4**,
+Tomcat **11.0.30**, Jackson **2.21.7/3.1.7** och jsoup **1.23.2** (test).
+Parentens ursprungliga versioner gav OSV-träffar och överstyrs med
+Maven-koordinater/BOM:er.
+
+Den 1 januari 2027 uppdaterades `spring-security-web`, `spring-security-config`,
+`spring-security-core` och `spring-security-crypto` från 7.1.1 till 7.1.4 med
+en gemensam [Spring Security BOM](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-bom/7.1.4/).
+Alla fyra JAR-filer kontrollerades mot Maven Centrals SHA-512-värden innan
+låsfilen och SBOM uppdaterades.
+
 Den 22 december 2026 uppdaterades Tomcat från 11.0.26 för att åtgärda
 [CVE-2026-118028](https://tomcat.apache.org/security-11.html#Fixed_in_Apache_Tomcat_11.0.29).
 De tre inbäddade Tomcat-komponenterna har samma POM-beroenden bortsett
@@ -332,3 +340,13 @@ och checksummor är oförändrade. CycloneDX-SBOM och daterad OSV-kontroll
 det är inte bevis för frånvaro av sårbarheter. Nya integrationen är
 begränsad till privat pilot. Produktionsförvaltare och oberoende granskare
 återstår enligt förvaltningsavsnittet ovan.
+
+## Android
+
+[ZXing Core 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3/core)
+används för lokal avläsning av QR-koder. [Licensen Apache-2.0](android/src/main/assets/licenses/Apache-2.0.txt)
+och [uppgifterna om ZXing](android/src/main/assets/licenses/ZXing.txt) följer med appen.
+
+Androids lokala läsning av kodrader använder teckenmallar i 12 × 16 pixlar
+baserade på [Norbert Schwarz digitalisering av OCR-B](https://ctan.org/tex-archive/fonts/ocr-b)
+och [Matthew Skalas konvertering](https://github.com/GravityPDF/mpdf-core-fonts/blob/master/ocrbinfo.txt).

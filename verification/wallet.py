@@ -16,6 +16,8 @@ from identity import IdentityVault, VerifiedDocument, sqlite_key_history, passpo
 import acceptance_journal
 import meeting
 import meeting_store
+import manual_review
+from zoneinfo import ZoneInfo
 from federation_parties import SANDBOX_PARTIES, sandbox_purpose, sandbox_identity
 
 ROOT = Path(__file__).parent
@@ -189,6 +191,7 @@ class Wallet:
                 hash TEXT NOT NULL, failures INTEGER NOT NULL, locked INTEGER NOT NULL, updated INTEGER NOT NULL)''')
             db.execute('CREATE INDEX IF NOT EXISTS biometric_failure_document ON biometric_failures(document_tag,time)')
             acceptance_journal.install_sqlite(db)
+            manual_review.install(db)
             from consent_retention import install_sqlite
             install_sqlite(db)
             from erasure_policy import install_sqlite as install_erasure
@@ -248,7 +251,16 @@ class Wallet:
         if self.state(row) != 'ACTIVE': raise ValueError('credential inactive')
         return row
 
-    def enroll(self, public_key, document=None, *, acceptance_receipt=None, meeting_read_at=None):
+    def enroll(self, public_key, document=None, *, acceptance_receipt=None, meeting_read_at=None,
+               issuance=None, review=None):
+        # Only the native verifier selects the route. No route is accepted from a finish request.
+        if issuance not in (None, 'automatic', 'manual') or (issuance == 'manual') != (review is not None):
+            raise ValueError('invalid issuance mode')
+        if issuance is not None and (document is None or acceptance_receipt is None):
+            raise ValueError('document and signed choice required')
+        if issuance == 'manual' and meeting_read_at is not None:
+            raise ValueError('separate portrait unavailable')
+        result = None
         if document is not None:
             if not isinstance(document, VerifiedDocument): raise ValueError('verified document required')
             document.require_current_revocation(self.clock())
@@ -274,7 +286,7 @@ class Wallet:
             if document is not None:
                 if not isinstance(document, VerifiedDocument): raise ValueError('verified document required')
                 expiry = int(datetime.combine(date.fromisoformat(document.identity['documentExpires']) + timedelta(days=1),
-                    datetime.min.time(), timezone.utc).timestamp())
+                    datetime.min.time(), ZoneInfo('Europe/Stockholm') if issuance else timezone.utc).timestamp())
                 if expiry <= self.clock(): raise ValueError('expired document')
                 history = db.execute('SELECT 1 FROM profiles LIMIT 1').fetchone()
                 if getattr(self, 'document_links_enabled', False):
@@ -309,27 +321,76 @@ class Wallet:
             if document is not None: document.require_current_revocation(self.clock())
             if acceptance_receipt is not None:
                 acceptance_journal.require_bound(db, ident, acceptance_receipt, int(self.clock()))
-            self.event(db, ident, 'CAPTURE_VERIFIED')
+            if issuance is not None:
+                if manual_review.choice(db, ident, acceptance_receipt) != issuance:
+                    raise ValueError('signed choice mismatch')
+                version = db.execute('SELECT version FROM profiles WHERE credential=?',(ident,)).fetchone()[0]
+                sealed_review = manual_review.seal(self.vault, ident, version, review) if review is not None else None
+                self.event(db, ident, 'REVIEW_REQUESTED' if review is not None else 'CAPTURE_VERIFIED')
+                self._issue(db, ident, expiry, sealed_review)
+                document.require_current_revocation(self.clock())
+                acceptance_journal.require_bound(db, ident, acceptance_receipt, int(self.clock()))
+                if expiry <= self.clock(): raise ValueError('expired document')
+                if issuance == 'automatic':
+                    result = {'id':ident, 'state':'ACTIVE', 'expiresAt':expiry}
+            else:
+                self.event(db, ident, 'CAPTURE_VERIFIED')
+        if result is not None: return result
         return {'id': ident, 'state': 'PENDING_REVIEW'}
+
+    def _issue(self, db, ident, expiry, sealed):
+        if type(self) is not Wallet: raise ValueError('backend issuance required')
+        if sealed is not None:
+            db.execute('INSERT INTO manual_reviews VALUES(?,?,?)',
+                (ident, min(expiry, int(self.clock()) + manual_review.TTL), sealed))
+            db.execute('UPDATE credentials SET decision=? WHERE id=?', (manual_review.WAITING, ident))
+            return
+        self._activate(db, ident, manual_review.AUTO, hours=None, automatic=True)
+
+    def review(self, ident):
+        with self.transaction() as db:
+            row = manual_review.require_pending(db, ident, int(self.clock()))
+            images = manual_review.unseal(self.vault, ident, row['version'], row['sealed'])
+            manual_review.require_pending(db, ident, int(self.clock()))
+            self.event(db, ident, 'REVIEW_OPENED')
+            return images
+
+    def decide_review(self, ident, decision, *, approve):
+        if type(approve) is not bool or not isinstance(decision,str) or not re.fullmatch('[A-Za-z0-9_-]{8,64}',decision):
+            raise ValueError('case reference required')
+        with self.transaction() as db:
+            manual_review.require_pending(db, ident, int(self.clock()))
+            if not db.execute("SELECT 1 FROM events WHERE credential=? AND kind='REVIEW_OPENED'", (ident,)).fetchone():
+                raise ValueError('review images not opened')
+            if approve:
+                self._activate(db, ident, manual_review.APPROVED+decision, hours=None, reviewed=True)
+            else:
+                self.event(db, ident, 'REVIEW_DECLINED', decision)
+                self._revoke(db, ident)
 
     def activate(self, ident, decision, hours=24):
         # Operator-only; not exposed over HTTP.
         with self.transaction() as db:
             self._activate(db, ident, decision, hours)
 
-    def _activate(self, db, ident, decision, hours=24):
+    def _activate(self, db, ident, decision, hours=24, *, automatic=False, reviewed=False):
         # Also used within the atomic, registry-checked document replacement transaction.
         if type(self) is not Wallet: raise ValueError('activation requires backend approval')
-        if not isinstance(decision, str) or not re.fullmatch('[A-Za-z0-9_-]{8,80}', decision):
+        production = automatic or reviewed
+        if not production and (not isinstance(decision, str) or not re.fullmatch('[A-Za-z0-9_-]{8,80}', decision)):
             raise ValueError('non-personal decision reference required')
-        if type(hours) is not int or not 1 <= hours <= 72: raise ValueError('pilot validity')
+        if not production and (type(hours) is not int or not 1 <= hours <= 72): raise ValueError('pilot validity')
         self.enrollment_open(db)
         row = self.credential(db, ident)
         if row['state'] != 'PENDING_REVIEW' or self.clock()-row['created'] > 86400:
             raise ValueError('new proofing required')
         if self.revocation is not None: self.revocation.assert_allowed(ident)
-        expires = int(self.clock())+hours*3600
+        if (row['decision'] == manual_review.WAITING) != reviewed:
+            raise ValueError('manual decision required')
+        if reviewed: manual_review.require_pending(db, ident, int(self.clock()))
+        expires = None if production else int(self.clock())+hours*3600
         profile = db.execute('SELECT * FROM profiles WHERE credential=?', (ident,)).fetchone()
+        if production and profile is None: raise ValueError('verified profile required')
         if profile is not None:
             proof = db.execute('SELECT policy FROM passport_evidence WHERE credential=?', (ident,)).fetchone()
             if proof is None or proof['policy'] != current_passport_policy():
@@ -338,12 +399,18 @@ class Wallet:
                              ON r.document_tag=p.document_tag WHERE p.credential=?''', (ident,)).fetchone():
                 raise ValueError('replaced document cannot be reused')
             self.vault.crypt('open', ident, profile['person'], json.loads(profile['sealed']))
-            expires = min(expires, profile['document_expires'])
+            expires = profile['document_expires'] if production else min(expires, profile['document_expires'])
             if expires <= self.clock(): raise ValueError('expired document')
             for old in db.execute('SELECT credential FROM profiles WHERE person=? AND credential!=?', (profile['person'], ident)):
+                if production:
+                    previous = self.credential(db, old['credential'])
+                    if previous['state'] == 'ACTIVE' and previous['expires'] > self.clock():
+                        raise ValueError('deactivate previous credential first')
+                    continue
                 self._revoke(db, old['credential'])
         db.execute('UPDATE credentials SET state=?,expires=?,decision=? WHERE id=?',
             ('ACTIVE', expires, decision, ident))
+        if reviewed: db.execute('DELETE FROM manual_reviews WHERE credential=?',(ident,))
         self.event(db, ident, 'ACTIVATED')
         if self.notifications:
             from notices import activation
@@ -358,6 +425,7 @@ class Wallet:
         # undo a revocation. Repeating this call is safe, including after restore.
         if getattr(self, 'revocation', None) is not None: self.revocation.revoke(ident)
         if isinstance(db, sqlite3.Connection):
+            db.execute('DELETE FROM manual_reviews WHERE credential=?',(ident,))
             meeting_store.remove(db, ident)
             if self.meetings is not None: self.meetings.forget(ident)
         if row['state'] != 'REVOKED':
@@ -440,6 +508,8 @@ class Wallet:
             acceptance_journal.withdraw(db, receipt, int(self.clock()))
             if isinstance(db, sqlite3.Connection) and db.execute(
                     'SELECT 1 FROM credential_consents WHERE credential=? AND receipt=?', (who,receipt)).fetchone():
+                if self.credential(db, who)['decision'] == manual_review.WAITING:
+                    self._revoke(db, who)
                 meeting_store.remove(db, who)
                 if self.meetings is not None: self.meetings.forget(who)
         return {'withdrawn': True, 'receipt': receipt}
@@ -664,6 +734,11 @@ class Wallet:
 
     def snapshot(self, db, ident):
         row = self.credential(db, ident); state = self.state(row)
+        if (state == 'PENDING_REVIEW' and row['decision'] == manual_review.WAITING
+                and isinstance(db, sqlite3.Connection) and not db.execute(
+                    'SELECT 1 FROM manual_reviews WHERE credential=? AND deadline>?', (ident, int(self.clock()))).fetchone()):
+            self._revoke(db, ident)
+            state = 'REVOKED'
         requests = []
         if state == 'ACTIVE':
             requests = [{'id': r['id'], 'relyingParty': RP_NAME, 'purpose': PURPOSE, 'code': r['code'], 'expiresAt': r['expires']}
@@ -690,8 +765,12 @@ class Wallet:
             stored = self.security_code_status(db, ident)
             code = {'set': stored is not None, 'locked': bool(stored and stored['locked']),
                 'attemptsRemaining': SECURITY_CODE_ATTEMPTS-(stored['failures'] if stored else 0)}
+        marker = row['decision'] or ''
+        issued = marker == manual_review.AUTO or marker.startswith(manual_review.APPROVED)
+        production = issued or marker == manual_review.WAITING
         return {'credentialId': ident, 'state': state, 'createdAt': row['created'], 'expiresAt': row['expires'], 'identity': identity,
-            'requests': requests, 'events': events, 'environment': 'PRIVATE_PILOT', 'legalIdentityIssued': False,
+            'requests': requests, 'events': events, 'environment': 'PRODUCTION' if production else 'PRIVATE_PILOT',
+            'legalIdentityIssued': False, **({'tjippIssued':issued} if production else {}),
             'revocationCode': revocation_code, 'securityCode': code,
             **({'hasMeetingPortrait': meeting_store.exists(db, ident)} if isinstance(db, sqlite3.Connection) else {})}
 

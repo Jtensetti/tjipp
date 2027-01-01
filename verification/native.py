@@ -70,7 +70,9 @@ def sweep_sessions(reference,stopped,interval):
     while not stopped.wait(interval):
         sessions=reference()
         if sessions is None:return
-        try:sessions.expire()
+        try:
+            sessions.expire()
+            sessions.expire_reviews()
         except Exception:
             logging.getLogger(__name__).error('Registration session cleanup failed')
         finally:del sessions
@@ -79,13 +81,18 @@ def sweep_sessions(reference,stopped,interval):
 class NativeSessions:
     def __init__(self,attest,passport,matcher,pad,clock=time.monotonic,wallet=None,chip_factory=None,biometrics=None,
                  pose_order=random_pose_order,pose_direction=False,pose_enforced=True,wall_clock=time.time,enrollment_policy=None,
-                 cleanup_interval=5,android=None):
+                 cleanup_interval=5,android=None,document_issuance=False):
         if (type(cleanup_interval) not in (int,float) or not math.isfinite(cleanup_interval)
                 or not .01<=cleanup_interval<=60):raise ValueError('cleanup interval')
         self.attest,self.passport,self.matcher,self.pad,self.clock=attest,passport,matcher,pad,clock
         # Android needs consent, a wallet and enforced pose checks: there is no App Attest counter or pilot path.
         if android is not None and (wallet is None or enrollment_policy is None or pose_enforced is not True):
             raise ValueError('Android enrollment requires consent, wallet and enforced checks')
+        if type(document_issuance) is not bool or (document_issuance and (
+                wallet is None or chip_factory is None or enrollment_policy is None or pose_enforced is not True
+                or biometrics is None or (isinstance(attest, AppAttest) and attest.config['allowDevelopmentEnvironment']))):
+            raise ValueError('issuance requires production proofing and consent')
+        self.document_issuance = document_issuance
         self.android=android
         self.wallet=wallet
         self.enrollment_policy=enrollment_policy
@@ -96,6 +103,7 @@ class NativeSessions:
         self.pending={}
         self.session_lock=threading.RLock()
         self.stopped=threading.Event()
+        self.next_review_sweep = 0
         self.sweeper=threading.Thread(target=sweep_sessions,args=(weakref.ref(self),self.stopped,cleanup_interval),
             name='openid-registration-cleanup',daemon=True)
         self.sweeper.start()
@@ -123,6 +131,16 @@ class NativeSessions:
                 if value['expires']<=now or (value['phase']=='chip' and value['chipExpires']<=now):
                     try:self.discard(ident)
                     except Exception:logging.getLogger(__name__).error('Registration session cleanup failed')
+    def expire_reviews(self):
+        # The cluster runs its own maintenance role. No operator rights in the API.
+        if not self.document_issuance or self.clock() < self.next_review_sweep: return
+        from wallet import Wallet
+        if type(self.wallet) is not Wallet: return
+        import manual_review
+        with self.wallet.transaction() as db:
+            removed = manual_review.expire(db, int(self.wallet.clock()))
+        self.next_review_sweep = self.clock() + (0 if removed == 100 else 60)
+
     def keep(self,ident,pending):
         if self.stopped.is_set() or pending['expires']<=self.clock():
             chip=pending.pop('chip',None);pending.clear()
@@ -191,6 +209,7 @@ class NativeSessions:
     def notice(self,request):
         if request or self.enrollment_policy is None:raise ValueError('enrollment policy required')
         response = self.enrollment_policy.public()
+        if self.document_issuance: response['manualReviewAvailable'] = True
         if self.pose_enforced and getattr(self.wallet, 'meetings', None) is not None:
             response['meetingPortraitAvailable'] = True
         return response
@@ -202,7 +221,10 @@ class NativeSessions:
         data=self.signed(request,pending,4096)
         self.live(pending)
         if set(data)!={'id','nonce','devicePublicKey','acceptance','receipt'}:raise ValueError('consent fields')
-        self.enrollment_policy.acceptance(data['acceptance'])
+        choice = self.enrollment_policy.acceptance(data['acceptance'])
+        if choice.get('manualReview'):
+            if not self.document_issuance: raise ValueError('manual review unavailable')
+            pending['manualReview'] = True
         if not isinstance(request['deviceProof'],str) or len(request['deviceProof'])>256:
             raise ValueError('device proof size')
         # Verify the device signature over the exact attested choice bytes.
@@ -235,7 +257,7 @@ class NativeSessions:
         data=self.signed(request,pending,3_000_000)
         expected={'id','nonce','sod','dg1','dg2','dg14'}
         if 'meetingPortrait' in data:
-            if (data['meetingPortrait'] is not True or 'devicePublicKey' not in data
+            if (pending.get('manualReview') or data['meetingPortrait'] is not True or 'devicePublicKey' not in data
                     or getattr(self.wallet, 'meetings', None) is None or not self.pose_enforced):
                 raise ValueError('meeting enrollment unavailable')
             expected.add('meetingPortrait')
@@ -285,7 +307,8 @@ class NativeSessions:
                 order=list(self.pose_order())
                 if sorted(order)!=sorted(POSES):raise ValueError('pose order')
                 pending.update(phase='capture',nonce=secrets.token_urlsafe(32),poses=order)
-                return {'type':'verified','id':ident,'nonce':pending['nonce'],'frameCount':3,'poses':order}
+                return {'type':'verified','id':ident,'nonce':pending['nonce'],'frameCount':3,'poses':order,
+                        **({'manualReview':True} if pending.get('manualReview') else {})}
             pending['sequence']=result['sequence']
             return result
         except BaseException:
@@ -312,6 +335,19 @@ class NativeSessions:
         if len(set(frames))!=3:raise ValueError('duplicate frames')
         document=pending['document']
         if self.wallet is not None: document.require_current_revocation(self.wall_clock())
+        if pending.get('manualReview'):
+            # No face decoder, inference, liveness model or automated pose scoring on this branch.
+            if not self.document_issuance: raise ValueError('manual review unavailable')
+            from manual_review import prepare
+            evidence = prepare(document.portrait, frames, pending['poses'])
+            self.require_acceptance(pending)
+            credential = self.wallet.enroll(pending['devicePublicKey'], document,
+                acceptance_receipt=pending['acceptanceReceipt'], issuance='manual', review=evidence)
+            return {'checksPassed':True, 'passiveAuthentication':True,
+                ('androidKeyAttestation' if 'androidKey' in pending else 'appAttest'):True,
+                'chipAuthentication':'SERVER_VERIFIED_CA','revocation':document.revocation,
+                'poseCheck':'NOT_PERFORMED', 'manualReview':True, 'issuanceEnabled':False,
+                'credential':credential}
         portrait=document.portrait
         # Persistent per-document limit: a stolen passport cannot be used to tune attacks against the thresholds.
         limiter=getattr(self.wallet,'biometric_attempt',None) if self.wallet is not None else None
@@ -328,8 +364,8 @@ class NativeSessions:
                 image,face=self.matcher.decode_face(frame)
                 pad_scores.append(self.pad.score(image,face))
                 poses.append(self.matcher.pose_ratio(face))
-        if any(not math.isfinite(score) or not -1 <= score <= 1 for score in face_scores) or any(
-            not math.isfinite(score) or not 0 <= score <= 1 for score in pad_scores): raise ValueError('invalid model score')
+        if any(isinstance(score,bool) or not math.isfinite(score) or not -1 <= score <= 1 for score in face_scores) or any(
+            isinstance(score,bool) or not math.isfinite(score) or not 0 <= score <= 1 for score in pad_scores): raise ValueError('invalid model score')
         if any(isinstance(r,bool) or not isinstance(r,(int,float)) or not math.isfinite(r) for r in poses):raise ValueError('invalid pose')
         pose_passed=check_poses(pending['poses'],poses,self.pose_direction)
         if not self.pose_enforced:
@@ -342,6 +378,7 @@ class NativeSessions:
         if passed and pending['devicePublicKey'] is not None:
             enrollment = ({'acceptance_receipt': pending['acceptanceReceipt']}
                 if self.enrollment_policy is not None else {})
+            if self.document_issuance: enrollment['issuance'] = 'automatic'
             if 'meetingReadAt' in pending: enrollment['meeting_read_at'] = pending['meetingReadAt']
             credential = self.wallet.enroll(pending['devicePublicKey'], document, **enrollment)
         # No raw scores to the client: they would be an oracle for tuning a presentation or morphing attack.
@@ -349,5 +386,7 @@ class NativeSessions:
             ('androidKeyAttestation' if 'androidKey' in pending else 'appAttest'):True,
             'chipAuthentication':'SERVER_VERIFIED_CA','revocation':document.revocation,
             'poseCheck':'PASSED' if pose_passed else 'FAILED',
-            'policy':'EXPERIMENTAL_0.5_FACE_0.8_PAD_POSE_V1','issuanceEnabled':False,'credential':credential,
+            'policy':'TJIPP_FACE_PAD_POSE_V1' if self.document_issuance else 'EXPERIMENTAL_0.5_FACE_0.8_PAD_POSE_V1',
+            'issuanceEnabled':self.document_issuance and credential is not None and credential['state']=='ACTIVE',
+            'credential':credential,
             **({'attemptsRemaining':remaining} if remaining is not None else {})}

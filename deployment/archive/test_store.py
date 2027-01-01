@@ -246,6 +246,18 @@ class StoreTests(unittest.TestCase):
         values[columns.index('expires')]=int((NOW+timedelta(days=100)).timestamp());path.write_bytes(store.archive.encoded(values))
         with self.assertRaises(ValueError):store.required_until(self.source,CFG,NOW)
 
+    def test_document_expiry_must_match_profile_and_issuance(self):
+        end=int((NOW+timedelta(days=900)).timestamp())
+        path=self.source/'credentials.jsonl'
+        values=store.archive.decode(path.read_bytes())
+        values[2]='ACTIVE'; values[4]=end; values[5]='tjipp:automatic'
+        path.write_bytes(store.archive.encoded(values))
+        (self.source/'profiles.jsonl').write_bytes(store.archive.encoded([values[0],'v',values[3],end]))
+        self.assertGreater(store.required_until(self.source,CFG,NOW), NOW+timedelta(days=2727))
+        values[4]+=1
+        path.write_bytes(store.archive.encoded(values))
+        with self.assertRaises(ValueError): store.required_until(self.source,CFG,NOW)
+
     def test_expired_receipt_or_delayed_confirmation_does_not_count_as_valid(self):
         delivery=self.deliver();location=self.confirm(delivery)
         with self.assertRaises(ValueError):store.check(location,self.digest,CFG,self.s3,STS(True),now=NOW+timedelta(days=1830))

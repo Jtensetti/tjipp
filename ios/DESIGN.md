@@ -51,7 +51,7 @@ Det fullständiga namnet och de underliggande identitetsuppgifterna ändras inte
 
 `BottomActionBar` placeras i `safeAreaInset(edge: .bottom)` så att rullinnehållet
 och tangentbordet lämnar plats åt knapparna. Det används vid underskrift,
-säkerhetskod, passinmatning, anslutning och fokuserad länkinmatning.
+säkerhetskod, passinmatning och fokuserad länkinmatning.
 Nummerfält har en **Klart**-knapp och formulär kan rullas med öppet tangentbord.
 
 Underskrift med säkerhetskod visar mottagare, hela den bokstavliga

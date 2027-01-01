@@ -71,6 +71,9 @@ for p in enroller wallet maintenance backup recovery; do
 done
 ```
 
+Vid dokumentutfärdande ska även den separata granskningsnyckeln och
+[granskarens policy](reviewer.hcl) skapas enligt
+[anvisningarna för utfärdande](../../docs/drift/utfardande.md).
 Ge varje tjänst en egen kortlivad token utan `default`-policy. Tokenfilen läses
 om vid varje anrop.
 

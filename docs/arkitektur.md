@@ -1,8 +1,8 @@
 # Arkitektur
 
 Tjipp består av appar för iOS och Android, en verifieringsserver med register och en
-Java-process för SAML och OIDC. En separat spärrtjänst fungerar även när
-servern är nere.
+Java-process för SAML och OIDC. I SQLite-läget kan en separat spärrtjänst
+ta emot spärrar även när verifieraren är nere.
 
 ## Komponenter
 
@@ -23,27 +23,27 @@ operationer. IdP:n kan inte aktivera ID:n.
 ## Registrering
 
 1. Appen skapar en hårdvaruskyddad P-256-nyckel.
-2. Användaren läser informationen och gör två val. Appen binder valen till den attesterade
-   enheten innan den läser id-handlingen. Se [registreringsinformation](drift/registreringsinformation.md).
+2. Användaren godkänner villkoren och väljer hur bilderna ska granskas.
+   Appen binder valen till den attesterade enheten innan den läser id-handlingen. Se [registreringsinformation](drift/registreringsinformation.md).
 3. Appen läser DG1, DG2, DG14 och SOD. Servern kontrollerar signaturkedjan
    till CSCA och hasharna. Signerat DG1 avgör om handlingen är ett pass (TD3)
    eller ett [svenskt nationellt id-kort](nationellt-id-kort.md) (TD1).
 4. Servern kör PACE och Chip Authentication mot chipet genom telefonen.
    Sessionsnycklarna lämnar aldrig servern. Det visar att chipet är äkta,
    men inte att handlingen ligger vid telefonen. Relä är inte provat.
-5. Appen tar tre bilder: rakt fram, vänster och höger. Servern bestämmer
-   ordningen och kontrollerar vridningen själv.
-6. YuNet och SFace jämför bilderna med fotot från chipet. MiniFASNet bedömer liveness.
-   Trösklarna är inte kalibrerade.
-7. Godkänd kontroll ger ett ID i läget `PENDING_REVIEW`. En operatör aktiverar det.
+5. Appen tar tre bilder i serverns ordning, rakt fram samt åt vänster och höger.
+6. Vid automatisk kontroll används YuNet och SFace för ansiktsjämförelse
+   samt MiniFASNet för liveness. Servern bedömer huvudets vridning.
+   Vid godkänt resultat kan verifieraren direkt utfärda ett aktivt ID.
+7. Vid manuell kontroll får en granskare se chipfotot och alla tre bilderna.
+   Inga ansiktsmodeller körs på dem. ID:t väntar i `PENDING_REVIEW` till beslut.
 
-Servern tillåter högst fem analyser per handling under ett rullande dygn.
-Nyregistrering är stängd som standard ([registreringspaus](drift/registreringspaus.md)).
+Se [utfärdande och bildhantering](drift/utfardande.md) för de två valen,
+serverinställningar och åtkomst till granskningsärenden. Nyregistrering
+är [stängd som standard](drift/registreringspaus.md). Ett misslyckat
+automatiskt försök går aldrig vidare till en granskare av sig självt.
 
-App Attest visar att anropen kommer från appen, inte att bilderna kommer från
-kameran.
-
-TestFlight-piloten med automatisk aktivering avslutades 1 december 2026. Den koden är borttagen.
+Enhetsattesteringen visar inte att bilderna kommer från kameran.
 
 ## Inloggning med SAML
 
@@ -68,8 +68,8 @@ OIDC använder samma godkännandeflöde, se [OIDC](oidc-pilot.md).
 
 | Tillstånd | Nästa steg |
 |---|---|
-| `PENDING_REVIEW` | Aktivering inom 24 timmar, annars spärr. |
-| `ACTIVE` | Utgång, spärr eller ersättning med ny nyckel för samma handling. |
+| `PENDING_REVIEW` | Beslut före handlingens utgång och inom 24 timmar. Gallringsjobbet spärrar utgångna granskningsärenden. |
+| `ACTIVE` | Gäller till och med handlingens sista giltighetsdag i svensk tid. Spärra före ny utgivning för samma registerperson. |
 | `EXPIRED`, `REVOKED` | Ny registrering krävs. |
 
 En annan handling med samma namn och födelsedatum slås inte ihop med ett
@@ -81,7 +81,9 @@ som ännu saknar registeranslutning.
 ## Lagring
 
 - Profil och passfoto krypteras med AES-256-GCM.
-- Dokumentnummer, rå chipdata, kamerabilder och ansiktsmallar sparas inte.
+- Dokumentnummer, rå chipdata och ansiktsmallar sparas inte i profilen.
+- Automatisk kontroll sparar inga kamerabilder i registret. Vid manuell granskning
+  lagras fyra krypterade bilder i en separat tabell till beslut eller rensning.
 - Publika nycklar, status och händelser sparas okrypterade.
 
 Det finns två driftlägen:
@@ -90,7 +92,7 @@ Det finns två driftlägen:
   både profilnyckeln och aktiveringen.
 - **PostgreSQL och OpenBao** (`cluster_serve.py`) krypterar profiler i
   OpenBao Transit. Registrering, inloggning och underhåll har olika
-  databaskonton, och aktivering kräver två olika konton. Underskrift stöds
+  databaskonton. Manuell aktivering kräver två olika konton. Underskrift stöds
   inte ännu i detta läge. Se [klusterdrift](../deployment/cluster/README.md).
 
 Återställning från backup spärrar alla återställda nycklar och stänger
@@ -100,12 +102,12 @@ registreringen i 24 timmar. Se [återställningsbindning](drift/aterstallningsbi
 
 | Gräns | Skydd |
 |---|---|
-| Telefon → verifierare | HTTPS, App Attest och signerade anrop. Identitetsuppgifter från klienten används aldrig som verifierade. |
+| Telefon → verifierare | HTTPS, App Attest eller Androids nyckelattestering och signerade anrop. Identitetsuppgifter från klienten används aldrig som verifierade. |
 | Verifierare → passkontroll | Fast binär och CSCA som operatören väljer. Inga tillitsankare hämtas över nätet. |
 | Register → IdP | Unix-socket med begränsade rättigheter. Ingen aktivering. |
 | Register → profilnyckel | Nyckeltjänsten lämnar aldrig ut nyckeln. |
 | Webbläsare → IdP och testtjänst | TLS, CSP, CSRF-skydd och sessionsbindning. |
-| Operatör → register | Lokal CLI. Ingen rollseparation. |
+| Operatör → register | Lokala verktyg med separata databasroller i PostgreSQL. SQLite saknar motsvarande rollseparation. |
 
 ## Kvar att göra
 

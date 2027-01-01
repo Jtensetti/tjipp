@@ -102,6 +102,8 @@ def read_private(path, maximum=65536):
 
 def required_until(source, cfg, now):
     latest = now
+    # Long-lived Tjipp IDs must match their independently exported document boundary.
+    document_limits = None
     for name, columns in archive.TABLES.items():
         if name not in ('credentials','events','activation_proposals','operator_events','retention_runs',
                         'enrollment_consents','consent_retention_runs','erasure_runs'): continue
@@ -115,7 +117,19 @@ def required_until(source, cfg, now):
                     if value is None: continue
                     instant = datetime.fromtimestamp(value, UTC) if type(value) is int else timestamp(value)
                     if instant > now+timedelta(hours=72):
-                        raise ValueError('future register time requires review')
+                        if (name != 'credentials' or field != 'expires' or type(value) is not int
+                                or row.get('state') not in ('ACTIVE','REVOKED')
+                                or not (row.get('decision') == 'tjipp:automatic'
+                                        or str(row.get('decision')).startswith('tjipp:manual:'))):
+                            raise ValueError('future register time requires review')
+                        if document_limits is None:
+                            document_limits = {}
+                            with (Path(source)/'profiles.jsonl').open('rb') as profiles:
+                                for item in profiles:
+                                    profile = dict(zip(archive.TABLES['profiles'], archive.decode(item)))
+                                    document_limits[profile['credential']] = profile['document_expires']
+                        if document_limits.get(row['id']) != value:
+                            raise ValueError('future register time requires matching document expiry')
                     latest = max(latest, instant)
     # Leave a full day for independent confirmation; do not round a retention down.
     return (latest+timedelta(days=cfg['days']+1)).replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)

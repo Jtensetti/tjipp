@@ -1,0 +1,1 @@
+pass,id-kort,identifiering,logga in,underskrift,qr-kod,nfc,signera,säkerhetskod,biometri

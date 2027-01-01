@@ -1,10 +1,13 @@
-You can set up Tjipp using a Swedish passport or a Swedish national identity card issued by the Police.
+Create a Tjipp ID on your phone using a Swedish passport or national identity card issued by the Swedish Police.
 
-<ul>
-<li>Read the chip using NFC. The server verifies its authenticity.</li>
-<li>Take three face images for comparison with the chip photo. The national ID card photo is used only for this check.</li>
-<li>A hardware-backed key on the phone, protected by biometrics, becomes your ID.</li>
-<li>Log in and sign by scanning a QR code. Every approval requires biometrics.</li>
-</ul>
+Read the chip using NFC and take three pictures. Choose how they are compared with the photo in your document. With automatic facial analysis, your ID activates when all checks pass. If you choose manual review, a person compares the images. You can follow the decision under Mitt ID.
 
-Tjipp is in a private pilot and needs a pairing code from Folkidentitet. It is not yet an approved Swedish e-ID. Requires Android 9, NFC, a camera, a screen lock and strong biometrics. No Google services, ads or tracking. Open source (EUPL-1.2).
+Use Tjipp to
+
+• scan a QR code or open a link from a service that supports Tjipp
+• check the recipient, confirmation code and any text to sign before approving
+• review activity, manage consent and revoke your ID.
+
+Your ID is bound to the phone and expires no later than the document expiry date. Tjipp requires Android 9 or later, NFC, a camera, screen lock and strong biometrics for the phone’s security key. No Google Play services are required. The source code is available under EUPL-1.2.
+
+The app is in Swedish.

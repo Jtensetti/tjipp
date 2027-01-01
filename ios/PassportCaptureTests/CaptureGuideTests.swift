@@ -2,6 +2,26 @@ import XCTest
 @testable import PassportCapture
 
 final class CaptureGuideTests: XCTestCase {
+    func testManualReviewCapturesOnePhotoPerDeliberateTapWithoutFaceObservations() throws {
+        let sequence: [CapturePose] = [.opposite, .front, .side]
+        var guide = ManualCaptureGuide(sequence: sequence)
+        let old = try XCTUnwrap(ManualCaptureGuide(sequence: sequence).shutter)
+        guide.arm(old)
+        XCTAssertFalse(guide.takeFrame())
+        for index in sequence.indices {
+            XCTAssertEqual(guide.guidance.pose, sequence[index])
+            let shutter = try XCTUnwrap(guide.shutter)
+            XCTAssertFalse(guide.takeFrame())
+            guide.arm(shutter)
+            XCTAssertNil(guide.shutter)
+            XCTAssertTrue(guide.takeFrame())
+            guide.arm(shutter)
+            XCTAssertFalse(guide.takeFrame())
+            XCTAssertEqual(guide.guidance.completed, index + 1)
+        }
+        XCTAssertNil(guide.shutter)
+    }
+
     private func face(yaw: Double? = 0, pitch: Double? = 0, roll: Double? = 0, quality: Double? = 0.8,
                       bounds: CGRect = CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)) -> CaptureFace {
         CaptureFace(bounds: bounds, yaw: yaw, pitch: pitch, roll: roll, quality: quality)

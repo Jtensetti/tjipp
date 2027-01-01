@@ -39,21 +39,37 @@ import LocalAuthentication
         XCTAssertEqual(model.cardName?.front, "Eva Mia Lind")
     }
 
-    func testPrivateNameChangesOnlyTheFrontAndRefreshStaysOutOfTheScanner() throws {
+    func testPreviouslyActiveRegistrationDoesNotBecomeAProductionID() throws {
         let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
-        model.configureRecoveryPreview(credential: credential, state: .pending)
-        let card = OwnerPilotDisplay(displayName: "EVA MIA LIND", portraitJpeg: "/9j/2Q==",
-            expiresAt: Date().timeIntervalSince1970 + 60, qrPayload: "fixture", code: "012345")
-        model.configureOwnerPreview(card)
-        try model.chooseCardName(XCTUnwrap(CardNamePreference(fullName: card.displayName, given: 1, familyStart: 2)))
-        XCTAssertEqual(model.cardName?.front, "Mia Lind")
-        XCTAssertEqual(model.currentOwnerCard?.displayName, card.displayName)
+        model.configureRecoveryPreview(credential: credential, state: .active, legacy: true)
+        model.configureLegacyCardPreview()
+        XCTAssertTrue(model.ownerPilotEnrolled)
+        XCTAssertEqual(model.credentialState, .pending)
+        XCTAssertEqual(model.statusTitle, "Tidigare registrering")
+        XCTAssertFalse(model.canResumeRegistration)
+        XCTAssertFalse(model.canForgetCredential)
+        XCTAssertTrue(model.canRevoke)
+        XCTAssertFalse(model.canPresentMeeting)
+        XCTAssertNil(model.cardName)
         model.startRequestScan()
-        XCTAssertNotNil(model.requestScan)
-        model.refresh()
-        model.refreshMissingCard()
-        XCTAssertFalse(model.busy)
-        XCTAssertEqual(model.currentOwnerCard?.qrPayload, "fixture")
+        XCTAssertNil(model.requestScan)
+        model.lock()
+        XCTAssertFalse(model.ownerPilotEnrolled)
+    }
+
+    func testExpiryWhileOpenClearsTheRequestAndMeeting() throws {
+        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
+        model.configureRecoveryPreview(credential: credential, state: .active, expiresAt: Date().timeIntervalSince1970 - 1)
+        XCTAssertEqual(model.credentialState, .expired)
+        model.focusedRequest = WalletRequest(id: credential.id, relyingParty: "Synthetic", purpose: "Logga in",
+                                            code: "012345", expiresAt: Date().timeIntervalSince1970 + 60)
+        model.expireIfNeeded()
+        XCTAssertEqual(model.snapshot?.state, .expired)
+        XCTAssertNil(model.focusedRequest)
+        XCTAssertFalse(model.canPresentMeeting)
+        XCTAssertTrue(model.canRevoke)
+        model.startRequestScan()
+        XCTAssertNil(model.requestScan)
     }
 
     func testOnlyAnActiveUnlockedIDCanScanAndAReviewCannotBeReplaced() throws {
@@ -76,45 +92,19 @@ import LocalAuthentication
         XCTAssertNil(model.requestScan)
     }
 
-    func testDisplayCardMayScanButCannotAuthorizeOrReplaceARegistration() throws {
-        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
-        model.configureRecoveryPreview(credential: credential, state: .pending)
-        let expires = Date().timeIntervalSince1970 + 60
-        let card = OwnerPilotDisplay(displayName: "TEST PERSON", portraitJpeg: "/9j/2Q==",
-            expiresAt: expires, qrPayload: OwnerPilotEndpoint.origin + "/p/" + credential.id, code: "012345")
-        model.configureOwnerPreview(card)
-        XCTAssertNotNil(model.currentOwnerCard)
-        XCTAssertFalse(model.canResumeRegistration)
-        XCTAssertFalse(model.canForgetCredential)
-        XCTAssertNil(RequestLink.url(from: card.qrPayload))
-        let request = WalletRequest(id: credential.id, relyingParty: "Test", purpose: "Logga in",
-                                    code: "012345", expiresAt: expires)
+    func testReviewCannotAuthorizeOrOpenTheCamera() throws {
+        let (model, _) = try prepared(state: .pending)
+        let request = WalletRequest(id: credential.id, relyingParty: "Synthetic", purpose: "Logga in",
+                                    code: "012345", expiresAt: Date().timeIntervalSince1970 + 60)
         model.decide(request, approve: true)
         XCTAssertFalse(model.busy)
         XCTAssertNil(model.focusedRequest)
         model.startRequestScan()
-        XCTAssertNotNil(model.requestScan)
+        XCTAssertNil(model.requestScan)
         model.openMeeting()
         XCTAssertFalse(model.presentingMeeting)
-        model.lock()
-        XCTAssertNil(model.requestScan)
-        XCTAssertNil(model.currentOwnerCard)
-        XCTAssertNil(model.ownerPilot)
-        XCTAssertFalse(model.ownerPilotEnrolled)
-    }
-
-    func testNationalCardCannotReuseThePrivatePassportPortrait() throws {
-        let model = WalletModel(vault: RecoveryVault(), environment: .folkidentitet)
-        let identity = PassportIdentity(displayName: "TEST PERSON", birthDateMrz: "990101",
-                                        portraitJpeg: nil, documentType: .nationalID)
-        model.configureRecoveryPreview(credential: credential, state: .pending, identity: identity)
-        XCTAssertThrowsError(try OwnerPilotRecord(snapshot: XCTUnwrap(model.snapshot), credential: credential,
-                                                   now: Date().timeIntervalSince1970))
-        model.configureOwnerPreview(OwnerPilotDisplay(displayName: "TEST PERSON", portraitJpeg: "/9j/2Q==",
-            expiresAt: Date().timeIntervalSince1970 + 60, qrPayload: "test", code: "012345"))
-        XCTAssertNil(model.currentOwnerCard)
-        XCTAssertFalse(model.canPresentMeeting)
-        model.lock()
+        XCTAssertFalse(model.canResumeRegistration)
+        XCTAssertEqual(model.statusTitle, "Väntar på granskning")
     }
 
     func testScanIsBoundToOnePresentationAndLockDropsUnprocessedCode() throws {
@@ -309,13 +299,15 @@ import LocalAuthentication
     func testNewEnvironmentDoesNotReuseLegacyConfigurationOrKeychainNamespace() throws {
         XCTAssertEqual(WalletEnvironment.original.keychainService, "se.openid.wallet.v1")
         XCTAssertNotEqual(WalletEnvironment.original.keychainService, WalletEnvironment.folkidentitet.keychainService)
-        XCTAssertNil(try WalletEnvironment.folkidentitet.initialConfiguration(saved: nil))
+        let configured = try XCTUnwrap(WalletEnvironment.folkidentitet.initialConfiguration(saved: nil))
+        XCTAssertEqual(configured.origin, "https://api.folkidentitet.se")
+        XCTAssertTrue(configured.pairing.isEmpty)
         XCTAssertEqual(try WalletEnvironment.original.initialConfiguration(saved: nil), .beta)
         XCTAssertThrowsError(try WalletEnvironment.folkidentitet.initialConfiguration(saved: .beta))
         let new = try ServerConfiguration(origin: WalletEnvironment.folkidentitet.suggestedOrigin,
                                           pairing: String(repeating: "x", count: 43))
-        XCTAssertEqual(try WalletEnvironment.folkidentitet.initialConfiguration(saved: new), new)
-        XCTAssertThrowsError(try ServerConfiguration(origin: WalletEnvironment.folkidentitet.suggestedOrigin, pairing: ""))
+        XCTAssertEqual(try WalletEnvironment.folkidentitet.initialConfiguration(saved: new), configured)
+        XCTAssertThrowsError(try ServerConfiguration(origin: "https://api.folkidentitet.se.evil.invalid", pairing: ""))
     }
 
     func testEnvironmentSwitchPreservesOldKeyAndClearsUnlockedState() throws {

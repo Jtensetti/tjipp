@@ -11,7 +11,7 @@ import java.util.Arrays;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
-/** One paired client. The build fixes the server and pins its public key. */
+/** One client. The build fixes the server and pins its public key. */
 final class Api {
     static final String ORIGIN = BuildConfig.ORIGIN;
     static final int LIMIT = 262144;
@@ -27,7 +27,13 @@ final class Api {
     }
 
     static boolean configured() { return !ORIGIN.isEmpty(); }
-    static boolean validPairing(String pairing) { return pairing != null && pairing.matches("[A-Za-z0-9_-]{43,128}"); }
+    static boolean publicService() { return "https://api.folkidentitet.se".equals(ORIGIN); }
+    static boolean validPairing(String pairing) {
+        return publicService() ? "".equals(pairing) : pairing != null && pairing.matches("[A-Za-z0-9_-]{43,128}");
+    }
+    static String pairing(android.content.Context host) {
+        return publicService() ? "" : Page.saved(host).getString("pairing", "");
+    }
 
     Api(String pairing) {
         if (!configured() || !validPairing(pairing)) throw new IllegalArgumentException();
@@ -61,7 +67,7 @@ final class Api {
                 conn.setRequestProperty("Content-Type","application/json");
                 conn.setRequestProperty("Accept","application/json");
                 conn.setRequestProperty("Origin", ORIGIN);
-                conn.setRequestProperty("X-CSRF-Token",pairing);
+                if (!publicService()) conn.setRequestProperty("X-CSRF-Token",pairing);
                 try (OutputStream output = conn.getOutputStream()) {
                     if (closed) throw new InterruptedIOException();
                     output.write(body);

@@ -33,4 +33,26 @@ final class ChipRelayTests: XCTestCase {
         XCTAssertThrowsError(try ChipRelayCommand(["type": "verified", "chipAuthentication": true], expectedSequence: 0))
         XCTAssertThrowsError(try ChipRelayCommand(["type": "command", "sequence": 0, "command": "!"], expectedSequence: 0))
     }
+    func testTheSignedMethodControlsCaptureAndExactlyThreeFramesAreRequired() throws {
+        var message: [String: Any] = ["id": "session", "type": "verified", "nonce": String(repeating: "x", count: 43),
+                                      "frameCount": 3, "poses": ["left", "front", "right"]]
+        let automatic = try ChipCapturePlan(message, expectedID: "session", review: .automatic)
+        XCTAssertThrowsError(try ChipCapturePlan(message, expectedID: "session", review: .manual))
+        message["manualReview"] = true
+        XCTAssertThrowsError(try ChipCapturePlan(message, expectedID: "session", review: .automatic))
+        XCTAssertThrowsError(try ChipCapturePlan(message, expectedID: "other", review: .manual))
+        let manual = try ChipCapturePlan(message, expectedID: "session", review: .manual)
+        XCTAssertEqual(manual.poses, [.opposite, .front, .side])
+        XCTAssertThrowsError(try manual.finishBytes(frames: []))
+        XCTAssertThrowsError(try manual.finishBytes(frames: [Data([1]), Data(), Data([3])]))
+        let frames = [Data([1]), Data([2]), Data([3])]
+        let bytes = try manual.finishBytes(frames: frames)
+        XCTAssertEqual(bytes, try automatic.finishBytes(frames: frames))
+        let value = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        XCTAssertEqual(Set(value.keys), ["id", "nonce", "frames"])
+        XCTAssertEqual(value["frames"] as? [String], ["AQ==", "Ag==", "Aw=="])
+        message["poses"] = []
+        message["frameCount"] = 0
+        XCTAssertThrowsError(try ChipCapturePlan(message, expectedID: "session", review: .manual))
+    }
 }

@@ -17,7 +17,15 @@ import LocalAuthentication
     @Published private(set) var noticeText: EnrollmentText?
     @Published private(set) var loadingNotice = false
     @Published var termsAccepted = false
-    @Published var biometricsAccepted = false
+    @Published var review: EnrollmentReview? {
+        didSet {
+            if oldValue != review { meetingPortrait = false; clearDocument() }
+        }
+    }
+    var biometricsAccepted: Bool { review == .automatic }
+    var selectionComplete: Bool {
+        termsAccepted && (biometricsAccepted || (review == .manual && notice?.manualReviewAvailable == true))
+    }
     @Published var meetingPortrait = false
     @Published var documentType: EnrollmentDocument = .passport {
         didSet {
@@ -30,7 +38,7 @@ import LocalAuthentication
     }
 
     func retry() { failed = false; phase = 0; passportRead = false; status = ""; stepTitle = "Id-handling"; resetChoices() }
-    private func resetChoices() { termsAccepted = false; biometricsAccepted = false; meetingPortrait = false }
+    private func resetChoices() { termsAccepted = false; review = nil; meetingPortrait = false }
     @Published var documentNumber = ""
     @Published var birth = ""
     @Published var expiry = ""
@@ -65,6 +73,9 @@ import LocalAuthentication
             #endif
             let value = try await WalletAPI(configuration: configuration, requestTimeout: 10).post("/native/notice", body: [:], as: EnrollmentNotice.self)
             try Task.checkCancellation()
+            // A legacy enrolment endpoint cannot offer the signed manual route.
+            // Stop before displaying its terms or collecting data.
+            guard value.manualReviewAvailable == true else { throw WalletError.registrationPaused }
             let text = try value.text(at: Date())
             guard noticeGeneration == epoch else { return }
             notice = value; noticeText = text; status = ""
@@ -88,11 +99,12 @@ import LocalAuthentication
 
     func start() {
         guard !busy else { return }
-        guard let notice, let acceptance = try? notice.acceptance(terms: termsAccepted, biometrics: biometricsAccepted) else {
+        guard let notice, let review, let acceptance = try? notice.acceptance(terms: termsAccepted, review: review) else {
             status = "Läs den aktuella informationen och gör båda valen innan du fortsätter."; return
         }
         let selected = documentType
-        let saveOriginal = selected == .passport && meetingPortrait && notice.meetingPortraitAvailable == true
+        let documentExpiry = expiry
+        let saveOriginal = review == .automatic && selected == .passport && meetingPortrait && notice.meetingPortraitAvailable == true
         meetingPortrait = false
         busy = true; failed = false; passportRead = false
         task = Task {
@@ -105,7 +117,7 @@ import LocalAuthentication
                     if let activeChip { Task { _ = try? await api.postObject("/native/cancel", body: activeChip) } }
                 }
                 phase = 1
-                let key = try PassportAccessKey.encode(documentNumber: documentNumber, birth: birth, expiry: expiry, document: selected)
+                let key = try PassportAccessKey.encode(documentNumber: documentNumber, birth: birth, expiry: documentExpiry, document: selected)
                 let service = DCAppAttestService.shared
                 guard service.isSupported else { throw FlowError.rejected }
                 stepTitle = "Ansluter säkert"
@@ -129,7 +141,7 @@ import LocalAuthentication
                 // Persist the reference BEFORE transmission so an uncertain reply
                 // does not lose the holder's ability to request withdrawal.
                 var receipt = EnrollmentReceipt(id: receiptID, credentialId: credential.id,
-                    origin: configuration.origin, notice: notice, state: .submitted)
+                    origin: configuration.origin, notice: notice, state: .submitted, review: review)
                 try receipts.save(receipt)
                 let accepted = try await api.postObject("/native/consent", body: ["id":id,
                     "payload":choiceBytes.base64EncodedString(), "assertion":choiceAssertion.base64EncodedString(),
@@ -172,36 +184,33 @@ import LocalAuthentication
                 status = "Servern kontrollerar signaturen och uppgifterna innan nästa chipläsning."
                 let chipStart = try await api.postObject("/native/chip/start", body: ["id": id,
                     "payload": documentBytes.base64EncodedString(), "assertion": documentAssertion.base64EncodedString()])
-                guard let chipToken = chipStart["chipToken"] as? String else { throw FlowError.rejected }
+                guard chipStart["id"] as? String == id, let chipToken = chipStart["chipToken"] as? String else { throw FlowError.rejected }
                 activeChip = ["id": id, "chipToken": chipToken]
                 try Task.checkCancellation()
                 stepTitle = "Säkerhetskontroll av chipet"
                 status = "Håll telefonen mot \(selected.noun) igen. Behåll kontakten tills säkerhetskontrollen är klar."
                 let chipResult = try await chipRelay.authenticate(api: api, initial: chipStart, document: selected)
                 try Task.checkCancellation()
-                guard let captureNonce = chipResult["nonce"] as? String,
-                      let poses = CapturePose.sequence(server: chipResult["poses"] as? [String]) else { throw FlowError.rejected }
-                status = ""
+                let plan = try ChipCapturePlan(chipResult, expectedID: id, review: review)
                 phase = 2
-                stepTitle = "Ansiktskontroll"
+                stepTitle = review == .manual ? "Foton för manuell granskning" : "Ansiktskontroll"
                 status = "Båda chipkontrollerna är klara. Lägg undan \(selected.noun) och håll telefonen framför ansiktet."
                 try await waitForCameraStart()
+                try Task.checkCancellation()
                 status = ""
                 cameraVisible = true
-                let frames = try await camera.capture(sequence: poses)
+                let frames = try await camera.capture(sequence: plan.poses, review: review)
                 cameraVisible = false
                 try Task.checkCancellation()
-                let payload: [String: Any] = ["id": id, "nonce": captureNonce,
-                    "frames": frames.map { $0.base64EncodedString() }]
-                let bytes = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+                let bytes = try plan.finishBytes(frames: frames)
                 let assertion = try await service.generateAssertion(keyID, clientDataHash: Data(SHA256.hash(data: bytes)))
                 try Task.checkCancellation()
                 stepTitle = "Kontrollerar dina uppgifter"
-                status = "Bilderna är tagna. Vänta medan servern slutför kontrollen."
+                status = review == .manual ? "Skickar din ansökan för manuell granskning." : "Bilderna är tagna. Vänta medan servern slutför kontrollen."
                 let result = try await api.postObject("/native/finish", body: ["id": id,"payload":bytes.base64EncodedString(),"assertion":assertion.base64EncodedString()])
                 activeChip = nil
                 try Task.checkCancellation()
-                if result["checksPassed"] as? Bool == false, let remaining = result["attemptsRemaining"] as? Int, (0...5).contains(remaining) {
+                if review == .automatic, result["checksPassed"] as? Bool == false, let remaining = result["attemptsRemaining"] as? Int, (0...5).contains(remaining) {
                     // Only a count, never scores: the server does not reveal how close a failed attempt was.
                     stepTitle = "Ansiktskontrollen godkändes inte"
                     status = remaining > 0
@@ -209,8 +218,8 @@ import LocalAuthentication
                         : WalletError.attemptLimit.localizedDescription
                     return
                 }
-                let state = try CredentialState.registrationResult(result, credentialID: credential.id)
-                phase = 3; completed = true; stepTitle = "Kontrollen är klar"
+                let state = try CredentialState.registrationResult(result, credentialID: credential.id, documentExpiry: documentExpiry, review: review)
+                phase = 3; completed = true; stepTitle = state == .active ? "Ditt ID är klart" : "Ansökan är mottagen"
                 status = state.guidance
             } catch is CancellationError { status = "Registreringen avbröts." }
             catch WalletError.cameraImageRejected(let frame) { status = WalletError.cameraImageRejected(frame).localizedDescription }
@@ -221,8 +230,8 @@ import LocalAuthentication
             catch let error as CaptureCamera.CaptureError { status = error.localizedDescription }
             catch {
                 status = passportRead && phase == 1
-                    ? "Chipet lästes, men säkerhetskontrollen kunde inte slutföras. Stopp vid: \(stepTitle). Registreringen är inte klar. Ange detta steg när du rapporterar felet."
-                    : "Kontrollen kunde inte slutföras vid: \(stepTitle). Registreringen är inte klar. Du kan börja om."
+                    ? "Chipet lästes men säkerhetskontrollen avbröts. Håll telefonen stilla mot handlingen under båda läsningarna och försök igen."
+                    : "Kontrollen kunde inte slutföras. Hämta ID-status under Inställningar innan du försöker igen."
             }
         }
     }

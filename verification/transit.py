@@ -66,12 +66,14 @@ class TransitVault:
 
     def crypt(self, operation, credential, person, value):
         context = self.context(credential, person)
+        # Separate Transit ACLs keep profile readers out of human review and vice versa.
+        key = 'openid-review' if person.startswith('review-v1:') else 'openid-profile'
         if operation == 'seal':
             plaintext = base64.b64encode(json.dumps(value, allow_nan=False, separators=(',', ':')).encode()).decode()
-            result = self.request('transit/encrypt/openid-profile', {'plaintext': plaintext, 'context': context})
+            result = self.request('transit/encrypt/'+key, {'plaintext': plaintext, 'context': context})
             return {'transit': result['ciphertext']}
         if operation != 'open' or not isinstance(value, dict) or set(value) != {'transit'}: raise ValueError('profile format')
-        result = self.request('transit/decrypt/openid-profile', {'ciphertext': value['transit'], 'context': context})
+        result = self.request('transit/decrypt/'+key, {'ciphertext': value['transit'], 'context': context})
         return json.loads(base64.b64decode(result['plaintext'], validate=True))
 
     def rewrap(self, credential, person, value):

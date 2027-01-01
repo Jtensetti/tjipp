@@ -36,7 +36,7 @@ if any(line.strip() == 'package:com.google.android.gms' for line in shell('pm', 
 shell('input', 'keyevent', '82')
 shell('am', 'start', '-W', '-n', f'{PACKAGE}/se.folkidentitet.tjipp.Main')
 find('Mitt ID', False)
-find('Den här versionen av Tjipp är inte kopplad', False)
+find('Tjipp är inte tillgängligt', False)
 find('Inställningar')
 find('Kontrollera telefonen')
 find('Android ', False)
