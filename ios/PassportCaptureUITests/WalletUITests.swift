@@ -457,6 +457,39 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(app.buttons["meeting.open"].exists)
         let image = XCTAttachment(screenshot: app.screenshot()); image.name = "openID-home"; image.lifetime = .keepAlways; add(image)
     }
+    #if targetEnvironment(simulator)
+    func testStoreScreensWithoutPersonalData() {
+        let app = makeApp()
+        func capture(_ name: String, after element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 10))
+            XCTAssertTrue(element.isHittable)
+            XCTAssertFalse(app.buttons["meeting.open"].exists)
+            if app.staticTexts["card.name"].exists {
+                XCTAssertEqual(app.staticTexts["card.name"].label, "Låst")
+            }
+            XCTAssertFalse(app.images["meeting.qr"].exists)
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = "Tjipp-Store-" + name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        app.launchArguments = []
+        app.launch()
+        capture("01-Mitt-ID", after: app.buttons["home.unlock"])
+        app.buttons["Inställningar"].tap()
+        app.buttons["settings.appearance"].tap()
+        capture("03-Utseende", after: app.buttons["appearance.color.hav"])
+        app.terminate()
+
+        // The simulator-only fixture has no identity, usable key or pending request.
+        // Show only the scan action, never an identity document or an actual code.
+        app.launchArguments = ["--recovery-preview", "--ACTIVE"]
+        app.launch()
+        app.buttons["Legitimera"].tap()
+        capture("02-Legitimera", after: app.buttons["requests.scan"])
+    }
+    #endif
     func testAllTabsShowSafeLockedStates() {
         let app = makeApp(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.staticTexts["home.heading"].waitForExistence(timeout: 10))

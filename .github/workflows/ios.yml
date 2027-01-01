@@ -53,13 +53,15 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ios-evidence"
           SIMULATOR_ID=$(python3 - <<'PY'
-          import json, subprocess
+          import json, os, subprocess
           inventory = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', '-j']))
           runtimes = [r for r in inventory['runtimes'] if r['isAvailable']
                       and r['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-26-')]
           if not runtimes:
               raise SystemExit('No iOS 26 simulator runtime found')
           runtime = max(runtimes, key=lambda r: tuple(map(int, r['version'].split('.'))))
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              print('STORE_RUNTIME=' + runtime['identifier'], file=env)
           phones = [d for d in inventory['devices'].get(runtime['identifier'], [])
                     if d['isAvailable'] and d['name'].startswith('iPhone ')]
           if phones:
@@ -76,6 +78,7 @@ jobs:
         run: xcodebuild -project ios/PassportCapture.xcodeproj -scheme PassportCapture -configuration Debug -destination "id=$SIMULATOR_ID" -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -derivedDataPath "$RUNNER_TEMP/ios-simulator" -resultBundlePath "$RUNNER_TEMP/ios-evidence/Tests.xcresult" -disableAutomaticPackageResolution -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
       - name: Capture app screenshot
         run: |
+          export SIMCTL_CHILD_TJIPP_DISABLE_ICON_CHANGES=1
           xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
           xcrun simctl terminate "$SIMULATOR_ID" se.openid.PassportCapture || true
           xcrun simctl launch "$SIMULATOR_ID" se.openid.PassportCapture
@@ -85,6 +88,43 @@ jobs:
           xcrun simctl launch "$SIMULATOR_ID" se.openid.PassportCapture --capture-guide-preview
           sleep 3
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/ios-evidence/openID-capture-guide.png"
+      - name: Capture Swedish App Store screens on a clean large iPhone
+        run: |
+          xcrun simctl shutdown "$SIMULATOR_ID"
+          phone=$(xcrun simctl create "Tjipp Store" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$STORE_RUNTIME")
+          trap 'xcrun simctl shutdown "$phone" || true; xcrun simctl delete "$phone"' EXIT
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl status_bar "$phone" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
+          xcodebuild test-without-building -project ios/PassportCapture.xcodeproj -scheme PassportCapture \
+            -configuration Debug -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/ios-simulator" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -disableAutomaticPackageResolution \
+            -only-testing:PassportCaptureUITests/WalletUITests/testStoreScreensWithoutPersonalData \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/store.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/store.xcresult" --output-path "$RUNNER_TEMP/store-shots"
+          python3 - <<'PY'
+          import json, os, struct, shutil
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          shots = root / "store-shots"
+          output = root / "ios-evidence" / "sv-SE"
+          output.mkdir()
+          names = {"01-Mitt-ID", "02-Legitimera", "03-Utseende"}
+          for test in json.loads((shots / "manifest.json").read_text()):
+              for attachment in test["attachments"]:
+                  for name in sorted(names):
+                      if not attachment["suggestedHumanReadableName"].startswith("Tjipp-Store-" + name):
+                          continue
+                      source = shots / Path(attachment["exportedFileName"]).name
+                      header = source.read_bytes()[:26]
+                      if not header.startswith(b'\x89PNG\r\n\x1a\n') or struct.unpack(">II", header[16:24]) != (1320,2868):
+                          raise SystemExit("Unexpected screenshot format or dimensions")
+                      shutil.copyfile(source, output / (name + ".png"))
+                      names.remove(name)
+                      break
+          if names:
+              raise SystemExit("Missing store screenshots: " + ", ".join(sorted(names)))
+          PY
       - name: Save simulator screenshot and test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2, MIT
