@@ -1,9 +1,9 @@
 name: Android
 on:
   push:
-    paths: ['android/**', 'verification/android_*', 'verification/test_android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'deployment/mobile/**', 'deployment/transport-pins/**', 'ios/scripts/transport_pins.py', 'verification/android_*', 'verification/test_android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml', '.github/workflows/android-release.yml']
   pull_request:
-    paths: ['android/**', 'verification/android_*', 'verification/test_android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'deployment/mobile/**', 'deployment/transport-pins/**', 'ios/scripts/transport_pins.py', 'verification/android_*', 'verification/test_android_*', 'verification/native.py', 'verification/interop/**', '.github/workflows/android.yml', '.github/workflows/android-release.yml']
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -23,27 +23,43 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - run: |
+      - name: Build and verify production APK and Android App Bundle
+        run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
+          python3 ../deployment/mobile/transport.py check
           curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
           echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
           unzip -q /tmp/g.zip -d /tmp
           gradle="/tmp/gradle-8.11.1/bin/gradle --no-daemon"
           for attempt in 1 2 3; do
-            if $gradle assembleDebug assembleRelease lintDebug; then break; fi
+            if $gradle assembleDebug assembleRelease bundleRelease lintDebug; then break; fi
             test "$attempt" -lt 3 || exit 1
             sleep $((attempt * 30))
           done
           bash reproducible.sh /tmp/gradle-8.11.1/bin/gradle
           bash signing-test.sh build/outputs/apk/release/*-unsigned.apk
-          bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
+          PYTHONPATH=../deployment/mobile python3 -c 'from pathlib import Path; import android, sys; android.audit(*map(Path, sys.argv[1:]))' build/outputs/apk/release/*-unsigned.apk build/outputs/bundle/release/*.aab
+          mkdir "$RUNNER_TEMP/unsigned"
+          cp build/outputs/apk/release/*-unsigned.apk "$RUNNER_TEMP/unsigned/tjipp-unsigned.apk"
+          cp build/outputs/bundle/release/*.aab "$RUNNER_TEMP/unsigned/tjipp-unsigned.aab"
+          (cd "$RUNNER_TEMP/unsigned" && sha256sum -- *.apk *.aab > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tjipp-Unsigned
+          path: ${{ runner.temp }}/unsigned
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify test overrides and build the disconnected smoke-test APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          gradle="/tmp/gradle-8.11.1/bin/gradle --no-daemon"
           # A configured build must carry its pins; an invalid configuration must not build.
           $gradle assembleRelease -Ptjipp.origin=https://lab.example.test:8765 -Ptjipp.serverSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= -Ptjipp.serverBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           bash distribution-audit.sh build/outputs/apk/release/*-unsigned.apk
           if $gradle assembleRelease -Ptjipp.origin=https://lab.example.test 2>/dev/null; then
             echo "Built without TLS pins" >&2; exit 1
           fi
-          $gradle assembleDebug
+          $gradle assembleDebug -Ptjipp.origin=
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Tjipp-Unconfigured
@@ -67,7 +83,7 @@ jobs:
           curl --retry 3 -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
           echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
           unzip -q /tmp/g.zip -d /tmp
-          for flags in "" "-Ptjipp.origin=https://lab.example.test:8765 -Ptjipp.serverSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= -Ptjipp.serverBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="; do
+          for flags in "-Ptjipp.origin=" "-Ptjipp.origin=https://lab.example.test:8765 -Ptjipp.serverSpki=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= -Ptjipp.serverBackupSpki=AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="; do
             for attempt in 1 2 3; do
               if /tmp/gradle-8.11.1/bin/gradle --no-daemon testDebugUnitTest $flags; then break; fi
               test "$attempt" -lt 3 || exit 1
