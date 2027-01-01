@@ -1,7 +1,9 @@
 package se.folkidentitet.tjipp;
 
 import android.content.ComponentName;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Bitmap;
 import android.Manifest;
 import android.content.pm.PackageManager;
@@ -36,6 +38,7 @@ public final class Main extends Page {
     private Holder.Request focused;
     private String pendingLink, message, codeMessage;
     private HolderKey key;
+    private Api activeApi;
     private boolean busy;
 
     private interface Next<T> { void accept(T value) throws Exception; }
@@ -73,7 +76,7 @@ public final class Main extends Page {
         super.onDestroy();
     }
     @Override public void onBackPressed() {
-        if (busy) return;
+        if (busy) { cancelRead(); return; }
         if (snapshot != null && snapshot.meeting()!=null) {
             perform("meeting-cancel",null,snapshot.meeting().id(),null,null,"Avsluta id-kontrollen på plats");
         } else if (focused != null || child) { focused = null; codeMessage = null; home(); }
@@ -180,8 +183,9 @@ public final class Main extends Page {
             }
         }
         if (busy) {
-            page(TABS[tab], "Vänta medan Tjipp bekräftar ditt val.");
+            page(TABS[tab], reading() ? "Hämtar status…" : "Vänta medan Tjipp bekräftar ditt val.");
             body.addView(new ProgressBar(this));
+            if (reading()) action("Avbryt hämtningen",false,this::cancelRead);
             return;
         }
         if (focused != null) { request(focused); return; }
@@ -209,8 +213,12 @@ public final class Main extends Page {
             return;
         }
         if (id == null) {
-            if (tab == 0) body.addView(new WalletCard(this,"",null,null,null));
-            else label("Du behöver registrera ett ID först.",17);
+            if (tab!=0) {
+                label("Du behöver registrera ett ID först.",17);
+                action("Till Mitt ID",true,() -> select(0));
+                return;
+            }
+            body.addView(new WalletCard(this,"",null,null,null));
             action("Registrera med pass eller nationellt id-kort", true,
                 () -> startActivity(new Intent(this, Registration.class)));
             action("Så fungerar Tjipp",false,this::guide);
@@ -221,17 +229,16 @@ public final class Main extends Page {
             if (tab == 0) body.addView(new WalletCard(this,"Låst",null,id,null));
             else label(tab==1 ? "Lås upp för att se dina begäranden." : "Lås upp för att se din aktivitet.",17);
             action("Öppna Tjipp",true,this::refresh);
-            action("Så fungerar Tjipp",false,this::guide);
+            if (tab==0) action("Så fungerar Tjipp",false,this::guide);
         } else if (!snapshot.active()) {
             label(title(snapshot.state()),22);
             label(guidance(snapshot.state()),17);
-            action("Hämta ID-status",true,this::refresh);
-            if (snapshot.revoked()) action("Förbered ett nytt ID",false,() -> select(3));
+            if (tab==1) action("Till Mitt ID",true,() -> select(0));
+            else if (!"PENDING_REVIEW".equals(snapshot.state())) action("Förbered ett nytt ID",true,() -> select(3));
         } else if (tab == 1) {
             requests();
         } else {
             body.addView(new WalletCard(this,"✓  Aktivt",snapshot,id,name));
-            action("Skanna QR-kod",true,this::scan);
             if (snapshot.hasMeetingPortrait())
                 action("Vänd kortet för id-kontroll på plats",false,() ->
                     perform("meeting-open",null,null,null,null,"Visa QR-kod för id-kontroll på plats"));
@@ -240,6 +247,21 @@ public final class Main extends Page {
 
     private void refresh() {
         perform("snapshot",null,null,null,null,"Öppna ditt Tjipp");
+    }
+
+    private boolean reading() {
+        return "snapshot".equals(action) || "inspect".equals(action);
+    }
+
+    private void cancelRead() {
+        // A write may already have reached the server and must finish normally.
+        if (!busy || !reading()) return;
+        activeApi.stop(null);
+        finishOperation();
+        pendingLink = null;
+        focused = null;
+        message = "Hämtningen avbröts. Ingen ny status har hämtats.";
+        home();
     }
 
     private CardName name() {
@@ -356,9 +378,11 @@ public final class Main extends Page {
     }
 
     private void events() {
-        page("Aktivitet", snapshot == null || snapshot.events().isEmpty() ? "Inga händelser ännu." : "");
+        page("Aktivitet", snapshot.events().isEmpty() ? "Inga händelser ännu. Här visas dina legitimeringar och underskrifter." : "");
+        if (message!=null) label(message,17);
+        if (!revokedHere()) action("Hämta senaste aktivitet",false,this::refresh);
         DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
-        if (snapshot != null) for (Holder.Event e : snapshot.events())
+        for (Holder.Event e : snapshot.events())
             label(format.format(new Date(e.time() * 1000)) + "\n" + e.title(), 17);
     }
 
@@ -386,8 +410,11 @@ public final class Main extends Page {
             action(snapshot==null ? "Lås upp Tjipp" : "Hämta ID-status",false,this::refresh);
             if (snapshot != null) {
                 action("Lås appen",false,() -> { snapshot=null; select(0); });
-                if (snapshot.active() && !snapshot.codeLocked())
+                if (snapshot.active() && !snapshot.codeLocked()) {
                     action(snapshot.codeSet() ? "Byt säkerhetskod" : "Välj säkerhetskod", false, this::codeScreen);
+                    if (snapshot.codeSet() && snapshot.codeAttempts()<5)
+                        label(snapshot.codeAttempts()+" försök kvar innan koden spärras.",15);
+                }
                 if (snapshot.codeLocked()) label(refusal("PIN_LOCKED",0),15);
                 if (snapshot.hasMeetingPortrait())
                     action("Radera originalbilden för id-kontroller på plats",false,() -> {
@@ -402,6 +429,7 @@ public final class Main extends Page {
                         child=true;
                         page("Spärrkod","Spara koden på en säker plats utanför telefonen. Med koden kan du spärra ditt ID om du förlorar telefonen.");
                         label(snapshot.revocationCode(),17).setTypeface(Typeface.MONOSPACE);
+                        revocationLink();
                         action("Tillbaka",false,this::home);
                     });
                 }
@@ -420,6 +448,7 @@ public final class Main extends Page {
                 action("Ta bort nyckeln",true,this::forget);
                 action("Avbryt",false,this::home);
             });
+        if (Api.configured()) action("Jag har förlorat min telefon",false,this::recovery);
         action("Färg och mönster",false,this::appearance);
         action("Så fungerar Tjipp",false,this::guide);
         action("Kontrollera telefonen",false,() -> {
@@ -432,13 +461,43 @@ public final class Main extends Page {
         label("Version "+BuildConfig.VERSION_NAME+"\nÖppen källkod · EUPL-1.2\ngithub.com/Jtensetti/tjipp\nJMRTD och SCUBA (LGPL), Bouncy Castle (MIT), ZXing (Apache 2.0).",15);
     }
 
+    private void revocationLink() {
+        if (BuildConfig.REVOCATION_URL.isEmpty()) return;
+        // Never put the holder's revocation code or credential in the browser intent.
+        action("Öppna spärrsidan",false,() -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(BuildConfig.REVOCATION_URL))
+                    .addCategory(Intent.CATEGORY_BROWSABLE));
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                label("Öppna spärrsidan i en webbläsare på en annan enhet.",17);
+                label(BuildConfig.REVOCATION_URL,15);
+            }
+        });
+    }
+
+    private void recovery() {
+        child=true;
+        page("Förlorad telefon","");
+        label("Spärra först",20);
+        label("Har du sparat din spärrkod kan du använda spärrsidan från en annan telefon eller dator. Om du saknar koden eller inte fått en bekräftelse, kontakta den ansvariga i ditt registreringskvitto. Att radera appen spärrar inte ditt ID.",17);
+        revocationLink();
+        label("Ny telefon",20);
+        label("Installera Tjipp och registrera dig på nytt med pass eller nationellt id-kort. Nyckeln kan inte flyttas mellan telefoner eller återställas från en säkerhetskopia.",17);
+        action("Tillbaka",false,this::home);
+    }
+
     private void guide() {
         child=true;
         page("Så fungerar Tjipp","");
         label("Registrera ditt ID",20);
-        label("Använd svenskt pass eller nationellt id-kort från Polisen. Välj automatisk ansiktsanalys eller manuell granskning. Läs chipet två gånger med NFC och ta tre bilder.",17);
+        label("Skanna passets fotosida eller id-kortets baksida. Du kan också fylla i uppgifterna själv. Läs chipet två gånger med NFC och ta tre bilder. Du väljer om bilderna ska jämföras automatiskt eller av en handläggare.",17);
+        label("När kontrollerna har godkänts blir ditt ID aktivt. Det gäller till och med handlingens sista giltighetsdag om du inte spärrar det tidigare. Du ser datumet i Mitt ID.",17);
         label("Legitimera eller skriv under",20);
         label("Starta själv ärendet hos tjänsten. Skanna QR-koden eller öppna länken. Kontrollera mottagaren och de sex siffrorna. Läs hela texten innan du godkänner med biometri.",17);
+        label("ID på plats",20);
+        label("Om du valt att spara passets originalbild kan du vända kortet under Mitt ID. Låt kontrollanten skanna din kod. Kontrollera mottagaren och jämför koden på båda skärmarna innan du delar bilden.",17);
+        label("Om du blir avbruten",20);
+        label("Lås upp Tjipp för att uppdatera statusen. Om du redan godkänt, kontrollera Aktivitet innan du börjar om. Om QR-koden har gått ut startar du en ny inloggning hos tjänsten.",17);
         label("Förlorad telefon",20);
         label("Spara spärrkoden utanför telefonen. Du kan spärra ditt ID under Inställningar. Spärren är permanent. Att radera appen spärrar inte ditt ID.",17);
         action("Klart",true,this::home);
@@ -589,11 +648,16 @@ public final class Main extends Page {
     // Operations
 
     private <T> void async(Callable<T> task, Next<T> next) {
+        // Each operation owns a fresh key handle. Ignore a late reply from a cancelled read.
+        HolderKey owner = key;
         work.execute(() -> {
             try {
                 T value = task.call();
-                runOnUiThread(() -> { try { next.accept(value); } catch (Exception failure) { failed(failure); } });
-            } catch (Exception failure) { runOnUiThread(() -> failed(failure)); }
+                runOnUiThread(() -> {
+                    if (owner!=key) return;
+                    try { next.accept(value); } catch (Exception failure) { failed(failure); }
+                });
+            } catch (Exception failure) { runOnUiThread(() -> { if (owner==key) failed(failure); }); }
         });
     }
 
@@ -620,6 +684,7 @@ public final class Main extends Page {
             return;
         }
         Api api = new Api(pairing());
+        activeApi = api;
         obscured = false;
         busy = true; action = name; message = null; codeMessage = null;
         key = new HolderKey(this);
@@ -671,6 +736,7 @@ public final class Main extends Page {
 
     private void finishOperation() {
         busy = false;
+        activeApi = null;
         if (key != null) key.close();
         key = null;
     }
@@ -749,6 +815,7 @@ public final class Main extends Page {
 
     private static String title(String state) {
         return switch (state) {
+            case "EARLIER_REGISTRATION" -> "Tidigare registrering";
             case "PENDING_REVIEW" -> "Inväntar granskning";
             case "ACTIVE" -> "Aktivt";
             case "REVOKED" -> "Spärrat";
@@ -758,7 +825,8 @@ public final class Main extends Page {
 
     private static String guidance(String state) {
         return switch (state) {
-            case "PENDING_REVIEW" -> "Ditt ärende väntar på manuell granskning. Du kan avbryta det under Inställningar → Dina samtycken.";
+            case "EARLIER_REGISTRATION" -> "Den här registreringen är inte aktiv. Spärra den under Inställningar och ta bort nyckeln för att registrera ett nytt ID.";
+            case "PENDING_REVIEW" -> "Din ansökan väntar på manuell granskning. Välj Hämta ID-status under Inställningar för att följa ärendet. Där kan du också avbryta det under Dina samtycken.";
             case "ACTIVE" -> "Starta själv ärendet hos tjänsten och välj Skanna QR-kod.";
             case "REVOKED" -> "Ditt ID är spärrat och kan inte användas. Ta bort den spärrade nyckeln under Inställningar.";
             default -> "Ditt ID har gått ut. Spärra det under Inställningar och registrera ett nytt.";

@@ -1,4 +1,4 @@
-# Tjipp till App Store och Google Play
+# Tjipp till App Store, Google Play, F-Droid och Obtainium
 
 Kör kommandona från en ren arbetskopia av den granskade källrevisionen. Skripten laddar inte upp filer och ändrar inga butikskonton. Spara byggloggar, kontrollsummor, källrevision och utgåvor hos den som ansvarar för lanseringen. Katalogen `.local/mobile/` ignoreras av Git. Använd en separat arbetskopia för att bygga om samma versionsnummer.
 
@@ -48,6 +48,19 @@ Signeringen kräver lokala nycklar och läser om kontrollsummorna. Efter signatu
 - `tjipp-1.0.0.apk` är den signerade utgåvan för GitHub Releases, Obtainium och F-Droids reproducerbara bygge. Följ projektets [Android-anvisning](../../android/README.md) för tagg och F-Droid-metadata. Publicera den signerade APK:n som enda APK i utgåvan.
 - [Serverns Android-policy](../../docs/drift/utfardande.md) stöder två distributionscertifikat. Ange direktdistributionens certifikat i `signingSha256`. Om Google Play använder ett annat certifikat, ange det i `playSigningSha256`. Utelämna det andra fältet när båda är lika. Uppladdningscertifikatet hör inte hemma i serverpolicyn.
 - Prova registrering i varje kanal. Två godkända certifikat i servern ändrar inte Androids krav på kompatibla signaturer vid installation över en tidigare utgåva.
+
+### F-Droid och Obtainium
+
+Kör efter lokal signering i en ren arbetskopia på den granskade taggen `android-v1.0.0`. Ange SHA-256 för direktdistributionens **certifikat**. Skriptet kontrollerar att taggen pekar på aktuell revision, jämför kontrollsummorna för båda paketen och verifierar APK:ns version, inställningar och signatur. Det skriver två filer under `.local/mobile/android-1.0.0-124/channels/`.
+
+```sh
+python3 deployment/mobile/channels.py --apk-sha256 "$APK_CERT_SHA256"
+```
+
+Publicera den verifierade APK:n i GitHub-utgåvan med rubriken `Tjipp för Android 1.0.0` när driften och enhetsproven är klara. Kontrollera att den publika taggen har rätt revision och att den hämtade filens SHA-256 stämmer med `signed/SHA256SUMS`.
+
+- **Obtainium** hämtar uppdateringar från GitHub Releases. Lägg länken i `obtainium.txt` på nedladdningssidan. [Importlänken](https://wiki.obtainium.imranr.dev/deep_links/) innehåller paketnamn, certifikatets SHA-256 och filter för stabila utgåvor och rätt APK. Kontrollera på telefonen att importen visar rätt källa och certifikat.
+- **F-Droid** bygger från källkod. Kopiera `metadata/se.folkidentitet.tjipp.yml` till motsvarande sökväg i en förgrening av [fdroiddata](https://gitlab.com/fdroid/fdroiddata). Följ [F-Droids anvisningar](https://f-droid.org/en/docs/Submitting_to_F-Droid_Quick_Start_Guide/) för `fdroid rewritemeta`, `fdroid lint`, byggprov och en merge request. Kontrollera att F-Droid kan återskapa utgåvan från den publika källkoden och verifiera signaturen innan du länkar till appen där.
 
 ## Slutkontroll
 

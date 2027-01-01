@@ -181,3 +181,35 @@ till och med id-handlingens sista giltighetsdag om du inte spärrar
 det tidigare. Välj ”Spärra mitt ID” i Inställningar om du vill
 sluta använda det. Om du har förlorat telefonen, använd kontaktvägen
 som står i registreringsinformationen.
+
+## Publika sidor för apparna
+
+Bygg butikernas länkmål med samma aktuella informationsfil som
+verifieraren. Ange en publik kontakt som hanterar support, spärrärenden och
+begäran om radering. Kontrollera att villkoren, uppgifterna om mottagare
+och lagringstiderna för olika sorters uppgifter stämmer med driften.
+
+```sh
+python3 deployment/mobile/store_pages.py "$ENROLLMENT_POLICY_FILE" .local/butik-001
+python3 -m unittest discover -s deployment/mobile -p 'test_store_pages.py' -v
+```
+
+Skriptet skriver till en ny katalog och visar kontrollsumman för det
+offentliga meddelandet. Det gör inga nätanrop. Jämför summan med
+`digest` från `/native/notice`. Samma värde finns i HTML-fältet
+`tjipp-notice-sha256`. Kontrollera de fyra sidorna i mobil och dator,
+att supporten kan ta emot ärenden och att den fristående spärrsidan
+är nåbar. Publicera bara de fyra HTML-filerna på samma sökväg i den
+svenska webbmiljön. Policyfilen och den interna beslutsreferensen ska
+stanna hos driftorganisationen.
+
+| Fil | Användning |
+|---|---|
+| `support.html` | Hjälp, förlorad telefon och kontakt för App Store och Google Play |
+| `integritet.html` | Integritetspolicy inklusive bildval och återkallelse |
+| `villkor.html` | Villkor för registrering |
+| `radering.html` | Begäran om radering utan tillgång till appen |
+
+Kontrollera att alla adresser fungerar över HTTPS utan inloggning
+innan de läggs in i butikerna. Vid policybyte behöver även sidorna
+bytas. De är statiska och upphör inte att visas när policyn löper ut.

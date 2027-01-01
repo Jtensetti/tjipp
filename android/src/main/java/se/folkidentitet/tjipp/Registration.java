@@ -23,6 +23,15 @@ import static se.folkidentitet.tjipp.Enrollment.b64;
 import static se.folkidentitet.tjipp.Api.Route.*;
 
 public final class Registration extends Page {
+    static String captureFailure(boolean manual, JSONObject result) {
+        if (manual) return "Bilderna kunde inte skickas till granskaren.";
+        String message = "Ansiktskontrollen kunde inte bekräfta din identitet. Följ anvisningarna i jämnt ljus med bara dig i bilden.";
+        if (!(result.opt("attemptsRemaining") instanceof Integer left) || left < 0 || left > 5)
+            return message;
+        if (left == 0) return Main.refusal("ATTEMPT_LIMIT", 0);
+        return message + " Du har " + left + " försök kvar just nu.";
+    }
+
     static final String RECEIPTS="receipts", INFORMATION="information";
     private static final int CAMERA_REQUEST=12;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -113,7 +122,7 @@ public final class Registration extends Page {
             if (current!=this) return;
             clear();
             page("Försöket avbröts",message);
-            label("Om ett samtycke kan ha skickats finns kvittot under Inställningar → Samtycken.",17);
+            label("Om ett samtycke kan ha skickats finns kvittot under Inställningar → Dina samtycken.",17);
             action("Tillbaka",true,Registration.this::finish);
         }
         void error() { fail("Vi kunde inte slutföra steget ”"+step+"”. Kontrollera anslutningen och försök igen."); }
@@ -142,6 +151,10 @@ public final class Registration extends Page {
                         if (current!=this && value instanceof byte[] data) Arrays.fill(data,(byte)0);
                         else checked(next).accept(value);
                     });
+                } catch (Api.Refused refusal) {
+                    if ("ATTEMPT_LIMIT".equals(refusal.code))
+                        runOnUiThread(()->fail(Main.refusal(refusal.code,refusal.remaining)));
+                    else runOnUiThread(this::error);
                 } catch (Exception failure) { runOnUiThread(this::error); }
             });
         }
@@ -282,7 +295,7 @@ public final class Registration extends Page {
                 waitFor("Läser chipet",card ? "Lägg kortet på ett bord och håll telefonens baksida stilla mot kortet."
                     : "Håll telefonens baksida stilla mot passet tills du får nästa instruktion.");
                 boolean savePortrait = share != null && share.isChecked();
-                async(()->flow.document(reader.read(type,n,b,e), savePortrait),payload->proveDocument(type,payload));
+                async(()->flow.document(reader.read(type,n,b,e), savePortrait,e),payload->proveDocument(type,payload));
             });
             action("Byt id-handling",false,()->{
                 number.setText(""); birth.setText(""); expiry.setText("");
@@ -337,7 +350,7 @@ public final class Registration extends Page {
                     waitFor("Kontrollerar uppgifterna","Vänta på serverns svar.");
                     async(()->api.post(FINISH,request),result->{
                         if (Boolean.FALSE.equals(result.opt("checksPassed"))) {
-                            fail(manual ? "Bilderna kunde inte skickas till granskaren." : "Ansiktskontrollen kunde inte bekräfta din identitet. Försök igen i jämnt ljus med bara dig i bilden.");
+                            fail(captureFailure(manual,result));
                             return;
                         }
                         boolean active = flow.finish(result);
@@ -345,8 +358,9 @@ public final class Registration extends Page {
                                 .putString("origin",Api.ORIGIN).remove("revoked").remove("revocation").commit())
                             throw new IllegalStateException();
                         clear();
-                        if (active) page("Ditt ID är aktivt", "Du kan nu legitimera dig med Tjipp.");
-                        else page("Inväntar granskning", "Du får ditt ID när granskningen har godkänts. Du kan följa ärendet under Mitt ID.");
+                        if (active) page("Ditt ID är aktivt", "Du kan nu legitimera dig med Tjipp. Ditt ID gäller till och med "
+                            + WalletCard.validThrough(result.getJSONObject("credential").getLong("expiresAt")) + ".");
+                        else page("Inväntar granskning", "En handläggare jämför dina tre bilder med fotot i chipet. Välj Hämta ID-status under Inställningar för att följa ärendet.");
                         action("Till mitt ID",true,Registration.this::finish);
                     });
                 }));

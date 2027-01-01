@@ -17,6 +17,14 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk={28,35})
 public class RegistrationTest {
+    @Test public void onlyAutomaticChecksShowTheVerifiedAttemptCount() throws Exception {
+        var result=new org.json.JSONObject().put("attemptsRemaining",2);
+        assertTrue(Registration.captureFailure(false,result).contains("2 försök kvar"));
+        assertFalse(Registration.captureFailure(true,result).contains("försök kvar"));
+        assertFalse(Registration.captureFailure(false,result.put("attemptsRemaining","5")).contains("försök kvar"));
+        assertEquals(Main.refusal("ATTEMPT_LIMIT",0), Registration.captureFailure(false,result.put("attemptsRemaining",0)));
+    }
+
     private static EditText code(View view) {
         if (view instanceof EditText edit) return edit;
         if (view instanceof ViewGroup group) {

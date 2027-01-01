@@ -1,6 +1,9 @@
 package se.folkidentitet.tjipp;
 
 import java.io.ByteArrayOutputStream;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -163,7 +166,7 @@ final class Holder {
 
         Snapshot result(JSONObject response, long now) throws Exception {
             require(sent);
-            Snapshot value = snapshot(response, credential, now, action, previous);
+            Snapshot value = walletSnapshot(response, credential, now, action, previous, Api.publicService());
             if (action.equals("revoke")) require(value.revoked());
             return value;
         }
@@ -195,6 +198,27 @@ final class Holder {
         return snapshot(value, credential, now, "snapshot", null);
     }
 
+    // Older registrations remain available for status, portrait deletion and revocation.
+    // Keep them distinct from applications that are actually waiting for a reviewer.
+    static Snapshot walletSnapshot(JSONObject value, String credential, long now, String action,
+                                   Meeting previous, boolean publicService) throws Exception {
+        Snapshot raw = snapshot(value, credential, now, action, previous);
+        if (!publicService || raw.issued()) return raw;
+        require("snapshot".equals(action) || "revoke".equals(action) || "meeting-delete".equals(action));
+        if ("PRODUCTION".equals(value.get("environment")) || raw.revoked() || "EXPIRED".equals(raw.state()))
+            return raw;
+        return new Snapshot("EARLIER_REGISTRATION", 0, null, Collections.emptyList(), raw.events(),
+            raw.revocationCode(), false, false, 0, raw.hasMeetingPortrait(), null, false);
+    }
+
+    // The exclusive expiry is midnight in Sweden, including across daylight saving changes.
+    static LocalDate lastDocumentDay(long endExclusive) {
+        require(endExclusive > 0 && endExclusive <= 253402300799L);
+        var end = Instant.ofEpochSecond(endExclusive).atZone(ZoneId.of("Europe/Stockholm"));
+        require(end.toLocalTime().toSecondOfDay() == 0);
+        return end.toLocalDate().minusDays(1);
+    }
+
     static long timestamp(JSONObject value, String field) throws Exception {
         Object raw = value.get(field);
         require(raw instanceof Long || raw instanceof Integer);
@@ -220,7 +244,13 @@ final class Holder {
         require(STATES.contains(state) && !(issued && state.equals("PENDING_REVIEW")));
         if (production && state.equals("ACTIVE")) require(issued);
         long expires = value.isNull("expiresAt") ? 0 : timestamp(value, "expiresAt");
-        if (state.equals("ACTIVE")) require(expires > now);
+        if (state.equals("ACTIVE")) {
+            require(expires > now);
+            if (production) {
+                require(expires > timestamp(value, "createdAt"));
+                lastDocumentDay(expires);
+            }
+        }
         JSONArray rawRequests = value.getJSONArray("requests"), rawEvents = value.getJSONArray("events");
         require(rawRequests.length() <= 5 && rawEvents.length() <= 50
             && (state.equals("ACTIVE") || rawRequests.length() == 0));

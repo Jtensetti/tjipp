@@ -12,6 +12,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -78,7 +79,52 @@ public class WalletUiTest {
     }
 
     @Test public void swedishDocumentDaySurvivesSummerAndWinter() {
-        assertEquals("2030-05-16",WalletCard.validThrough(Instant.parse("2030-05-16T22:00:00Z").getEpochSecond()));
-        assertEquals("2030-12-31",WalletCard.validThrough(Instant.parse("2030-12-31T23:00:00Z").getEpochSecond()));
+        assertEquals("16 maj 2030",WalletCard.validThrough(Instant.parse("2030-05-16T22:00:00Z").getEpochSecond()));
+        assertEquals("31 december 2030",WalletCard.validThrough(Instant.parse("2030-12-31T23:00:00Z").getEpochSecond()));
+        assertEquals("29 mars 2026",WalletCard.validThrough(Instant.parse("2026-03-29T22:00:00Z").getEpochSecond()));
+        assertEquals("25 oktober 2026",WalletCard.validThrough(Instant.parse("2026-10-25T23:00:00Z").getEpochSecond()));
+    }
+
+    @Test public void newPhoneHasRecoveryWithoutSharingARevocationCodeWithTheBrowser() {
+        if (!Api.publicService() || BuildConfig.REVOCATION_URL.isEmpty()) return;
+        try (var ctl=Robolectric.buildActivity(Main.class).setup()) {
+            Main main=ctl.get();
+            find(main.frame,"Inställningar").performClick();
+            find(main.frame,"Jag har förlorat min telefon").performClick();
+            assertNotNull(find(main.frame,"Ny telefon"));
+            find(main.frame,"Öppna spärrsidan").performClick();
+            var launched=org.robolectric.Shadows.shadowOf(main).getNextStartedActivity();
+            assertEquals(android.content.Intent.ACTION_VIEW,launched.getAction());
+            assertEquals(BuildConfig.REVOCATION_URL,launched.getDataString());
+            assertNull(launched.getExtras());
+        }
+    }
+
+    @Test public void scannerLivesUnderLegitimeraAndRefreshUnderSettings() {
+        if (!Api.configured()) return;
+        try (var ctl=Robolectric.buildActivity(Main.class).setup()) {
+            Main main=ctl.get();
+            Page.saved(main).edit().putString("credential","a".repeat(64)).putString("pairing","b".repeat(43)).apply();
+            var active=new Holder.Snapshot("ACTIVE",Instant.parse("2099-12-31T23:00:00Z").getEpochSecond(),
+                null,java.util.List.of(),java.util.List.of(),null,true,false,4,true,null,true);
+            ReflectionHelpers.setField(main,"snapshot",active);
+            ReflectionHelpers.callInstanceMethod(main,"home");
+            assertNotNull(find(main.frame,"Giltigt till och med 31 december 2099"));
+            assertNull(find(main.frame,"Låst"));
+            assertNotNull(find(main.frame,"Vänd kortet för id-kontroll på plats"));
+            assertNull(find(main.frame,"Skanna QR-kod"));
+            assertNull(find(main.frame,"Hämta ID-status"));
+            assertNull(find(main.frame,"Så fungerar Tjipp"));
+            find(main.frame,"Legitimera").performClick();
+            assertNotNull(find(main.frame,"Skanna QR-kod"));
+            find(main.frame,"Aktivitet").performClick();
+            assertNotNull(find(main.frame,"Hämta senaste aktivitet"));
+            find(main.frame,"Inställningar").performClick();
+            assertNotNull(find(main.frame,"4 försök kvar innan koden spärras."));
+            find(main.frame,"Hämta ID-status").performClick();
+            find(main.frame,"Avbryt hämtningen").performClick();
+            assertNotNull(find(main.frame,"Hämta ID-status"));
+            assertNotNull(find(main.frame,"Hämtningen avbröts. Ingen ny status har hämtats."));
+        }
     }
 }

@@ -1,6 +1,7 @@
 package se.folkidentitet.tjipp;
 
 import java.nio.charset.StandardCharsets;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -10,7 +11,7 @@ final class Enrollment {
     private enum Stage { NEW, PROOF, CHOICE, DOCUMENT, RELAY, CAPTURE, FAILED, FINISHED }
     private boolean manual;
     private Stage stage = Stage.NEW;
-    private String id, nonce, chipToken, publicKey, credentialId;
+    private String id, nonce, chipToken, publicKey, credentialId, documentExpiry;
     private final Set<String> seen = new HashSet<>();
 
     static String b64(byte[] value) { return Base64.getEncoder().encodeToString(value); }
@@ -77,9 +78,9 @@ final class Enrollment {
         stage = Stage.DOCUMENT;
     }
 
-    byte[] document(JSONObject data) throws Exception { return document(data, false); }
+    byte[] document(JSONObject data) throws Exception { return document(data, false, null); }
 
-    byte[] document(JSONObject data, boolean sharePortrait) throws Exception {
+    byte[] document(JSONObject data, boolean sharePortrait, String expiry) throws Exception {
         require(stage == Stage.DOCUMENT);
         JSONObject body = new JSONObject().put("id",id).put("nonce",nonce).put("devicePublicKey",publicKey);
         require(!sharePortrait || !manual);
@@ -91,6 +92,8 @@ final class Enrollment {
         }
         byte[] payload = bytes(body);
         require(payload.length <= 3_000_000);
+        // The reader has matched this MRZ date with DG1. Keep it local to this attempt.
+        documentExpiry = expiry;
         return payload;
     }
 
@@ -153,7 +156,10 @@ final class Enrollment {
         JSONObject credential = response.getJSONObject("credential");
         require(credentialId.equals(credential.get("id")));
         if (active) {
-            require("ACTIVE".equals(credential.get("state")) && Holder.timestamp(credential, "expiresAt") > now);
+            long end = Holder.timestamp(credential, "expiresAt");
+            require("ACTIVE".equals(credential.get("state")) && end > now);
+            require(Holder.lastDocumentDay(end).format(DateTimeFormatter.ofPattern("yyMMdd", Locale.ROOT))
+                .equals(documentExpiry));
         } else {
             require("PENDING_REVIEW".equals(credential.get("state")));
         }

@@ -9,6 +9,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.*;
 
 public class EnrollmentTest {
+    private static final long END = java.time.Instant.parse("2030-05-16T22:00:00Z").getEpochSecond();
     private static final String SESSION="s".repeat(43), RECEIPT="b".repeat(64);
     private static final byte[] KEY={8,7,6};
     private final Enrollment flow=new Enrollment();
@@ -45,7 +46,7 @@ public class EnrollmentTest {
         for (String field:new String[]{"dg1","dg2","dg14","sod"}) files.put(field,"YQ==");
         // The signed DG1, never a client-provided type, determines what the server verifies.
         files.put("documentType","SWEDISH_NATIONAL_ID");
-        JSONObject document=flow.signed(flow.document(files),new byte[]{6});
+        JSONObject document=flow.signed(flow.document(files,false,"300516"),new byte[]{6});
         assertFalse(document.has("deviceProof"));
         JSONObject body=new JSONObject(new String(Base64.getDecoder().decode(document.getString("payload")),UTF_8));
         assertFalse(body.has("documentType"));
@@ -108,15 +109,29 @@ public class EnrollmentTest {
     }
     @Test public void productionRequiresMatchingActiveUnexpiredCredential() throws Exception {
         JSONObject active=result().put("issuanceEnabled",true);
-        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",1000);
-        assertTrue(flow.finish(active,true,999));
+        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",END);
+        assertTrue(flow.finish(active,true,END-1));
         assertEquals(KeyFormat.id(KEY),flow.credential());
     }
 
     @Test public void expiredApprovalDoesNotSaveAKey() throws Exception {
         JSONObject active=result().put("issuanceEnabled",true);
-        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",1000);
-        assertThrows(IllegalArgumentException.class,()->flow.finish(active,true,1000));
+        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",END);
+        assertThrows(IllegalArgumentException.class,()->flow.finish(active,true,END));
+        assertThrows(IllegalArgumentException.class,flow::credential);
+    }
+
+    @Test public void activeResponseMustMatchTheDateReadFromTheChip() throws Exception {
+        JSONObject active=result().put("issuanceEnabled",true);
+        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",END + 86400);
+        assertThrows(IllegalArgumentException.class,()->flow.finish(active,true,END-1));
+        assertThrows(IllegalArgumentException.class,flow::credential);
+    }
+
+    @Test public void activeResponseMustEndAtMidnightInSweden() throws Exception {
+        JSONObject active=result().put("issuanceEnabled",true);
+        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",END-1);
+        assertThrows(IllegalArgumentException.class,()->flow.finish(active,true,END-2));
         assertThrows(IllegalArgumentException.class,flow::credential);
     }
 

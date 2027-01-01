@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Validate release metadata, app configuration and store pages
+        run: python3 -m unittest discover -s ../deployment/mobile -v
       - name: Build and verify production APK and Android App Bundle
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"

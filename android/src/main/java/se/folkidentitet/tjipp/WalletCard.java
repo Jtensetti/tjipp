@@ -6,8 +6,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.widget.*;
-import java.time.Instant;
-import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 // This page-bound component is never inflated from XML.
@@ -16,7 +15,8 @@ final class WalletCard extends LinearLayout {
     private final Page page;
 
     static String validThrough(long endExclusive) {
-        return Instant.ofEpochSecond(endExclusive - 1).atZone(ZoneId.of("Europe/Stockholm")).toLocalDate().toString();
+        return Holder.lastDocumentDay(endExclusive).format(
+            DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("sv-SE")));
     }
 
     WalletCard(Page host, String status, Holder.Snapshot snapshot, String id, CardName name) {
@@ -58,17 +58,19 @@ final class WalletCard extends LinearLayout {
         info.setOrientation(VERTICAL);
         info.setPadding(stack?0:dp(16),stack?dp(12):0,0,0);
         person.addView(info,stack ? new LayoutParams(-1,-2) : new LayoutParams(0,-2,1));
-        TextView title = text(name != null ? name.front() : id == null ? "Inget ID registrerat" : "Låst",21);
+        TextView title = text(name != null ? name.front() : id == null ? "Inget ID registrerat"
+            : snapshot == null ? "Låst" : "Mitt ID",21);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         info.addView(title);
-        if (identity == null) {
+        if (snapshot == null) {
             info.addView(text(id == null ? "Pass eller nationellt id-kort" : "Lås upp för att se ditt ID",13));
-        } else {
+        } else if (identity != null) {
             if (identity.portrait() == null) info.addView(text("Registrerat med nationellt id-kort",13));
             info.addView(text("Födelsedatum · "+identity.birthDateMrz(),13));
-            if (identity.number() != null) info.addView(text("Identitetsnummer · "+identity.number(),13));
-            if (snapshot.expiresAt() > 0) info.addView(text("Giltigt till · "+validThrough(snapshot.expiresAt()),13));
+            if (identity.number() != null) info.addView(text("Identitetsnummer från chipet · "+identity.number(),13));
         }
+        if (snapshot != null && snapshot.issued() && snapshot.active())
+            info.addView(text("Giltigt till och med "+validThrough(snapshot.expiresAt()),13));
         LinearLayout footer = row();
         TextView bound = text("ENHETSBUNDET",10);
         bound.setLetterSpacing(.15f);

@@ -77,13 +77,18 @@ Publicera alltid en reservnyckel i appen innan servern byter nyckel.
 appens signeringsnyckel. Använd appens verkliga signeringscertifikat när du
 konfigurerar serverns attestering för enheter som installerar via Play.
 
-**Obtainium:** lägg till `https://github.com/Jtensetti/tjipp` och filtrera på
-taggar som börjar med `android-v`. Android vägrar uppdateringar med annan nyckel.
+**Obtainium och F-Droid** kan använda samma signerade APK. Efter signering med
+`deployment/mobile/android.py` skapar [distributionsguidens skript](../deployment/mobile/README.md#f-droid-och-obtainium)
+en importlänk för Obtainium och metadata för F-Droid.
+Vid manuell konfiguration i Obtainium använder du `https://github.com/Jtensetti/tjipp`.
+Filtrera på rubriker som börjar med `Tjipp för Android ` och kontrollera certifikatets
+SHA-256. Obtainium använder bara taggen som rubrik när utgåvan saknar titel.
 
-**F-Droid:** `python3 fdroid.py tjipp-X.Y.Z.apk --fingerprint <SHA-256> --commit
-<taggens commit>` skriver `metadata/se.folkidentitet.tjipp.yml`. Lägg den i en
-merge request till [fdroiddata](https://gitlab.com/fdroid/fdroiddata). F-Droid
-bygger från källkoden och publicerar vår signerade APK om bygget är identiskt.
+Om du har signerat separat med `release.sh` kan du skapa F-Droids metadata
+genom att spara utdata från `python3 fdroid.py tjipp-X.Y.Z.apk --fingerprint
+<SHA-256> --commit <taggens commit>` i `metadata/se.folkidentitet.tjipp.yml`.
+Lämna en merge request till [fdroiddata](https://gitlab.com/fdroid/fdroiddata)
+för granskning och kontroll av reproducerbarheten.
 
 ## Kontroller i CI
 
