@@ -7,7 +7,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -65,7 +65,7 @@ jobs:
           phones = [d for d in inventory['devices'].get(runtime['identifier'], [])
                     if d['isAvailable'] and d['name'].startswith('iPhone ')]
           if phones:
-              print(max(phones, key=lambda d: (d['name'].endswith(' Pro'), d['name']))['udid'])
+              print(max(phones, key=lambda d: (d['name'] == 'iPhone 16 Pro', d['name'].endswith(' Pro'), d['name']))['udid'])
           else:
               subprocess.run(['xcrun', 'simctl', 'create', 'Tjipp CI iPhone',
                               'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro',
@@ -88,8 +88,10 @@ jobs:
           xcrun simctl launch "$SIMULATOR_ID" se.openid.PassportCapture --capture-guide-preview
           sleep 3
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/ios-evidence/openID-capture-guide.png"
-      - name: Capture Swedish App Store screens on a clean large iPhone
+      - name: Export Swedish App Store screens for medium and large iPhones
         run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ios-evidence/Tests.xcresult" --output-path "$RUNNER_TEMP/medium-shots"
+          python3 ios/scripts/store_shots.py "$RUNNER_TEMP/medium-shots" "$RUNNER_TEMP/ios-evidence/sv-SE" medium
           xcrun simctl shutdown "$SIMULATOR_ID"
           phone=$(xcrun simctl create "Tjipp Store" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$STORE_RUNTIME")
           trap 'xcrun simctl shutdown "$phone" || true; xcrun simctl delete "$phone"' EXIT
@@ -102,29 +104,7 @@ jobs:
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/store.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/store.xcresult" --output-path "$RUNNER_TEMP/store-shots"
-          python3 - <<'PY'
-          import json, os, struct, shutil
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"])
-          shots = root / "store-shots"
-          output = root / "ios-evidence" / "sv-SE"
-          output.mkdir()
-          names = {"01-Mitt-ID", "02-Legitimera", "03-Utseende"}
-          for test in json.loads((shots / "manifest.json").read_text()):
-              for attachment in test["attachments"]:
-                  for name in sorted(names):
-                      if not attachment["suggestedHumanReadableName"].startswith("Tjipp-Store-" + name):
-                          continue
-                      source = shots / Path(attachment["exportedFileName"]).name
-                      header = source.read_bytes()[:26]
-                      if not header.startswith(b'\x89PNG\r\n\x1a\n') or struct.unpack(">II", header[16:24]) != (1320,2868):
-                          raise SystemExit("Unexpected screenshot format or dimensions")
-                      shutil.copyfile(source, output / (name + ".png"))
-                      names.remove(name)
-                      break
-          if names:
-              raise SystemExit("Missing store screenshots: " + ", ".join(sorted(names)))
-          PY
+          python3 ios/scripts/store_shots.py "$RUNNER_TEMP/store-shots" "$RUNNER_TEMP/ios-evidence/sv-SE" large
       - name: Save simulator screenshot and test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2, MIT
