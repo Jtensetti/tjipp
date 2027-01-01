@@ -62,6 +62,8 @@ def unseal(vault, ident, version, sealed):
     if not 0 < len(sealed) <= 5000000: raise ValueError('review size')
     context = 'review-v1:' + version
     header, parts = json.loads(sealed)
+    if not isinstance(parts, list) or not 4 <= len(parts) <= 4 * ((500000 + CHUNK - 1) // CHUNK):
+        raise ValueError('review parts')
     metadata = vault.crypt('open', ident, context, header)
     nonce = metadata['nonce']
     images, index = {}, 0
@@ -69,6 +71,7 @@ def unseal(vault, ident, version, sealed):
         if not 0 < size <= 500000 or label in images: raise ValueError('review format')
         image = bytearray()
         for start in range(0, size, CHUNK):
+            if index >= len(parts): raise ValueError('incomplete review')
             part = vault.crypt('open', ident, f'{context}:{nonce}:{index}', parts[index])
             image.extend(base64.b64decode(part['image'], validate=True))
             index += 1

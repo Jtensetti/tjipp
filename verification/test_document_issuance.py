@@ -97,6 +97,23 @@ class IssuanceTests(unittest.TestCase):
         self.assert_empty()
         with self.assertRaises(ValueError): self.wallet.decide_review(ident,'REFERENCE-123',approve=True)
 
+    def test_multipart_review_pictures_keep_their_order_and_are_bound_to_the_case(self):
+        import json
+        ident = self.enroll(True)['credential']['id']
+        with self.wallet.transaction() as db:
+            version = manual_review.require_pending(db,ident,self.now)['version']
+        images = [(label, label.encode() * 11000) for label in ('document','right','front','left')]
+        vault = self.wallet.vault
+        sealed = manual_review.seal(vault,ident,version,images)
+        self.assertEqual(dict(images), manual_review.unseal(vault,ident,version,sealed))
+        header, parts = json.loads(sealed)
+        self.assertGreater(len(parts),len(images))
+        for bad in (parts[:-1], list(reversed(parts)), parts + [parts[0]]):
+            with self.assertRaises(ValueError):
+                manual_review.unseal(vault,ident,version,json.dumps([header,bad]))
+        with self.assertRaises(ValueError):
+            manual_review.unseal(vault,ident,'0'*64,sealed)
+
     def test_operator_can_close_without_deciding_then_approve(self):
         import review_cli
         ident = self.enroll(True)['credential']['id']
