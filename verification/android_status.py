@@ -81,11 +81,14 @@ def main():
     parser.add_argument('policy', type=Path)
     parser.add_argument('--roots', type=Path, help='init: PEM with Google attestation roots')
     parser.add_argument('--signing-sha256', help='init: release certificate SHA-256')
+    parser.add_argument('--play-signing-sha256', help='init: optional Google Play app signing certificate, not upload key')
     parser.add_argument('--min-version', type=int, default=1)
     args = parser.parse_args()
     if args.command == 'init':
         if args.policy.exists() or not args.roots or not args.signing_sha256: raise ValueError('init arguments')
         start = initial(args.roots.read_bytes(), args.signing_sha256, args.min_version)
+        if args.play_signing_sha256:
+            start['playSigningSha256'] = args.play_signing_sha256.replace(':', '').lower()
         refresh(args.policy, download(), time.time(), start)
     else:
         refresh(args.policy, download(), time.time())

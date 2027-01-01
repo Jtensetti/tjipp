@@ -34,7 +34,7 @@ andra roller. Policyändring som tar bort detta skydd nekar verifieringen.
 
 Bevarandet räknas från det senaste av leverans och giltighet/händelse/beslut
 i uttaget. Fristen är 1827–3650 dagar med avrundningsmarginal för mottagning.
-Registertid mer än 72 timmar framåt kräver granskning. Policyn nekar kortare
+Registertid mer än 72 timmar framåt kräver granskning med undantaget för dokumentgiltighet nedan. Policyn nekar kortare
 bevarande och mer än 3655 dagar per objekt. Verktyget förkortar eller
 raderar aldrig ett bevarande. COMPLIANCE-lås binder även felaktiga uttag;
 besluta dataklass och bevarande före driftsättning. Upprepade leveranser kan
@@ -108,7 +108,11 @@ användning; detta innebär ingen aktivering av AWS-lagring för betan.
 
 Aktuellt format 5 inkluderar även raderingsjournal och spärrreferenser för
 raderade ärenden. Raderingstid räknas in i bevarandegränsen. Tider mer än
-72 timmar fram i tiden stoppar exporten.
+72 timmar fram i tiden stoppar exporten med ett avgränsat undantag. För en
+aktiv eller spärrad Tjipp-legitimation med dokumentbeslut måste en längre
+giltighetstid exakt motsvara profilens verifierade slutdatum. Bevarandet
+räknas då från minst den tidpunkten. Kontrollera att även denna tid ryms
+inom objektlagrets gräns. Granskningsbilder ingår aldrig i uttaget.
 
 Kontrollerat 2026-10-24:
 [Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html),

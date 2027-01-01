@@ -27,8 +27,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class ConsentReceipt {
     final String id, origin, keyAlias, state;
     final ConsentNotice notice;
+    final boolean manual;
 
-    private ConsentReceipt(String id, String origin, String keyAlias, String state, ConsentNotice notice) {
+    private ConsentReceipt(String id, String origin, String keyAlias, String state, ConsentNotice notice, boolean manual) {
+        this.manual = manual;
         if (!id.matches("[0-9a-f]{64}") || !keyAlias.matches("[0-9a-f]{64}")
                 || !(state.equals("submitted") || state.equals("recorded") || state.equals("withdrawn")))
             throw new IllegalArgumentException();
@@ -46,8 +48,8 @@ final class ConsentReceipt {
     }
 
     static synchronized ConsentReceipt submit(Context context, String origin, String keyAlias,
-                                             ConsentNotice notice, String receiptId) throws Exception {
-        return Store.open(context, origin).submit(keyAlias, notice, receiptId);
+                                             ConsentNotice notice, String receiptId, boolean manual) throws Exception {
+        return Store.open(context, origin).submit(keyAlias, notice, receiptId, manual);
     }
 
     static synchronized List<ConsentReceipt> read(Context context, String origin) throws Exception {
@@ -111,11 +113,16 @@ final class ConsentReceipt {
         }
 
         ConsentReceipt submit(String keyAlias, ConsentNotice notice, String receiptId) throws Exception {
+            return submit(keyAlias, notice, receiptId, false);
+        }
+
+        ConsentReceipt submit(String keyAlias, ConsentNotice notice, String receiptId, boolean manual) throws Exception {
+            if (manual && !notice.manualAvailable) throw new IllegalArgumentException();
             notice.requireCurrent();
             List<ConsentReceipt> values = read();
             if (values.size() >= LIMIT) throw new IllegalStateException();
             for (ConsentReceipt value : values) if (value.id.equals(receiptId)) throw new IllegalStateException();
-            ConsentReceipt receipt = new ConsentReceipt(receiptId, origin, keyAlias, "submitted", notice);
+            ConsentReceipt receipt = new ConsentReceipt(receiptId, origin, keyAlias, "submitted", notice, manual);
             values.add(0, receipt);
             save(values);
             return receipt;
@@ -129,10 +136,10 @@ final class ConsentReceipt {
             for (int i = 0; i < values.size(); i++) {
                 ConsentReceipt existing = values.get(i);
                 if (!existing.id.equals(receipt.id)) continue;
-                if (!existing.keyAlias.equals(receipt.keyAlias) || !existing.notice.digest.equals(receipt.notice.digest)
+                if (existing.manual != receipt.manual || !existing.keyAlias.equals(receipt.keyAlias) || !existing.notice.digest.equals(receipt.notice.digest)
                         || (!withdraw && existing.state.equals("withdrawn"))) throw new IllegalStateException();
                 values.set(i, new ConsentReceipt(existing.id, origin, existing.keyAlias,
-                        withdraw ? "withdrawn" : "recorded", existing.notice));
+                        withdraw ? "withdrawn" : "recorded", existing.notice, existing.manual));
                 save(values);
                 return;
             }
@@ -155,7 +162,8 @@ final class ConsentReceipt {
             for (int i = 0; i < entries.length(); i++) {
                 JSONObject entry = entries.getJSONObject(i);
                 values.add(new ConsentReceipt(entry.getString("id"), origin, entry.getString("key"),
-                        entry.getString("state"), ConsentNotice.archived(entry.getJSONObject("notice"))));
+                        entry.getString("state"), ConsentNotice.archived(entry.getJSONObject("notice")),
+                        entry.optBoolean("manualReview", false)));
             }
             return values;
         }
@@ -164,7 +172,8 @@ final class ConsentReceipt {
             JSONArray entries = new JSONArray();
             for (ConsentReceipt receipt : values) {
                 entries.put(new JSONObject().put("id", receipt.id).put("key", receipt.keyAlias)
-                        .put("state", receipt.state).put("notice", receipt.notice.envelope()));
+                        .put("state", receipt.state).put("manualReview", receipt.manual)
+                        .put("notice", receipt.notice.envelope()));
             }
             Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
             aes.init(Cipher.ENCRYPT_MODE, key);

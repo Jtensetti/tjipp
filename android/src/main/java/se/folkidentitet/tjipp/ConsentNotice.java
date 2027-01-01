@@ -15,11 +15,17 @@ import org.json.JSONObject;
 /** The text on screen and the signed acceptance refer to the same immutable bytes. */
 final class ConsentNotice {
     final String digest;
+    final boolean meetingAvailable, manualAvailable;
     private final String encoded, display;
     private final long notBefore, notAfter;
 
     static ConsentNotice parse(JSONObject envelope) throws Exception {
-        ConsentNotice notice = archived(envelope);
+        boolean meeting = Boolean.TRUE.equals(envelope.opt("meetingPortraitAvailable"));
+        boolean manual = Boolean.TRUE.equals(envelope.opt("manualReviewAvailable"));
+        if (envelope.length() != 2 + (meeting ? 1 : 0) + (manual ? 1 : 0)
+                || !(envelope.get("digest") instanceof String digest)
+                || !(envelope.get("noticeJSON") instanceof String json)) throw new IllegalArgumentException();
+        ConsentNotice notice = new ConsentNotice(digest, json, meeting, manual);
         notice.requireCurrent();
         return notice;
     }
@@ -28,10 +34,12 @@ final class ConsentNotice {
     static ConsentNotice archived(JSONObject envelope) throws Exception {
         if (envelope.length() != 2 || !(envelope.get("digest") instanceof String)
                 || !(envelope.get("noticeJSON") instanceof String)) throw new IllegalArgumentException();
-        return new ConsentNotice(envelope.getString("digest"), envelope.getString("noticeJSON"));
+        return new ConsentNotice(envelope.getString("digest"), envelope.getString("noticeJSON"), false, false);
     }
 
-    private ConsentNotice(String digest, String encoded) throws Exception {
+    private ConsentNotice(String digest, String encoded, boolean meeting, boolean manual) throws Exception {
+        this.manualAvailable = manual;
+        this.meetingAvailable = meeting;
         if (!digest.matches("[a-f0-9]{64}") || encoded.length() > 87384) throw new IllegalArgumentException();
         byte[] raw = Base64.getDecoder().decode(encoded);
         if (raw.length == 0 || raw.length > 65536 || !Base64.getEncoder().encodeToString(raw).equals(encoded)
@@ -110,8 +118,10 @@ final class ConsentNotice {
 
     JSONObject acceptance(boolean terms, boolean biometrics) throws Exception {
         requireCurrent();
-        if (!terms || !biometrics) throw new IllegalArgumentException();
-        return new JSONObject().put("policyDigest", digest)
-                .put("termsAccepted", true).put("biometricsAccepted", true);
+        if (!terms || (!biometrics && !manualAvailable)) throw new IllegalArgumentException();
+        JSONObject consent = new JSONObject().put("policyDigest", digest)
+                .put("termsAccepted", true).put("biometricsAccepted", biometrics);
+        if (!biometrics) consent.put("manualReview", true);
+        return consent;
     }
 }

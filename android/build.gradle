@@ -3,7 +3,10 @@ plugins { id 'com.android.application' version '8.9.2' }
 // Server address and TLS pins. release.properties is committed for each release so that
 // F-Droid and anyone else can rebuild the identical APK; -Ptjipp.<key> overrides it in tests.
 def release = new Properties()
-if (file('release.properties').exists()) file('release.properties').withInputStream { release.load(it) }
+// An explicit test origin always starts a separate configuration. Never inherit
+// production pins or the production revocation endpoint in a different environment.
+if (!providers.gradleProperty('tjipp.origin').isPresent() && file('release.properties').exists())
+    file('release.properties').withInputStream { release.load(it) }
 def setting = { String key -> providers.gradleProperty("tjipp.$key").getOrElse(release.getProperty(key, '')) }
 def origin = setting('origin')
 def revocation = setting('revocationUrl')
@@ -49,13 +52,13 @@ def networkConfig = tasks.register('generateNetworkConfig') {
 
 android {
     namespace 'se.folkidentitet.tjipp'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId 'se.folkidentitet.tjipp'
         minSdk 28
-        targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        targetSdk 36
+        versionCode 124
+        versionName '1.0.0'
         buildConfigField 'String', 'ORIGIN', '"' + origin + '"'
         buildConfigField 'String', 'REVOCATION_URL', '"' + revocation + '"'
     }
@@ -73,6 +76,7 @@ android {
 tasks.named('preBuild').configure { dependsOn networkConfig }
 
 dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250517'
     testImplementation 'org.robolectric:robolectric:4.16.1'

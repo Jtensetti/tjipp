@@ -37,20 +37,76 @@ final class WalletSecurityTests: XCTestCase {
         XCTAssertEqual(try DeviceChallenge.codeBytes(raw, nonce: nonce, codes: ["newPin": "482917"]), expected)
         XCTAssertThrowsError(try DeviceChallenge.codeBytes(raw, nonce: Data(), codes: ["newPin": "482917"]))
     }
-    func testRegistrationAcceptsOnlyPendingForTheSameKey() throws {
+    func testAutomaticAndManualRegistrationRequireTheExactSignedChoice() throws {
         let id = String(repeating: "a", count: 64)
-        var result: [String: Any] = ["checksPassed": true, "issuanceEnabled": false,
-            "credential": ["id": id, "state": "PENDING_REVIEW"]]
-        XCTAssertEqual(try CredentialState.registrationResult(result, credentialID: id), .pending)
-        XCTAssertThrowsError(try CredentialState.registrationResult(result, credentialID: String(repeating: "b", count: 64)))
-        for (field, value) in [("checksPassed", false as Any), ("issuanceEnabled", true as Any)] {
-            var changed = result; changed[field] = value
-            XCTAssertThrowsError(try CredentialState.registrationResult(changed, credentialID: id))
+        let end = 1_806_271_200 // 29 March 2027, 00:00 in Stockholm
+        let result: [String: Any] = ["checksPassed": true, "issuanceEnabled": true, "appAttest": true,
+            "passiveAuthentication": true, "chipAuthentication": "SERVER_VERIFIED_CA", "poseCheck": "PASSED",
+            "credential": ["id": id, "state": "ACTIVE", "expiresAt": end] as [String: Any]]
+        func state(_ value: [String: Any], review: EnrollmentReview = .automatic, now: TimeInterval = 1_800_000_000) throws -> CredentialState {
+            try CredentialState.registrationResult(value, credentialID: id, documentExpiry: "270328", review: review, now: now)
         }
-        for state in ["ACTIVE", "REVOKED", "EXPIRED", "unexpected"] {
-            result["credential"] = ["id": id, "state": state]
-            XCTAssertThrowsError(try CredentialState.registrationResult(result, credentialID: id))
+        XCTAssertEqual(try state(result), .active)
+        XCTAssertThrowsError(try state(result, now: Double(end)))
+        XCTAssertThrowsError(try state(result, review: .manual))
+        for field in ["checksPassed", "issuanceEnabled", "appAttest", "passiveAuthentication", "chipAuthentication", "poseCheck"] {
+            var changed = result
+            changed[field] = false
+            XCTAssertThrowsError(try state(changed))
+            changed[field] = 1
+            XCTAssertThrowsError(try state(changed))
         }
+        for item in [["id": "other", "state": "ACTIVE", "expiresAt": end], ["id": id, "state": "ACTIVE"],
+                     ["id": id, "state": "ACTIVE", "expiresAt": end + 86_400],
+                     ["id": id, "state": "ACTIVE", "expiresAt": end + 1],
+                     ["id": id, "state": "EXPIRED", "expiresAt": end]] as [[String: Any]] {
+            var changed = result; changed["credential"] = item
+            XCTAssertThrowsError(try state(changed))
+        }
+        var pending = result
+        pending["credential"] = ["id": id, "state": "PENDING_REVIEW"]
+        pending["issuanceEnabled"] = false
+        pending["manualReview"] = true
+        pending["poseCheck"] = "NOT_PERFORMED"
+        XCTAssertEqual(try state(pending, review: .manual), .pending)
+        XCTAssertThrowsError(try state(pending))
+        for field in ["checksPassed", "manualReview", "appAttest", "passiveAuthentication", "chipAuthentication", "poseCheck"] {
+            var changed = pending; changed[field] = nil
+            XCTAssertThrowsError(try state(changed, review: .manual))
+        }
+    }
+
+    func testProductionStatusExpiresAtSwedishMidnightAndNeverUpgradesAnOlderRegistration() throws {
+        func snapshot(_ state: CredentialState, issued: Bool?, end: TimeInterval? = 1_806_271_200,
+                      environment: String = "PRODUCTION") -> WalletSnapshot {
+            WalletSnapshot(credentialId: ident, state: state, createdAt: 1, expiresAt: end, requests: [], events: [],
+                           environment: environment, legalIdentityIssued: false, tjippIssued: issued)
+        }
+        let value = snapshot(.active, issued: true)
+        try value.validate(for: ident)
+        XCTAssertEqual(value.displayState(at: 1_806_271_199.9), .active)
+        XCTAssertEqual(value.displayState(at: 1_806_271_200), .expired)
+        XCTAssertEqual(DocumentValidity.lastDay(1_806_271_200, format: "yyMMdd"), "270328")
+        XCTAssertEqual(DocumentValidity.lastDay(1_825_023_600, format: "yyMMdd"), "271031")
+        XCTAssertNil(DocumentValidity.lastDay(1_806_271_201))
+        XCTAssertNil(DocumentValidity.lastDay(.infinity))
+        try snapshot(.pending, issued: false, end: nil).validate(for: ident)
+        try snapshot(.revoked, issued: false, end: nil).validate(for: ident)
+        try snapshot(.revoked, issued: true).validate(for: ident)
+        try snapshot(.expired, issued: true).validate(for: ident)
+        XCTAssertThrowsError(try snapshot(.pending, issued: true).validate(for: ident))
+        XCTAssertThrowsError(try snapshot(.active, issued: false).validate(for: ident))
+        XCTAssertThrowsError(try snapshot(.active, issued: nil).validate(for: ident))
+        XCTAssertThrowsError(try snapshot(.active, issued: true, end: nil).validate(for: ident))
+        XCTAssertThrowsError(try snapshot(.active, issued: true, environment: "PRIVATE_PILOT").validate(for: ident))
+        let legacy = snapshot(.active, issued: nil, environment: "PRIVATE_PILOT")
+        try legacy.validate(for: ident)
+        try snapshot(.revoked, issued: nil, environment: "PRIVATE_PILOT").validate(for: ident, action: "revoke")
+        XCTAssertThrowsError(try legacy.validate(for: ident, action: "revoke"))
+        for action in ["inspect", "approve", "sign", "meeting-open", "set-pin"] {
+            XCTAssertThrowsError(try legacy.validate(for: ident, action: action))
+        }
+        XCTAssertEqual(legacy.displayState(at: 1_800_000_000), .pending)
     }
     @MainActor func testRefreshFailureDoesNotClaimAnActionWasSent() {
         let message = WalletModel.failureMessage(action: "snapshot", error: URLError(.notConnectedToInternet))

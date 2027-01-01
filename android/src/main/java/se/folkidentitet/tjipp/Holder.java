@@ -17,8 +17,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 /** Holder operations on /wallet. Same checks as the iPhone app: sign only what was shown. */
 final class Holder {
     // minSdk 28: no Set.of, List.copyOf, String.strip or writeBytes(byte[]).
-    static final Set<String> ACTIONS = set("snapshot", "inspect", "approve", "sign", "reject", "revoke", "set-pin");
-    private static final Set<String> DECISIONS = set("approve", "sign", "reject");
+    static final Set<String> ACTIONS = set("snapshot", "inspect", "approve", "sign", "reject", "revoke", "set-pin",
+        "meeting-open", "meeting-status", "meeting-share", "meeting-cancel", "meeting-delete");
+    private static final Set<String> DECISIONS = set("approve", "sign", "reject", "meeting-share");
+    private static final Set<String> LOOKUPS = set("inspect", "meeting-status", "meeting-cancel");
+    private static final String MEETING = "Dela namn och ansiktsbild för id-kontroll på plats";
     private static final Set<String> ENVELOPE = set("version", "origin", "credentialId", "action", "requestId",
         "challengeId", "expiresAt", "relyingParty", "purpose", "code", "signMessage", "verification");
     private static final Set<String> STATES = set("PENDING_REVIEW", "ACTIVE", "REVOKED", "EXPIRED");
@@ -33,11 +36,15 @@ final class Holder {
         boolean expired(long now) { return expiresAt <= now; }
     }
 
-    record Identity(String name, String birthDateMrz, byte[] portrait) {}
+    record Identity(String name, String birthDateMrz, byte[] portrait, String number) {}
+    record Meeting(String id, long expiresAt, Request request) {
+        String payload() { return "tjipp:meeting:v1:" + id; }
+    }
 
     record Event(String kind, long time) {
         String title() {
             return switch (kind) {
+                case "REVIEW_REQUESTED" -> "Manuell granskning begärd";
                 case "CAPTURE_VERIFIED" -> "Identitetskontroll slutförd";
                 case "ACTIVATED" -> "ID aktiverat";
                 case "REQUESTED" -> "Ny begäran om legitimering";
@@ -48,6 +55,8 @@ final class Holder {
                 case "SECURITY_CODE_LOCKED" -> "Säkerhetskoden spärrad";
                 case "REJECTED" -> "Begäran nekad";
                 case "AUTHENTICATED" -> "Inloggning genomförd";
+                case "MEETING_APPROVED" -> "Delning på plats godkänd";
+                case "MEETING_SHARED" -> "Namn och ansiktsbild hämtade";
                 case "REVOKED" -> "ID spärrat permanent";
                 default -> "Status ändrad";
             };
@@ -55,8 +64,10 @@ final class Holder {
     }
 
     record Snapshot(String state, long expiresAt, Identity identity, List<Request> requests, List<Event> events,
-                    String revocationCode, boolean codeSet, boolean codeLocked, int codeAttempts) {
+                    String revocationCode, boolean codeSet, boolean codeLocked, int codeAttempts,
+                    boolean hasMeetingPortrait, Meeting meeting, boolean issued) {
         boolean active() { return "ACTIVE".equals(state); }
+        boolean validAt(long now) { return active() && expiresAt > now; }
         boolean revoked() { return "REVOKED".equals(state); }
     }
 
@@ -68,14 +79,25 @@ final class Holder {
         private String challenge;
         private long expiry;
         private boolean sent;
+        private final Meeting previous;
 
         Operation(String origin, String credential, String action, Request request, String inspect) {
+            this(origin, credential, action, request, inspect, null);
+        }
+
+        Operation(String origin, String credential, String action, Request request, String inspect, Meeting previous) {
             if (!ACTIONS.contains(action) || !credential.matches(HEX)
                     || DECISIONS.contains(action) != (request != null)
-                    || action.equals("inspect") != (inspect != null)
+                    || LOOKUPS.contains(action) != (inspect != null)
                     || (inspect != null && !inspect.matches(HEX))
                     || (action.equals("approve") && request.signing()) || (action.equals("sign") && !request.signing()))
                 throw new IllegalArgumentException();
+            if (action.equals("meeting-share") || LOOKUPS.contains(action) && !action.equals("inspect")) {
+                require(previous != null && previous.id.equals(request == null ? inspect : request.id));
+                if (request != null) require(request.equals(previous.request) && MEETING.equals(request.purpose)
+                    && request.signMessage == null && request.verification == null);
+            } else require(previous == null && (request == null || !MEETING.equals(request.purpose)));
+            this.previous = previous;
             this.origin = origin; this.credential = credential; this.action = action;
             this.request = request; this.inspect = inspect;
         }
@@ -108,7 +130,8 @@ final class Holder {
                 && Objects.equals(request == null ? null : request.code, text(value, "code"))
                 && Objects.equals(request == null ? null : request.signMessage, text(value, "signMessage"))
                 && Objects.equals(request == null ? null : request.verification, text(value, "verification"))
-                && (request == null || !request.expired(now)));
+                && (request == null || !request.expired(now))
+                && (previous == null || previous.expiresAt > now));
             challenge = id;
             expiry = end;
             return raw;
@@ -126,7 +149,8 @@ final class Holder {
         }
 
         JSONObject execute(byte[] signature, byte[] nonce, String pin, String newPin, long now) throws Exception {
-            if (sent || challenge == null || now >= expiry) throw new IllegalStateException();
+            if (sent || challenge == null || now >= expiry || (request != null && request.expired(now))
+                    || (previous != null && previous.expiresAt <= now)) throw new IllegalStateException();
             sent = true;
             JSONObject body = new JSONObject().put("challengeId", challenge).put("signature", Enrollment.b64(signature));
             if (usesCode()) {
@@ -139,7 +163,7 @@ final class Holder {
 
         Snapshot result(JSONObject response, long now) throws Exception {
             require(sent);
-            Snapshot value = snapshot(response, credential, now);
+            Snapshot value = snapshot(response, credential, now, action, previous);
             if (action.equals("revoke")) require(value.revoked());
             return value;
         }
@@ -168,10 +192,35 @@ final class Holder {
     }
 
     static Snapshot snapshot(JSONObject value, String credential, long now) throws Exception {
-        require(credential.equals(value.get("credentialId")) && "PRIVATE_PILOT".equals(value.get("environment"))
-            && Boolean.FALSE.equals(value.get("legalIdentityIssued")) && !value.has("meeting"));
+        return snapshot(value, credential, now, "snapshot", null);
+    }
+
+    static long timestamp(JSONObject value, String field) throws Exception {
+        Object raw = value.get(field);
+        require(raw instanceof Long || raw instanceof Integer);
+        long seconds = ((Number)raw).longValue();
+        require(seconds > 0 && seconds <= 253402300799L);
+        return seconds;
+    }
+
+    private static boolean validLabel(String text, int limit) {
+        return !text.isEmpty() && text.length() <= limit && text.trim().equals(text)
+            && text.codePoints().noneMatch(c -> Character.isISOControl(c)
+            || Character.getType(c) == Character.FORMAT || c == 0x2028 || c == 0x2029);
+    }
+
+    static Snapshot snapshot(JSONObject value, String credential, long now, String action, Meeting previous) throws Exception {
+        boolean production = "PRODUCTION".equals(value.get("environment"));
+        boolean issued = Boolean.TRUE.equals(value.opt("tjippIssued"));
+        require(credential.equals(value.get("credentialId")) && Boolean.FALSE.equals(value.get("legalIdentityIssued")));
+        if (production) require(value.get("tjippIssued") instanceof Boolean);
+        else require("PRIVATE_PILOT".equals(value.get("environment"))
+            && (!value.has("tjippIssued") || Boolean.FALSE.equals(value.get("tjippIssued"))));
         String state = value.getString("state");
-        require(STATES.contains(state));
+        require(STATES.contains(state) && !(issued && state.equals("PENDING_REVIEW")));
+        if (production && state.equals("ACTIVE")) require(issued);
+        long expires = value.isNull("expiresAt") ? 0 : timestamp(value, "expiresAt");
+        if (state.equals("ACTIVE")) require(expires > now);
         JSONArray rawRequests = value.getJSONArray("requests"), rawEvents = value.getJSONArray("events");
         require(rawRequests.length() <= 5 && rawEvents.length() <= 50
             && (state.equals("ACTIVE") || rawRequests.length() == 0));
@@ -180,7 +229,7 @@ final class Holder {
             require(state.equals("ACTIVE") || state.equals("PENDING_REVIEW"));
             JSONObject person = value.getJSONObject("identity");
             String name = person.getString("displayName"), birth = person.getString("birthDateMrz");
-            require(name.matches("[A-Z ]{1,89}") && birth.matches("[0-9]{6}"));
+            require(name.matches("[A-Z ]{1,89}") && !name.trim().isEmpty() && birth.matches("[0-9]{6}"));
             byte[] portrait = null;
             boolean card = person.has("documentType");
             if (card) {
@@ -195,15 +244,16 @@ final class Holder {
             Object number = person.opt("passportPersonalNumber");
             require(number == null || number == JSONObject.NULL
                 || (number instanceof String n && n.matches(card ? "[0-9]{12}" : "[0-9]{10}|[0-9]{12}")));
-            identity = new Identity(name, birth, portrait);
+            identity = new Identity(name, birth, portrait, number instanceof String n ? n : null);
         }
         List<Request> requests = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
         for (int i = 0; i < rawRequests.length(); i++) {
             JSONObject r = rawRequests.getJSONObject(i);
             Request request = new Request(r.getString("id"), r.getString("relyingParty"), r.getString("purpose"),
-                r.getString("code"), r.getLong("expiresAt"), text(r, "signMessage"), text(r, "verification"));
-            require(request.id.matches(HEX) && !request.relyingParty.isEmpty() && request.relyingParty.length() <= 100
-                && !request.purpose.isEmpty() && request.purpose.length() <= 200 && request.code.matches("[0-9]{6}")
+                r.getString("code"), timestamp(r, "expiresAt"), text(r, "signMessage"), text(r, "verification"));
+            require(request.id.matches(HEX) && ids.add(request.id) && validLabel(request.relyingParty, 100)
+                && validLabel(request.purpose, 200) && !MEETING.equals(request.purpose) && request.code.matches("[0-9]{6}")
                 && (request.signMessage == null || (validSignMessage(request.signMessage) && request.purpose.startsWith("Skriv under")))
                 && (request.verification == null || request.verification.equals("pin")));
             requests.add(request);
@@ -222,18 +272,48 @@ final class Holder {
             set = code.getBoolean("set"); locked = code.getBoolean("locked"); attempts = code.getInt("attemptsRemaining");
             require(attempts >= 0 && attempts <= 5 && (!locked || attempts == 0));
         }
-        long expires = value.isNull("expiresAt") ? 0 : value.getLong("expiresAt");
+        boolean stored = Boolean.TRUE.equals(value.opt("hasMeetingPortrait"));
+        if (identity != null && identity.portrait == null) require(!stored && !action.startsWith("meeting-"));
+        Meeting meeting = null;
+        if ("meeting-open".equals(action) || "meeting-status".equals(action)) {
+            require(stored && state.equals("ACTIVE"));
+            JSONObject data = value.getJSONObject("meeting");
+            String id = data.getString("id");
+            long end = timestamp(data, "expiresAt");
+            require(id.matches(HEX) && !id.equals(credential) && end > now && end <= now + 90 && end <= expires);
+            Request request = null;
+            if (data.has("request")) {
+                JSONObject r = data.getJSONObject("request");
+                require(r.length() == 5 && id.equals(r.get("id")) && end == timestamp(r, "expiresAt")
+                    && MEETING.equals(r.get("purpose")) && r.getString("code").matches("[0-9]{6}")
+                    && r.getString("relyingParty").matches("[A-Za-zÅÄÖåäöÉé0-9][A-Za-zÅÄÖåäöÉé0-9 .&'()-]{0,99}")
+                    && !r.getString("relyingParty").endsWith(" "));
+                request = new Request(id, r.getString("relyingParty"), MEETING, r.getString("code"), end, null, null);
+            }
+            if (action.equals("meeting-open")) require(previous == null && request == null);
+            else require(previous != null && previous.id.equals(id) && previous.expiresAt == end
+                && (previous.request == null || previous.request.equals(request)));
+            meeting = new Meeting(id, end, request);
+        } else {
+            require(!value.has("meeting"));
+            if ("meeting-delete".equals(action)) require(Boolean.FALSE.equals(value.get("hasMeetingPortrait")));
+            if ("meeting-share".equals(action)) require(state.equals("ACTIVE") && !events.isEmpty()
+                && events.get(0).kind.equals("MEETING_APPROVED"));
+        }
+        if (state.equals("PENDING_REVIEW")) identity = null;
         return new Snapshot(state, expires, identity, Collections.unmodifiableList(requests),
-            Collections.unmodifiableList(events), revocation, set, locked, attempts);
+            Collections.unmodifiableList(events), revocation, set, locked, attempts, stored, meeting, issued);
     }
 
     /** openid://request/<id> from a QR code or link. */
     static String requestLink(android.net.Uri uri) {
-        if (uri == null || !"openid".equals(uri.getScheme()) || !"request".equals(uri.getHost())
-                || uri.getUserInfo() != null || uri.getPort() != -1 || uri.getQuery() != null || uri.getFragment() != null)
-            return null;
-        String path = uri.getPath();
-        return path != null && path.matches("/" + HEX) ? path.substring(1) : null;
+        return uri == null ? null : requestId(uri.toString());
+    }
+
+    static String requestId(String text) {
+        String prefix = "openid://request/";
+        return text != null && text.length() == prefix.length() + 64 && text.startsWith(prefix)
+            && text.substring(prefix.length()).matches(HEX) ? text.substring(prefix.length()) : null;
     }
 
     private static String text(JSONObject value, String key) {

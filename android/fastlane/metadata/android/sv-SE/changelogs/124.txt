@@ -1,0 +1,1 @@
+Skanna QR-koder i appen, välj tilltalsnamn och anpassa kortets färg och mönster. Välj mellan automatisk ansiktsanalys och manuell granskning när du registrerar dig.

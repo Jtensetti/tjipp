@@ -1,6 +1,13 @@
 import Foundation
 import CryptoKit
 
+enum EnrollmentReview: String, Codable {
+    case automatic, manual
+    var description: String {
+        self == .automatic ? "Automatisk ansiktsanalys" : "Manuell granskning utan ansiktsanalys"
+    }
+}
+
 struct EnrollmentText: Codable, Equatable {
     let version: String
     let controller: String
@@ -19,6 +26,7 @@ struct EnrollmentNotice: Codable, Equatable {
     let digest: String
     let noticeJSON: String
     var meetingPortraitAvailable: Bool? = nil
+    var manualReviewAvailable: Bool? = nil
 
     func text(at now: Date? = nil) throws -> EnrollmentText {
         guard digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
@@ -46,10 +54,15 @@ struct EnrollmentNotice: Codable, Equatable {
         }
     }
 
-    func acceptance(terms: Bool, biometrics: Bool, at now: Date = Date()) throws -> [String: Any] {
+    func acceptance(terms: Bool, review: EnrollmentReview?, at now: Date = Date()) throws -> [String: Any] {
         _ = try text(at: now)
-        guard terms && biometrics else { throw WalletError.rejected }
-        return ["policyDigest": digest, "termsAccepted": true, "biometricsAccepted": true]
+        guard terms, let review else { throw WalletError.rejected }
+        var result: [String: Any] = ["policyDigest": digest, "termsAccepted": true, "biometricsAccepted": review == .automatic]
+        if review == .manual {
+            guard manualReviewAvailable == true else { throw WalletError.rejected }
+            result["manualReview"] = true
+        }
+        return result
     }
 }
 
@@ -60,6 +73,9 @@ struct EnrollmentReceipt: Codable, Identifiable, Equatable {
     let origin: String
     let notice: EnrollmentNotice
     var state: State
+    // Older receipts always required explicit biometric consent.
+    var review: EnrollmentReview? = nil
+    var method: EnrollmentReview { review ?? .automatic }
 
     func withdrawalPayload() throws -> Data {
         guard id.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { throw WalletError.rejected }

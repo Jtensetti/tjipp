@@ -32,7 +32,7 @@ public class RegistrationTest {
             var window=ctl.get().getWindow();
             assertTrue((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE)!=0);
             EditText input=code(window.getDecorView());
-            if (!Api.configured()) assertNull(input);
+            if (!Api.configured() || Api.publicService()) assertNull(input);
             else {
                 assertNotNull(input);
                 assertFalse(input.isSaveEnabled());
@@ -40,10 +40,15 @@ public class RegistrationTest {
             }
             ctl.pause().stop();
             ctl.restart().start().resume();
-            if (Api.configured()) assertEquals("",code(window.getDecorView()).getText().toString());
+            if (Api.configured() && !Api.publicService()) assertEquals("",code(window.getDecorView()).getText().toString());
         }
     }
-    @Test public void registrationNeedsAPairingCode() {
+    @Test public void onlyPublicServiceDoesNotNeedPairing() {
+        if (Api.publicService()) {
+            assertTrue(Api.validPairing(""));
+            assertFalse(Api.validPairing("x".repeat(43)));
+            return;
+        }
         try (var ctl=Robolectric.buildActivity(Registration.class).setup()) {
             assertTrue(ctl.get().isFinishing());
         }

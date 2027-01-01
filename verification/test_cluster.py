@@ -122,6 +122,60 @@ class ClusterTests(unittest.TestCase):
         c=(store or self.a).challenge({'credentialId':ident,'action':action,'requestId':req})
         return signed_wallet_command(c, self.keys[key]['privateKey'], **codes)
 
+    def test_document_issuance_with_opt_out(self):
+        import manual_review
+        from postgres import RegistryUnavailable
+        with self.psycopg.connect(DSN, autocommit=True) as db:
+            db.execute((Path(__file__).parents[1]/'deployment/cluster/document-issuance.sql').read_text(),prepare=False)
+            db.execute('GRANT EXECUTE ON FUNCTION openid.issue_document(text,text) TO test_enroller')
+        try:
+            for role in ('wallet','alice','bob','maintenance','backup'):
+                with self.assertRaises(self.psycopg.Error):
+                    self.sql(role,'SELECT issue_document(%s,NULL)',(self.ident,))
+            with self.assertRaises(self.psycopg.Error):
+                self.sql('enroller','SELECT issue_document(%s,NULL)',(self.ident,))
+            receipt,_=self.enrollment_receipt(2)
+            result=self.enroller.enroll(self.keys[2]['publicKey'],document(),acceptance_receipt=receipt,issuance='automatic')
+            self.assertEqual('ACTIVE',result['state'])
+            status=self.a.execute(self.signed(key=2))
+            self.assertTrue(status['tjippIssued'])
+            self.assertEqual(status['expiresAt'],result['expiresAt'])
+            self.assertGreater(result['expiresAt'],time.time()+72*3600)
+            review=[(label,label.encode()) for label in ('document','front','left','right')]
+            for key,number in ((3,'TEST00003'),(4,'TEST00004'),(5,'TEST00005'),(6,'TEST00001')):
+                receipt,withdraw=self.enrollment_receipt(key,manual=True)
+                result=self.enroller.enroll(self.keys[key]['publicKey'],document(documentNumber=number),
+                    acceptance_receipt=receipt,issuance='manual',review=review)
+                ident=result['id']
+                self.assertEqual('PENDING_REVIEW',result['state'])
+                with self.assertRaises(self.psycopg.Error):
+                    self.sql('wallet','SELECT * FROM open_review(%s)',(ident,))
+                version,sealed=self.sql('alice','SELECT * FROM open_review(%s)',(ident,))[0]
+                self.assertEqual(dict(review),manual_review.unseal(self.a.vault,ident,version,sealed))
+                if key==3:
+                    self.activate(ident)
+                    state=self.b.execute(self.signed(key=key))
+                    self.assertTrue(state['tjippIssued'])
+                    self.assertEqual(status['expiresAt'],state['expiresAt'])
+                elif key==4:
+                    self.enroller.withdraw_acceptance(withdraw)
+                    self.assertEqual('REVOKED',self.b.execute(self.signed(key=key))['state'])
+                else:
+                    if key==6:
+                        with self.assertRaises(self.psycopg.Error): self.activate(ident)
+                        self.assertEqual('ACTIVE',self.a.execute(self.signed(key=2))['state'])
+                    self.sql('alice','SELECT decline_review(%s)',(ident,))
+                    self.assertEqual('REVOKED',self.b.execute(self.signed(key=key))['state'])
+                    with self.assertRaises(self.psycopg.Error):
+                        self.sql('alice','SELECT decline_review(%s)',(ident,))
+                self.assertEqual([],self.sql('alice','SELECT * FROM list_reviews()'))
+        finally:
+            with self.psycopg.connect(DSN) as db:
+                db.execute('DROP SCHEMA tjipp_review CASCADE')
+                for function in ('issue_document(text,text)','open_review(text)','list_reviews()',
+                                 'decline_review(text)','expire_manual_reviews()','withdraw_review()','check_review()'):
+                    db.execute('DROP FUNCTION IF EXISTS openid.'+function+' CASCADE')
+
     def test_two_roles_and_activation_replay(self):
         proposal=self.activate()
         self.assertEqual('ACTIVE',self.b.execute(self.signed())['state'])
@@ -345,10 +399,11 @@ class ClusterTests(unittest.TestCase):
         data['notice'].update(notBefore=now-60,notAfter=now+600)
         return EnrollmentPolicy(data)
 
-    def enrollment_receipt(self, key=2, *, policy=None):
+    def enrollment_receipt(self, key=2, *, policy=None, manual=False):
         policy=policy or self.enrollment_policy();receipt=secrets.token_hex(32)
         payload={'id':'a'*43,'nonce':'b'*43,'receipt':receipt,'devicePublicKey':self.keys[key]['publicKey'],
             'acceptance':{'policyDigest':policy.digest,'termsAccepted':True,'biometricsAccepted':True}}
+        if manual: payload['acceptance'].update(manualReview=True,biometricsAccepted=False)
         proof={'payload':base64.b64encode(json.dumps(payload).encode()).decode(),
             'assertion':'synthetic-assertion-already-checked-by-native','appPublicKey':'synthetic-app-key'}
         self.enroller.record_acceptance(self.keys[key]['publicKey'],policy,proof,receipt)

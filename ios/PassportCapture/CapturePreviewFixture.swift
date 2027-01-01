@@ -124,7 +124,7 @@ struct UsabilityPreviewFixture: View {
                         "withdrawal":"Syntetisk information. Ingen verklig behandling sker i förhandsvisningen."]
                     if let bytes = try? JSONSerialization.data(withJSONObject: text, options: [.sortedKeys]) {
                         try? model.verification.setPreviewNotice(EnrollmentNotice(
-                            digest: SHA256.hash(data: bytes).map { String(format:"%02x",$0) }.joined(), noticeJSON:bytes.base64EncodedString()))
+                            digest: SHA256.hash(data: bytes).map { String(format:"%02x",$0) }.joined(), noticeJSON:bytes.base64EncodedString(), manualReviewAvailable: true))
                     }
                 } }
                 NavigationLink("Kontrollkod med stor text") {

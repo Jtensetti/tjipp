@@ -1,50 +1,21 @@
 import Foundation
 import CryptoKit
 
-/// Only the two display fields persist, under an account scoped to the device key.
-/// The online session and its QR token must never be recoverable from the keychain.
+/// Read old keychain records only to let the holder finish a permanent revocation.
 enum OwnerPilotRecord: Codable {
     case enrolled(displayName: String, portraitJpeg: String)
-    // A regular ID replaces the private front. Reading status is not a
-    // request to destroy the profile or to start a permanent revocation.
     case inactive(displayName: String, portraitJpeg: String)
     case stopping
     case revoked
 
-    func inactiveCopy() throws -> Self {
-        guard case let .enrolled(name, jpeg) = self else { throw WalletError.rejected }
-        return .inactive(displayName: name, portraitJpeg: jpeg)
-    }
-
     static func account(_ credential: LocalCredential) -> String {
         "owner-pilot-v1-" + credential.id
-    }
-
-    init(snapshot: WalletSnapshot, credential: LocalCredential, now: TimeInterval) throws {
-        try snapshot.validate(for: credential.id, now: now)
-        guard snapshot.state == .pending, snapshot.expiresAt.map({ $0 > now }) ?? true,
-              let identity = snapshot.identity, identity.documentType != .nationalID,
-              let portrait = identity.portraitJpeg, !identity.displayName.trimmingCharacters(in: .whitespaces).isEmpty
-        else { throw WalletError.rejected }
-        self = .enrolled(displayName: identity.displayName, portraitJpeg: portrait)
-    }
-}
-
-struct OwnerPilotDisplay {
-    let displayName: String
-    let portraitJpeg: String
-    let expiresAt: TimeInterval
-    let qrPayload: String
-    let code: String
-
-    func isCurrent(at now: TimeInterval) -> Bool {
-        expiresAt > now && expiresAt <= now + 90
     }
 }
 
 /// This protocol cannot produce a wallet snapshot or authorize a wallet operation.
 struct OwnerPilotAPI {
-    enum Action: String { case start, status, revoke }
+    enum Action: String { case revoke }
     struct Challenge: Decodable {
         let challengeId: String
         let expiresAt: Int64
@@ -70,15 +41,8 @@ struct OwnerPilotAPI {
         let qrToken: String?
         let code: String?
 
-        func validatedDisplay(for action: Action, record: OwnerPilotRecord, credentialID: String,
-                              challengeID: String, now: TimeInterval = Date().timeIntervalSince1970) throws -> OwnerPilotDisplay? {
-            if state == "REVOKED", expiresAt == nil, qrToken == nil, code == nil { return nil }
-            guard action != .revoke, state == "ACTIVE", case let .enrolled(name, jpeg) = record,
-                  let expiresAt, Double(expiresAt) > now, Double(expiresAt) <= now + 90,
-                  let qrToken, Challenge.validToken(qrToken), qrToken != credentialID, qrToken != challengeID,
-                  let code, SecurityCode.valid(code) else { throw WalletError.rejected }
-            return OwnerPilotDisplay(displayName: name, portraitJpeg: jpeg, expiresAt: Double(expiresAt),
-                                     qrPayload: OwnerPilotEndpoint.origin + "/p/" + qrToken, code: code)
+        func validateRevocation() throws {
+            guard state == "REVOKED", expiresAt == nil, qrToken == nil, code == nil else { throw WalletError.rejected }
         }
     }
 

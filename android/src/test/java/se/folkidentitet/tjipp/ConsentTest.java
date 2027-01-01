@@ -50,6 +50,26 @@ public class ConsentTest {
         assertEquals(Boolean.TRUE, acceptance.get("biometricsAccepted"));
     }
 
+    @Test public void manualChoiceIsExplicitAndSurvivesRestart() throws Exception {
+        var notice=ConsentNotice.parse(envelope(TEXT).put("manualReviewAvailable",true).put("meetingPortraitAvailable",true));
+        var accepted=notice.acceptance(true,false);
+        assertEquals(Boolean.FALSE,accepted.get("biometricsAccepted"));
+        assertEquals(Boolean.TRUE,accepted.get("manualReview"));
+        assertFalse(notice.acceptance(true,true).has("manualReview"));
+        assertThrows(IllegalArgumentException.class,()->notice.acceptance(false,false));
+        SecretKey key=KeyGenerator.getInstance("AES").generateKey();
+        File dir=temp.newFolder();
+        ConsentReceipt.Store store=new ConsentReceipt.Store(dir,ORIGIN,key);
+        String id=ConsentReceipt.generateId();
+        var receipt=store.submit(ConsentReceipt.generateId(),notice,id,true);
+        store.update(receipt,new JSONObject().put("receipt",id),false);
+        var restored=new ConsentReceipt.Store(dir,ORIGIN,key).read().get(0);
+        assertTrue(restored.manual);
+        assertEquals("recorded",restored.state);
+        store.update(restored,new JSONObject().put("receipt",id).put("withdrawn",true),true);
+        assertEquals("withdrawn",store.read().get(0).state);
+    }
+
     @Test public void malformedAndOutdatedNoticesCannotBeAccepted() throws Exception {
         for (String invalid : new String[] {
                 TEXT.replace("sv-SE", "en-US"), TEXT.replace("2026-lab", "bad"),

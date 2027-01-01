@@ -20,9 +20,9 @@ enum WalletError: LocalizedError {
         case .attemptLimit: return "Försöksgränsen för ansiktskontroll är nådd för den här id-handlingen. Du kan försöka igen när den rullande 24-timmarsgränsen har passerat."
         case .registrationPaused: return "Ny registrering är tillfälligt pausad av säkerhetsskäl. Försök igen senare."
         case .cameraImageRejected(let frame): return "Servern kunde inte hitta ett enda tydligt ansikte i bild \(frame) av 3. Registreringen är inte klar. Försök igen med jämnt ljus och bara dig själv i bilden."
-        case .configuration: return "Ange en HTTPS-adress och en giltig kopplingskod från din server."
+        case .configuration: return "Tjipp kunde inte ansluta säkert. Kontrollera att du har den senaste versionen av appen."
         case .rejected: return "Begäran kunde inte godkännas. Uppdatera status och försök igen."
-        case .unavailable: return "Servern svarar inte. Kontrollera anslutningen och serverns certifikat."
+        case .unavailable: return "Tjipp svarar inte. Kontrollera din internetanslutning och försök igen."
         case .overloaded: return "Servern är tillfälligt upptagen. Vänta en stund och uppdatera ditt ID innan du försöker igen."
         case .cancelled: return "Åtgärden avbröts."
         case .keyUnavailable: return "Telefonens skyddade nyckel kunde inte öppnas. Enhetskod och Secure Enclave krävs."
@@ -41,8 +41,9 @@ enum WalletEnvironment: String, CaseIterable {
     func initialConfiguration(saved: ServerConfiguration?) throws -> ServerConfiguration? {
         if self == .original { return ServerConfiguration.initial(saved: saved) }
         guard saved == nil || saved?.origin == suggestedOrigin else { throw WalletError.rejected }
-        // The new service requires its own pairing code; never copy the old configuration.
-        return saved
+        // Only this fixed origin supports automatic enrolment. Existing keys
+        // and receipts stay in their own keychain, independent of the old app.
+        return try ServerConfiguration(origin: suggestedOrigin, pairing: "")
     }
 }
 
@@ -62,7 +63,7 @@ struct ServerConfiguration: Codable, Equatable {
               let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
               parts.query == nil, parts.fragment == nil, parts.percentEncodedPath == "" || parts.percentEncodedPath == "/",
               parts.port == nil || (1...65535).contains(parts.port!),
-              (pairing.range(of: "^[A-Za-z0-9_-]{32,128}\\z", options: .regularExpression) != nil || (value == Self.betaOrigin && pairing.isEmpty)) else { throw WalletError.configuration }
+              (pairing.range(of: "^[A-Za-z0-9_-]{32,128}\\z", options: .regularExpression) != nil || (pairing.isEmpty && [Self.betaOrigin, WalletEnvironment.folkidentitet.suggestedOrigin].contains(value))) else { throw WalletError.configuration }
         parts.path = ""
         guard let url = parts.url else { throw WalletError.configuration }
         self.origin = url.absoluteString; self.pairing = pairing
@@ -72,27 +73,70 @@ struct ServerConfiguration: Codable, Equatable {
 
 enum CredentialState: String, Codable {
     case pending = "PENDING_REVIEW", active = "ACTIVE", revoked = "REVOKED", expired = "EXPIRED"
-    static func registrationResult(_ result: [String: Any], credentialID: String) throws -> CredentialState {
-        guard result["checksPassed"] as? Bool == true, result["issuanceEnabled"] as? Bool == false,
-              let credential = result["credential"] as? [String: Any],
-              credential["id"] as? String == credentialID,
-              let rawState = credential["state"] as? String, let state = CredentialState(rawValue: rawState),
-              state == .pending
-        else { throw WalletError.rejected }
-        return state
+    static func registrationResult(_ result: [String: Any], credentialID: String, documentExpiry: String,
+                                   review: EnrollmentReview,
+                                   now: TimeInterval = Date().timeIntervalSince1970) throws -> CredentialState {
+        // JSONDecoder rejects integer 0/1 masquerading as Booleans in a response.
+        struct Result: Decodable {
+            struct Credential: Decodable {
+                let id: String
+                let state: CredentialState
+                let expiresAt: Int64?
+            }
+            let checksPassed: Bool
+            let issuanceEnabled: Bool
+            let manualReview: Bool?
+            let appAttest: Bool
+            let passiveAuthentication: Bool
+            let chipAuthentication: String
+            let poseCheck: String
+            let credential: Credential
+        }
+        let value = try JSONDecoder().decode(Result.self, from: JSONSerialization.data(withJSONObject: result))
+        guard value.checksPassed, value.credential.id == credentialID, value.appAttest,
+              value.passiveAuthentication, value.chipAuthentication == "SERVER_VERIFIED_CA" else { throw WalletError.rejected }
+        switch review {
+        case .automatic:
+            guard value.issuanceEnabled, value.manualReview != true, value.poseCheck == "PASSED", value.credential.state == .active,
+                  let end = value.credential.expiresAt, TimeInterval(end) > now,
+                  DocumentValidity.lastDay(TimeInterval(end), format: "yyMMdd") == documentExpiry else { throw WalletError.rejected }
+            return .active
+        case .manual:
+            guard !value.issuanceEnabled, value.manualReview == true, value.poseCheck == "NOT_PERFORMED", value.credential.state == .pending else { throw WalletError.rejected }
+            return .pending
+        }
     }
     var guidance: String {
         switch self {
-        case .pending: return "Registreringen är klar och väntar på aktivering. Du behöver inte läsa chipet igen. Status uppdateras när du låser upp Tjipp."
+        case .pending: return "Din ansökan väntar på manuell granskning. Du kan se om ditt ID har aktiverats genom att låsa upp Tjipp eller välja Hämta ID-status under Inställningar."
         case .active: return "Ditt ID är aktivt. Starta en inloggning hos tjänsten och välj Skanna QR-kod."
         case .revoked: return "Ditt ID är spärrat och kan inte användas. Gå till Inställningar för att ta bort den spärrade nyckeln och registrera ett nytt ID."
         case .expired: return "Ditt ID har gått ut. Spärra det först under Inställningar. När spärren är bekräftad kan du ta bort den gamla nyckeln och registrera ett nytt ID."
         }
     }
     var title: String {
-        switch self { case .pending: return "Inväntar aktivering"; case .active: return "Aktivt"; case .revoked: return "Spärrat"; case .expired: return "Utgånget" }
+        switch self { case .pending: return "Väntar på granskning"; case .active: return "Aktivt"; case .revoked: return "Spärrat"; case .expired: return "Utgånget" }
     }
 }
+/// The server bound is exclusive. Never apply the phone's time zone or assume
+/// that a Swedish calendar day lasts 24 hours across daylight saving changes.
+enum DocumentValidity {
+    static func lastDay(_ end: TimeInterval, format: String = "d MMMM yyyy") -> String? {
+        guard end.isFinite, (1...253402300799).contains(end),
+              let zone = TimeZone(identifier: "Europe/Stockholm") else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let date = Date(timeIntervalSince1970: end)
+        guard calendar.startOfDay(for: date) == date else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "sv_SE")
+        formatter.calendar = calendar
+        formatter.timeZone = zone
+        formatter.dateFormat = format
+        return formatter.string(from: date.addingTimeInterval(-1))
+    }
+}
+
 struct LocalCredential: Codable {
     let id: String
     let wrappedKey: Data
@@ -153,6 +197,9 @@ struct WalletEvent: Codable, Identifiable {
     let time: TimeInterval
     var title: String {
         switch kind {
+        case "REVIEW_REQUESTED": return "Ansökan skickad för manuell granskning"
+        case "REVIEW_OPENED": return "En handläggare har öppnat din ansökan"
+        case "REVIEW_DECLINED": return "Ansökan avslogs"
         case "CAPTURE_VERIFIED": return "Id- och personkontroll slutförd"
         case "ACTIVATED": return "ID aktiverat"
         case "DEVICE_QR_CREATED": return "QR-kod skapad för möte"
@@ -181,14 +228,38 @@ struct WalletSnapshot: Decodable {
     let events: [WalletEvent]
     let environment: String
     let legalIdentityIssued: Bool
+    var tjippIssued: Bool? = nil
     var identity: PassportIdentity? = nil
     var revocationCode: String? = nil
     var securityCode: SecurityCodeStatus? = nil
     var hasMeetingPortrait: Bool? = nil
     var meeting: MeetingSession? = nil
+    var issuedByTjipp: Bool {
+        environment == "PRODUCTION" && tjippIssued == true && !legalIdentityIssued
+    }
+    func displayState(at now: TimeInterval) -> CredentialState {
+        guard state == .active else { return state }
+        guard issuedByTjipp else { return .pending }
+        return (expiresAt ?? 0) > now ? .active : .expired
+    }
     func validate(for id: String, action: String = "snapshot", previous: MeetingSession? = nil,
                   now: TimeInterval = Date().timeIntervalSince1970) throws {
-        guard credentialId == id, environment == "PRIVATE_PILOT", !legalIdentityIssued,
+        if issuedByTjipp {
+            guard state != .pending else { throw WalletError.rejected }
+            if state == .active {
+                guard let expiresAt, expiresAt > createdAt,
+                      DocumentValidity.lastDay(expiresAt) != nil else { throw WalletError.rejected }
+            }
+        } else if environment == "PRODUCTION" {
+            guard tjippIssued == false, !legalIdentityIssued,
+                  [.pending, .revoked, .expired].contains(state) else { throw WalletError.rejected }
+        } else {
+            // Older registrations remain accessible for status and permanent revocation.
+            guard environment == "PRIVATE_PILOT", !legalIdentityIssued, tjippIssued != true else { throw WalletError.rejected }
+        }
+        guard credentialId == id,
+              issuedByTjipp || ["snapshot", "revoke", "meeting-delete"].contains(action),
+              action != "revoke" || state == .revoked,
               requests.count <= 5, Set(requests.map(\.id)).count == requests.count, events.count <= 50,
               state == .active || requests.isEmpty,
               (state == .active || state == .pending) || identity == nil else { throw WalletError.rejected }

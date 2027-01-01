@@ -1,14 +1,32 @@
 # Tjipp
 
 iPhone-app för registrering, inloggning och underskrift med användarens enhetsnyckel.
-Kräver iOS 16 eller senare. Tjänsten är under utveckling och saknar Digg-godkännande.
+Kräver iOS 16 eller senare.
 
-## iPhone 0.2.0 (123)
+## iPhone 1.0.0 (124)
 
-Mitt ID visar kortet. Välj **Legitimera → Skanna QR-kod** för att läsa en
+Utgåvan ansluter till `https://api.folkidentitet.se` utan manuell serverinställning
+eller kopplingskod. Bundle-ID är `se.openid.PassportCapture`. Folkidentitets
+nycklar och kvitton ligger kvar i samma nyckelring. Appen läser inte in nycklar
+eller inställningar från en annan server.
+
+Efter en godkänd chipkontroll tas tre bilder i den ordning som servern begär.
+
+- **Automatisk ansiktsanalys** kräver ett aktivt samtycke. Vid godkända kontroller
+  visar appen ett aktivt ID efter serverns bekräftelse.
+- **Manuell granskning** visas när tjänsten erbjuder det. Du trycker själv på
+  kameraknappen för varje bild. Appen gör ingen automatisk ansiktsanalys.
+  En handläggare behöver godkänna ansökan. Du kan avbryta ett väntande ärende
+  via registreringskvittot.
+
+Inget val är förkryssat. Båda vägarna kräver App Attest, skyddad enhetsnyckel
+och kontroll av chipet. Ett aktivt ID gäller till och med handlingens sista
+giltighetsdag i svensk tid. Appen visar bara ett aktivt ID när tjänsten
+bekräftar utfärdandet. Före granskning kan du varken legitimera dig eller skriva under.
+
+Mitt ID visar kortet och sista giltighetsdag. Välj **Legitimera → Skanna QR-kod** för att läsa en
 kod från en tjänst. Vid upplåsning hämtas ID-status automatiskt. Vid behov
-väljer du **Inställningar → Hämta ID-status**. Visningskortets giltighet
-kontrolleras separat och påverkar inte rätten att godkänna en begäran.
+väljer du **Inställningar → Hämta ID-status**. Under Inställningar kan du också spärra ditt ID.
 
 Om namnet har fler än två delar kan du välja **Inställningar → Tilltalsnamn**.
 Kontrollera efternamnet och välj hur namnet ska visas. Vid flera möjliga
@@ -16,20 +34,15 @@ förnamn säger appen ”Hej!” tills du valt namn. Valet sparas i telefonens
 nyckelring per registrering. Det ändrar bara hälsningen och kortets framsida.
 Ingen uppgift hämtas från SPAR. Välj **Hela namnet** för att ta bort valet.
 
-
-Bygge 122 förenar 120 och 121 i samma app med oförändrat bundle-ID och
-separata nyckelringar. Nyinstallationer börjar på Folkidentitet. Ett sparat
-val av anslutning behålls. En befintlig privat kortprofil läses under samma
-nyckel som tidigare. Aktivering för en förberedd telefon och separat spärr
-finns i Inställningar. Visningskortets kontroll går enbart till två fasta
-AWS-sökvägar över systembetrodd TLS. Kortet kan öppna skannern men ger
-ingen behörighet att logga in eller skriva under. Endast ordinarie tjänst
-kan returnera ett aktivt ID och en matchande begäran. En egen kod för
-visningskortet gäller i högst 90 sekunder och delar inte foto eller namn.
+Befintliga privata visningskort från äldre versioner kan bara spärras.
+För dessa kort finns en separat spärrväg kvar till den tidigare AWS-tjänsten.
+Ingen ny registrering, statuskontroll eller QR-kod går via den vägen.
+Slutför äldre spärrar eller flytta även den tjänsten innan AWS avvecklas.
+Äldre registreringar blir aldrig automatiskt skarpa Tjipp.
 
 Med ett aktivt ID öppnar **Skanna QR-kod** bakkameran under
 Legitimera. Starta själv inloggningen eller underskriften hos
-testtjänsten. Skanning hämtar en begäran. Granska mottagare, kontrollkod
+tjänsten. Skanning hämtar en begäran. Granska mottagare, kontrollkod
 och eventuell underskriftstext innan du godkänner. På samma telefon kan
 du öppna Tjipp från tjänsten eller klistra in en Tjipp-länk under Legitimera.
 
@@ -38,7 +51,7 @@ av 64 gemena hextecken. ID på plats använder ett annat format. Skanningen
 väljer aldrig server eller godkänner en begäran. Bygg på samma betrodda
 serverkonfiguration som tidigare. Bevara appens identitet, nyckelring,
 team och transportnycklar vid uppdatering och jämför eventuella lokala
-ändringar före installation. Den tidigare telefonpiloten är avslutad.
+ändringar före installation.
 
 Under Inställningar finns Användarvillkor samt Personuppgifter och säkerhet.
 Översikterna ersätter inte [informationen inför registrering](../docs/drift/registreringsinformation.md).
@@ -59,25 +72,27 @@ och utför den andra kontrollen direkt mot chipet via telefonen. Båda
 kontrollerna krävs även vid manuell inmatning. Servern måste ha stöd för
 svenska nationella id-kort innan de kan användas.
 
-Fotot från ett nationellt id-kort används bara vid identitetskontrollen.
+Fotot från ett nationellt id-kort används bara vid identitetskontrollen, även vid manuell granskning.
 För sådana registreringar visas inget foto i Mitt ID och funktionen ID på
-plats är avstängd. Registrering med pass behåller sitt särskilda fotoval.
+plats är avstängd. Vid automatisk passregistrering kan du välja att spara originalbilden om tjänsten erbjuder ID på plats.
 
 ## Bygg
 
 Öppna `PassportCapture.xcodeproj` i Xcode och välj schemat `PassportCapture`.
-CI använder Xcode 16.4. Beroenden är låsta i `Package.resolved`.
+Beroenden är låsta i `Package.resolved`. Kör följande från mappen `ios` för
+ett osignerat simulatorbygge.
 
 ```sh
 python3 scripts/project.py
 xcodebuild -resolvePackageDependencies -project PassportCapture.xcodeproj -scheme PassportCapture -onlyUsePackageVersionsFromResolvedFile
-xcodebuild -project PassportCapture.xcodeproj -scheme PassportCapture -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project PassportCapture.xcodeproj -scheme PassportCapture -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
-För installation på telefon: välj utvecklingsteam och bundle-ID, aktivera NFC Tag
-Reading och App Attest och använd en serverkonfiguration som godtar appens team
-och identifierare. Apples signering och distributionsvillkor gäller separat.
-Ett eget bygge får inte automatiskt tillgång till Tjipps tjänst.
+Använd [släppverktyget](../deployment/mobile/README.md) för ett signerat arkiv.
+Utgåvan kräver App Attest i produktion, NFC Tag Reading, rätt team och bundle-ID
+samt TLS-nycklar för ordinarie tjänst och separat spärrtjänst. Kontrollera
+`PrivacyInfo.xcprivacy` och uppgifterna i App Store Connect mot aktuell
+datahantering, inklusive granskningens lagringstider, före publicering.
 
 ## Test
 
@@ -99,9 +114,9 @@ handling eller avbruten NFC-session stoppar registreringen. Kontrollera
 även att Mitt ID saknar foto och möjlighet till bilddelning efter registrering
 med nationellt id-kort. Spara inga skärmbilder eller dokumentuppgifter från provet.
 
-## ID på plats (testmiljö)
+## ID på plats
 
-Om servern anger `meetingPortraitAvailable` kan användaren välja att spara chipets originalbild krypterad. Valet är avstängt från början och kan raderas under Inställningar → Personuppgifter.
+Vid automatisk passregistrering med `meetingPortraitAvailable` kan användaren välja att spara chipets originalbild krypterad. Valet är avstängt från början och kan raderas under Inställningar → Personuppgifter.
 
 1. Tryck på **Vänd kortet för id-kontroll på plats** under Mitt ID. QR-koden gäller i högst 90 sekunder.
 2. Kontrollanten skannar med sin läsare. Jämför mottagare och de sex siffrorna på båda skärmarna.
@@ -124,17 +139,21 @@ Simulatorn: `--meeting-preview`, och `--expired` för utgången kod.
 
 [EUPL-1.2](../LICENSE). [Tredjepartskomponenter](THIRD_PARTY.md) behåller sina egna licenser.
 
+## Kontroll på telefon före utgivning
+
+- Kontrollera båda registreringsvägarna med giltigt pass respektive nationellt
+  id-kort. Kontrollera att byte av metod rensar tidigare dokumentuppgifter och
+  fotoval. Ingen begäran ska kunna godkännas under manuell granskning.
+- Jämför visat giltighetsdatum med handlingen även när telefonen står i en annan
+  tidszon. Kontrollera att kortet avaktiveras vid svensk midnatt.
+- Kontrollera att ett avbrutet manuellt ärende inte kan godkännas. Prova
+  permanent spärr och återregistrering med separat nyckel.
+- Kontrollera att äldre visningskort kan spärras men varken aktiveras eller visas.
+
 ## Kodval och transportnycklar
 
-Att sätta eller byta kod, och godkännanden som kräver kod, signeras av enhetsnyckeln (version 2). Uppgradera servern före appen.
-
-En release kräver två förvaltade EC-nycklar per värd. Bygg en release-plist från de publika nycklarna:
-
-```sh
-python3 scripts/transport_pins.py prepare PassportCapture/Info.plist /tmp/TjippRelease.plist \
-  --host api.folkidentitet.se wallet-active.pub wallet-standby.pub --retired api.openid.tensetti.io \
-  --host revoke.example.org revoke-active.pub revoke-standby.pub \
-  --revocation-url https://revoke.example.org/revoke
-```
-
-Bygg arkivet med `INFOPLIST_FILE=/tmp/TjippRelease.plist`. Vid rotation måste den publicerade appen redan känna nästa nyckel innan servern byter.
+Att sätta eller byta kod, och godkännanden som kräver kod, signeras av enhetsnyckeln
+(version 2). Uppgradera servern före appen. Utgåvan kräver två förvaltade
+EC-nycklar per värd. De publika nycklarna finns i
+[`deployment/transport-pins`](../deployment/transport-pins).
+Vid rotation måste den publicerade appen känna till nästa nyckel innan servern byter.

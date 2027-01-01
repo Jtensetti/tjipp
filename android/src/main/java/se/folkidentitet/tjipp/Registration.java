@@ -23,7 +23,7 @@ import static se.folkidentitet.tjipp.Enrollment.b64;
 import static se.folkidentitet.tjipp.Api.Route.*;
 
 public final class Registration extends Page {
-    static final String RECEIPTS="receipts";
+    static final String RECEIPTS="receipts", INFORMATION="information";
     private static final int CAMERA_REQUEST=12;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private Attempt current;
@@ -62,7 +62,7 @@ public final class Registration extends Page {
 
     private void home() {
         clear();
-        String pairing=saved(this).getString("pairing","");
+        String pairing=Api.pairing(this);
         if (!Api.configured() || !Api.validPairing(pairing)) { finish(); return; }
         current=new Attempt(new Api(pairing));
         if (getIntent().getBooleanExtra(RECEIPTS,false)) current.receipts(); else current.notice();
@@ -74,7 +74,12 @@ public final class Registration extends Page {
         Attempt attempt=permission;
         permission=null;
         if (attempt!=current) return;
-        if (checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) attempt.camera();
+        if (attempt.startDocumentScan!=null) {
+            Runnable scan=attempt.startDocumentScan;
+            attempt.startDocumentScan=null;
+            if (checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) scan.run();
+            else label("Du kan fylla i uppgifterna själv utan kameraåtkomst.",15);
+        } else if (checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) attempt.camera();
         else attempt.fail("Kameran behöver tillåtelse för att ta de tre bilderna.");
     }
 
@@ -85,7 +90,9 @@ public final class Registration extends Page {
         final PassportReader reader=new PassportReader(Registration.this);
         final Enrollment flow=new Enrollment();
         CaptureCamera camera;
+        Runnable startDocumentScan;
         ConsentNotice notice;
+        boolean manual;
         List<String> poses;
         byte[] signing;
         List<byte[]> images;
@@ -148,28 +155,37 @@ public final class Registration extends Page {
         }
 
         void notice() {
-            waitFor("Hämtar villkoren",Api.ORIGIN);
+            waitFor("Hämtar villkoren","");
             async(()->ConsentNotice.parse(api.post(NOTICE,new JSONObject())),value->{
                 notice=value;
+                if (getIntent().getBooleanExtra(INFORMATION,false)) {
+                    screen("Användarvillkor och personuppgifter",notice.text());
+                    action("Tillbaka",false,Registration.this::finish);
+                    return;
+                }
                 screen("1 av 4 · Ditt samtycke",notice.text());
                 CheckBox terms=option("Jag godkänner användarvillkoren.");
-                CheckBox biometric=option("Jag samtycker till den biometriska kontrollen som beskrivs ovan.");
-                Button go=action("Kontrollera telefonen",true,()->{
-                    begin(terms.isChecked(),biometric.isChecked());
-                });
+                label("Du tar tre bilder. Välj automatisk ansiktsanalys för att få ditt ID direkt om kontrollerna godkänns.", 15);
+                Button go=action("Jag samtycker till automatisk ansiktsanalys",true,
+                    () -> begin(terms.isChecked(),true));
+                if (notice.manualAvailable) label("Du kan i stället låta en person jämföra de tre bilderna med id-handlingens foto. Du får då vänta på beslutet.",15);
+                Button alternative=notice.manualAvailable
+                    ? action("Fortsätt utan ansiktsanalys",false,() -> begin(terms.isChecked(),false)) : null;
                 CompoundButton.OnCheckedChangeListener update=(v,on)->{
-                    go.setEnabled(terms.isChecked() && biometric.isChecked());
-                    go.setAlpha(go.isEnabled()?1f:0.45f);
+                    for (Button choice : new Button[]{go, alternative}) if (choice != null) {
+                        choice.setEnabled(on);
+                        choice.setAlpha(on ? 1f : .45f);
+                    }
                 };
                 terms.setOnCheckedChangeListener(update);
-                biometric.setOnCheckedChangeListener(update);
                 update.onCheckedChanged(terms,false);
                 cancelButton();
             });
         }
 
         void begin(boolean terms,boolean biometric) {
-            if (!terms || !biometric) return;
+            if (!terms || (!biometric && !notice.manualAvailable)) return;
+            manual = !biometric;
             try {
                 NfcAdapter adapter=NfcAdapter.getDefaultAdapter(Registration.this);
                 if (adapter==null || !adapter.isEnabled()) { fail("NFC saknas eller är avstängt."); return; }
@@ -192,11 +208,12 @@ public final class Registration extends Page {
         void consent(JSONObject registered,String credential,boolean terms,boolean biometric) throws Exception {
             String id=ConsentReceipt.generateId();
             byte[] data=flow.choice(registered,id,notice.acceptance(terms,biometric));
-            sign("Godkänn villkoren och den biometriska kontrollen.",data,signature->{
+            sign(manual ? "Godkänn villkoren och välj manuell granskning."
+                    : "Godkänn villkoren och den biometriska kontrollen.",data,signature->{
                 JSONObject choice=flow.signed(data,signature);
                 key.retain();
                 async(()->{
-                    ConsentReceipt receipt=ConsentReceipt.submit(Registration.this,Api.ORIGIN,credential,notice,id);
+                    ConsentReceipt receipt=ConsentReceipt.submit(Registration.this,Api.ORIGIN,credential,notice,id,manual);
                     JSONObject response=api.post(CONSENT,choice);
                     flow.accepted(response,id);
                     receipt.recorded(Registration.this,response);
@@ -217,11 +234,42 @@ public final class Registration extends Page {
             screen(card ? "3 av 4 · Nationellt id-kort" : "3 av 4 · Pass",
                 card ? "Skriv av kortnumret och datumen på framsidan. Kortnumret har åtta eller nio tecken. Använd inte personnumret eller CAN-koden."
                      : "Skriv av passnumret och datumen från sidan med porträttet.");
+            Button scan = action(card ? "Skanna id-kortets baksida" : "Skanna passuppgifter",true,()->{});
+            label("Du kan också fylla i uppgifterna själv. Kontrollera dem innan du läser chipet.",15);
             // Leave room to reject a pasted personal number or long date instead of silently truncating it.
             EditText number=field(card ? "Kortnummer" : "Passnummer",
                 InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,12);
             EditText birth=field("Födelsedatum (ÅÅMMDD)",InputType.TYPE_CLASS_NUMBER,8);
             EditText expiry=field("Giltigt till (ÅÅMMDD)",InputType.TYPE_CLASS_NUMBER,8);
+            scan.setOnClickListener(v -> {
+                if (current!=this || stopped || permission!=null) return;
+                Runnable open=()->{
+                    camera=new CaptureCamera(Registration.this);
+                    camera.scanDocument(type,(fields,issue)->{
+                        camera=null;
+                        if (current!=this) return;
+                        if (fields==null) {
+                            if (issue!=null) number.setError("Fyll i uppgifterna själv eller skanna igen.");
+                            return;
+                        }
+                        number.setText(fields.number());
+                        birth.setText(fields.birth());
+                        expiry.setText(fields.expiry());
+                        number.setError(null);
+                        birth.setError(null);
+                        expiry.setError(null);
+                    });
+                };
+                if (checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) open.run();
+                else {
+                    startDocumentScan=open;
+                    permission=this;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA_REQUEST);
+                }
+            });
+            CheckBox share = !card && !manual && notice.meetingAvailable
+                ? option("Spara passets originalbild krypterad för id-kontroller på plats") : null;
+            if (share != null) label("Frivilligt. Du godkänner varje delning. Bilden raderas när du tar bort den under Inställningar, när du spärrar ditt ID eller när profilen raderas.", 15);
             action("Läs chipet",true,()->{
                 String n=number.getText().toString(), b=birth.getText().toString(), e=expiry.getText().toString();
                 if (!type.validNumber(n)) {
@@ -233,7 +281,8 @@ public final class Registration extends Page {
                 number.setText(""); birth.setText(""); expiry.setText("");
                 waitFor("Läser chipet",card ? "Lägg kortet på ett bord och håll telefonens baksida stilla mot kortet."
                     : "Håll telefonens baksida stilla mot passet tills du får nästa instruktion.");
-                async(()->flow.document(reader.read(type,n,b,e)),payload->proveDocument(type,payload));
+                boolean savePortrait = share != null && share.isChecked();
+                async(()->flow.document(reader.read(type,n,b,e), savePortrait),payload->proveDocument(type,payload));
             });
             action("Byt id-handling",false,()->{
                 number.setText(""); birth.setText(""); expiry.setText("");
@@ -254,7 +303,10 @@ public final class Registration extends Page {
                     waitFor("Läs samma chip igen","Lägg tillbaka telefonen mot "+(card ? "samma kort" : "samma pass")+". Vänta medan servern kontrollerar chipet.");
                     async(()->reader.relay(initial,request->api.post(RELAY,request)),result->{
                         poses=flow.capture(result);
-                        screen("4 av 4 · Ansiktskontroll","Lägg undan id-handlingen. Följ anvisningarna för tre bilder i jämnt ljus. Du får bekräfta innan bilderna skickas till servern.");
+                        screen(manual ? "4 av 4 · Manuell granskning" : "4 av 4 · Ansiktskontroll",
+                            "Lägg undan id-handlingen. Följ anvisningarna för tre bilder i jämnt ljus. " +
+                            (manual ? "Du får bekräfta innan bilderna skickas till en granskare."
+                                    : "Du får bekräfta innan bilderna skickas för ansiktsanalys."));
                         action("Öppna kameran",true,this::requestCamera);
                         cancelButton();
                     });
@@ -269,25 +321,33 @@ public final class Registration extends Page {
             }
         }
         void camera() {
-            waitFor("Ansiktskontroll","Följ instruktionerna i kameran.");
+            waitFor("Ta tre bilder","Följ instruktionerna i kameran.");
             camera=new CaptureCamera(Registration.this);
             camera.start(poses,(frames,message)->{
                 if (frames==null) { fail(message); return; }
                 if (current!=this) { wipe(frames); return; }
                 images=frames;
-                waitFor("Bekräfta bilderna","Bekräfta att de tre bilderna ska skickas till servern för ansiktskontroll.");
+                waitFor("Bekräfta bilderna",manual ? "En person kommer att jämföra dina tre bilder med fotot i id-handlingen."
+                    : "De tre bilderna jämförs automatiskt med fotot i id-handlingen.");
                 async(()->{
                     try { return flow.frames(frames); } finally { wipe(frames); }
-                },payload->sign("Skicka bilderna för ansiktskontroll.",payload,signature->{
+                },payload->sign(manual ? "Skicka bilderna för manuell granskning."
+                        : "Skicka bilderna för ansiktsanalys.",payload,signature->{
                     JSONObject request=flow.signed(payload,signature);
                     waitFor("Kontrollerar uppgifterna","Vänta på serverns svar.");
                     async(()->api.post(FINISH,request),result->{
-                        flow.finish(result);
-                        if (!saved(Registration.this).edit().putString("credential",flow.credential()).commit())
+                        if (Boolean.FALSE.equals(result.opt("checksPassed"))) {
+                            fail(manual ? "Bilderna kunde inte skickas till granskaren." : "Ansiktskontrollen kunde inte bekräfta din identitet. Försök igen i jämnt ljus med bara dig i bilden.");
+                            return;
+                        }
+                        boolean active = flow.finish(result);
+                        if (!saved(Registration.this).edit().putString("credential",flow.credential())
+                                .putString("origin",Api.ORIGIN).remove("revoked").remove("revocation").commit())
                             throw new IllegalStateException();
                         clear();
-                        page("Inväntar aktivering","Registreringen är klar. Ditt ID aktiveras efter granskning. Du behöver inte läsa chipet igen.");
-                        action("Till Tjipp",true,Registration.this::finish);
+                        if (active) page("Ditt ID är aktivt", "Du kan nu legitimera dig med Tjipp.");
+                        else page("Inväntar granskning", "Du får ditt ID när granskningen har godkänts. Du kan följa ärendet under Mitt ID.");
+                        action("Till mitt ID",true,Registration.this::finish);
                     });
                 }));
             });
@@ -301,9 +361,10 @@ public final class Registration extends Page {
                 for (ConsentReceipt receipt:items) {
                     String state=receipt.state.equals("recorded")?"Registrerat":receipt.state.equals("withdrawn")?"Återkallat":"Obekräftat";
                     action(state+" · "+receipt.id.substring(0,10),false,()->{
-                        screen("Samtycke",state+" · "+receipt.id+"\n\n"+receipt.notice.text());
+                        screen("Samtycke",state+" · "+receipt.id+"\n"+
+                            (receipt.manual ? "Manuell granskning" : "Automatisk ansiktsanalys")+"\n\n"+receipt.notice.text());
                         if (!receipt.state.equals("withdrawn"))
-                            action("Återkalla samtycket",false,()->withdraw(receipt));
+                            action(receipt.manual ? "Avbryt manuell granskning" : "Återkalla biometriskt samtycke",false,()->withdraw(receipt));
                         action("Alla kvitton",false,this::receipts);
                     });
                 }
@@ -311,10 +372,10 @@ public final class Registration extends Page {
             });
         }
         void withdraw(ConsentReceipt receipt) {
-            waitFor("Återkalla samtycke","Bekräfta med den nyckel som användes när du gav samtycket.");
+            waitFor(receipt.manual ? "Avbryt manuell granskning" : "Återkalla samtycke","Bekräfta ditt val med telefonens nyckel.");
             key.restore(receipt.keyAlias,checked(spki->{
                 byte[] payload=receipt.withdrawalPayload(Api.ORIGIN);
-                sign("Återkalla samtycket för detta kvitto.",payload,signature->{
+                sign(receipt.manual ? "Avbryt väntande granskning." : "Återkalla samtycket för detta kvitto.",payload,signature->{
                     JSONObject request=new JSONObject().put("publicKey",b64(spki))
                         .put("payload",b64(payload)).put("signature",b64(signature));
                     async(()->{
@@ -323,7 +384,7 @@ public final class Registration extends Page {
                         return response;
                     },response->{
                         clear();
-                        page("Samtycket är återkallat","Servern har bekräftat återkallelsen.");
+                        page(receipt.manual ? "Valet är återkallat" : "Samtycket är återkallat","Återkallelsen är bekräftad. Ett redan aktiverat ID spärrar du separat under Inställningar.");
                         action("Tillbaka",true,Registration.this::finish);
                     });
                 });

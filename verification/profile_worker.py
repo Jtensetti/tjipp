@@ -11,6 +11,17 @@ from image_input import MAX_ENCODED_BYTES, decode_bounded_image, validate_encode
 MAX_THUMBNAIL_BYTES = 24_000
 
 
+def review_image(encoded):
+    """Bounded JPEG transcode for a human. No model or face detector is loaded."""
+    validate_encoded_image(encoded)
+    result = run_bounded([sys.executable, str(Path(__file__).resolve()), '--review'], input=encoded,
+        timeout=15, max_input=MAX_ENCODED_BYTES, max_output=500_000, env=image_worker_environment())
+    if (result.returncode or not 0 < len(result.stdout) <= 500_000
+            or not result.stdout.startswith(b'\xff\xd8\xff') or not result.stdout.endswith(b'\xff\xd9')):
+        raise ValueError('IMAGE_REJECTED')
+    return result.stdout
+
+
 def thumbnail(encoded):
     validate_encoded_image(encoded)
     result = run_bounded([sys.executable, str(Path(__file__).resolve())], input=encoded,
@@ -22,15 +33,15 @@ def thumbnail(encoded):
     return result.stdout
 
 
-def create_thumbnail(encoded):
+def create_thumbnail(encoded, *, review=False):
     image = decode_bounded_image(encoded)
     import cv2
     cv2.setNumThreads(1)
     height, width = image.shape[:2]
-    scale = min(1, 224 / max(height, width))
+    scale = min(1, (1280 if review else 224) / max(height, width))
     image = cv2.resize(image, (max(1, round(width*scale)), max(1, round(height*scale))))
-    success, result = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 75])
-    if not success or not 0 < len(result) <= MAX_THUMBNAIL_BYTES:
+    success, result = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 88 if review else 75])
+    if not success or not 0 < len(result) <= (500_000 if review else MAX_THUMBNAIL_BYTES):
         raise ValueError('IMAGE_REJECTED')
     return result.tobytes()
 
@@ -51,6 +62,6 @@ if __name__ == '__main__':
         limit_resources()
         confine_image_worker()
         raw = sys.stdin.buffer.read(MAX_ENCODED_BYTES + 1)
-        sys.stdout.buffer.write(create_thumbnail(raw))
+        sys.stdout.buffer.write(create_thumbnail(raw, review=sys.argv[1:] == ['--review']))
     except Exception:
         raise SystemExit(2) from None

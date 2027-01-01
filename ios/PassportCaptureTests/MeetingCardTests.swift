@@ -14,8 +14,8 @@ final class MeetingCardTests: XCTestCase {
         MeetingSession(id: id, expiresAt: 1090, request: request)
     }
     func snapshot(_ session: MeetingSession?, state: CredentialState = .active) -> WalletSnapshot {
-        WalletSnapshot(credentialId: credential, state: state, createdAt: 1, expiresAt: 1200, requests: [],
-                       events: [], environment: "PRIVATE_PILOT", legalIdentityIssued: false,
+        WalletSnapshot(credentialId: credential, state: state, createdAt: 1, expiresAt: 82_800, requests: [],
+                       events: [], environment: "PRODUCTION", legalIdentityIssued: false, tjippIssued: state != .pending,
                        hasMeetingPortrait: true, meeting: session)
     }
 

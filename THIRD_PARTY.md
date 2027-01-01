@@ -332,3 +332,13 @@ och checksummor är oförändrade. CycloneDX-SBOM och daterad OSV-kontroll
 det är inte bevis för frånvaro av sårbarheter. Nya integrationen är
 begränsad till privat pilot. Produktionsförvaltare och oberoende granskare
 återstår enligt förvaltningsavsnittet ovan.
+
+## Android
+
+[ZXing Core 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3/core)
+används för lokal avläsning av QR-koder. [Licensen Apache-2.0](android/src/main/assets/licenses/Apache-2.0.txt)
+och [uppgifterna om ZXing](android/src/main/assets/licenses/ZXing.txt) följer med appen.
+
+Androids lokala läsning av kodrader använder teckenmallar i 12 × 16 pixlar
+baserade på [Norbert Schwarz digitalisering av OCR-B](https://ctan.org/tex-archive/fonts/ocr-b)
+och [Matthew Skalas konvertering](https://github.com/GravityPDF/mpdf-core-fonts/blob/master/ocrbinfo.txt).

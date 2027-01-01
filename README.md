@@ -1,8 +1,9 @@
 # Tjipp
 
-Mobil e-legitimation under utveckling. Registrering med chipet i ett pass
-eller ett [svenskt nationellt id-kort](docs/nationellt-id-kort.md) från Polisen.
-Tjipp är inte granskad av Digg och har ingen godkänd tillitsnivå.
+Tjipp är en mobil e-legitimation för iPhone och Android. Registreringen
+använder chipet i ett pass eller ett [svenskt nationellt id-kort](docs/nationellt-id-kort.md)
+från Polisen. Den som registrerar sig kan välja automatisk jämförelse
+eller mänsklig granskning av tre ansiktsbilder.
 
 | Mapp | Innehåll |
 |---|---|
@@ -14,7 +15,8 @@ Tjipp är inte granskad av Digg och har ingen godkänd tillitsnivå.
 | `integrations/` | Underlag för tjänster som vill ansluta (MIT) |
 | `docs/` | Arkitektur och teknisk dokumentation |
 
-Börja med [arkitekturen](docs/arkitektur.md). Testinstruktioner finns i
+Börja med [arkitekturen](docs/arkitektur.md). Se även [utfärdande och bildhantering](docs/drift/utfardande.md)
+och [paketering av apparna](deployment/mobile/README.md). Testinstruktioner finns i
 [docs/testning.md](docs/testning.md), säkerhetsfrågor i [SECURITY.md](SECURITY.md).
 
 Tjipp använder egna identifierare under `https://idp.folkidentitet.se/ns/`

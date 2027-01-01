@@ -24,16 +24,22 @@ public class EnrollmentTest {
         assertFalse(proof.has("keyId"));
     }
 
-    private void choice() throws Exception {
+    private void choice() throws Exception { choice(false); }
+
+    private void choice(boolean manual) throws Exception {
         attest();
-        byte[] raw=flow.choice(bound().put("nonce","n".repeat(43)),RECEIPT,new JSONObject());
+        JSONObject accept=new JSONObject().put("termsAccepted",true).put("biometricsAccepted",!manual);
+        if (manual) accept.put("manualReview",true);
+        byte[] raw=flow.choice(bound().put("nonce","n".repeat(43)),RECEIPT,accept);
         JSONObject request=flow.signed(raw,new byte[]{9});
         assertEquals(request.get("assertion"),request.get("deviceProof"));
         assertArrayEquals(raw,Base64.getDecoder().decode(request.getString("payload")));
     }
 
-    private void relay() throws Exception {
-        choice();
+    private void relay() throws Exception { relay(false); }
+
+    private void relay(boolean manual) throws Exception {
+        choice(manual);
         flow.accepted(bound().put("receipt",RECEIPT).put("nonce","d".repeat(43)),RECEIPT);
         JSONObject files=new JSONObject();
         for (String field:new String[]{"dg1","dg2","dg14","sod"}) files.put(field,"YQ==");
@@ -65,9 +71,9 @@ public class EnrollmentTest {
             .put("credential",new JSONObject().put("id",KeyFormat.id(KEY)).put("state","PENDING_REVIEW"));
     }
 
-    @Test public void acceptsOnlyPendingAndStopsOnce() throws Exception {
+    @Test public void legacyModeAcceptsOnlyPendingAndStopsOnce() throws Exception {
         JSONObject valid=result();
-        flow.finish(valid);
+        assertFalse(flow.finish(valid,false,1));
         assertNull(flow.cancel());
         assertThrows(IllegalArgumentException.class,()->flow.finish(valid));
     }
@@ -100,6 +106,60 @@ public class EnrollmentTest {
             .put("poses",new JSONArray().put("left").put("left").put("right"))));
         assertThrows(IllegalArgumentException.class,()->flow.capture(verified().put("nonce","n".repeat(43))));
     }
+    @Test public void productionRequiresMatchingActiveUnexpiredCredential() throws Exception {
+        JSONObject active=result().put("issuanceEnabled",true);
+        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",1000);
+        assertTrue(flow.finish(active,true,999));
+        assertEquals(KeyFormat.id(KEY),flow.credential());
+    }
+
+    @Test public void expiredApprovalDoesNotSaveAKey() throws Exception {
+        JSONObject active=result().put("issuanceEnabled",true);
+        active.getJSONObject("credential").put("state","ACTIVE").put("expiresAt",1000);
+        assertThrows(IllegalArgumentException.class,()->flow.finish(active,true,1000));
+        assertThrows(IllegalArgumentException.class,flow::credential);
+    }
+
+    @Test public void productionNeverFallsBackToReviewAfterAutomaticChoice() throws Exception {
+        JSONObject pending=result();
+        assertThrows(IllegalArgumentException.class,()->flow.finish(pending,true,1));
+    }
+
+    @Test public void manualChoiceCannotBeSwitchedToAutomation() throws Exception {
+        relay(true);
+        assertThrows(IllegalArgumentException.class,()->flow.capture(verified()));
+    }
+
+    @Test public void automaticChoiceCannotBeSwitchedToManual() throws Exception {
+        relay();
+        assertThrows(IllegalArgumentException.class,()->flow.capture(verified().put("manualReview",true)));
+    }
+
+    private JSONObject manualResult() throws Exception {
+        relay(true);
+        assertEquals(3,flow.capture(verified().put("manualReview",true)).size());
+        assertThrows(IllegalArgumentException.class,()->flow.frames(java.util.Collections.emptyList()));
+        byte[] bytes=flow.frames(Arrays.asList(new byte[]{1},new byte[]{2},new byte[]{3}));
+        JSONObject data=new JSONObject(new String(bytes,UTF_8));
+        assertEquals(3,data.getJSONArray("frames").length());
+        assertFalse(data.has("manualReview"));
+        return new JSONObject().put("checksPassed",true).put("androidKeyAttestation",true)
+            .put("passiveAuthentication",true).put("chipAuthentication","SERVER_VERIFIED_CA")
+            .put("poseCheck","NOT_PERFORMED").put("manualReview",true).put("issuanceEnabled",false)
+            .put("credential",new JSONObject().put("id",KeyFormat.id(KEY)).put("state","PENDING_REVIEW"));
+    }
+
+    @Test public void threeManualPicturesNeverImplyActivation() throws Exception {
+        JSONObject result=manualResult();
+        assertFalse(flow.finish(result,true,1));
+        assertEquals(KeyFormat.id(KEY),flow.credential());
+    }
+
+    @Test public void manualAnswerCannotClaimAnAutomaticCheck() throws Exception {
+        JSONObject wrong=manualResult().put("poseCheck","PASSED");
+        assertThrows(IllegalArgumentException.class,()->flow.finish(wrong,true,1));
+    }
+
     @Test public void cannotPairDefaultBuild() {
         if (!Api.configured())
             assertThrows(IllegalArgumentException.class,()->new Api("x".repeat(43)));

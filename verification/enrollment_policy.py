@@ -85,11 +85,14 @@ class EnrollmentPolicy:
 
     def acceptance(self, value):
         self.require_current()
+        required = {'policyDigest', 'termsAccepted', 'biometricsAccepted'}
         if (not isinstance(value, dict)
-                or set(value) != {'policyDigest', 'termsAccepted', 'biometricsAccepted'}
+                or not ((set(value) == required and value['biometricsAccepted'] is True)
+                    or (set(value) == required | {'manualReview'} and value['manualReview'] is True
+                        and value['biometricsAccepted'] is False))
                 or not isinstance(value['policyDigest'], str)
                 or value['policyDigest'] != self.digest
-                or value['termsAccepted'] is not True or value['biometricsAccepted'] is not True):
+                or value['termsAccepted'] is not True):
             raise ValueError('explicit current acceptance required')
         return dict(value)
 

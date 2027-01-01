@@ -120,10 +120,48 @@ public class HolderTest {
         assertThrows(Exception.class, () -> Holder.snapshot(data, ID, NOW));
     }
 
+    @Test public void issuedCredentialExpiresAtExclusiveBoundary() throws Exception {
+        JSONObject data=snapshot().put("environment","PRODUCTION").put("tjippIssued",true);
+        assertTrue(Holder.snapshot(data,ID,NOW).validAt(4999));
+        assertFalse(Holder.snapshot(data,ID,NOW).validAt(5000));
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,5000));
+        data.put("tjippIssued",false);
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,NOW));
+        data.put("state","PENDING_REVIEW").put("requests",new JSONArray()).put("expiresAt",JSONObject.NULL);
+        var pending=Holder.snapshot(data,ID,NOW);
+        assertFalse(pending.active());
+        assertNull(pending.identity());
+        data.put("tjippIssued",true);
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,NOW));
+        for (String end : new String[]{"EXPIRED","REVOKED"}) {
+            data.put("state",end).remove("identity");
+            assertFalse(Holder.snapshot(data,ID,NOW).active());
+        }
+    }
+
+    @Test public void meetingCannotAuthorizeLoginAndMustRemainBound() throws Exception {
+        String key="e".repeat(64);
+        JSONObject meeting=new JSONObject().put("id",key).put("expiresAt",NOW+80);
+        JSONObject data=snapshot().put("hasMeetingPortrait",true).put("meeting",meeting);
+        var opened=Holder.snapshot(data,ID,NOW,"meeting-open",null).meeting();
+        assertEquals("tjipp:meeting:v1:"+key,opened.payload());
+        assertThrows(Exception.class,()->Holder.snapshot(data,ID,NOW));
+        JSONObject request=new JSONObject().put("id",key).put("expiresAt",NOW+80).put("code","123456")
+            .put("purpose","Dela namn och ansiktsbild för id-kontroll på plats").put("relyingParty","Åre kommun");
+        meeting.put("request",request);
+        var claimed=Holder.snapshot(data,ID,NOW,"meeting-status",opened).meeting();
+        assertThrows(IllegalArgumentException.class,()->new Holder.Operation(ORIGIN,ID,"approve",claimed.request(),null));
+        assertThrows(IllegalArgumentException.class,()->new Holder.Operation(ORIGIN,ID,"meeting-share",LOGIN,null,claimed));
+        new Holder.Operation(ORIGIN,ID,"meeting-share",claimed.request(),null,claimed);
+        request.put("code","654321");
+        assertThrows(IllegalArgumentException.class,()->Holder.snapshot(data,ID,NOW,"meeting-status",claimed));
+    }
+
     @Test public void requestLinks() {
         assertEquals(REQ, Holder.requestLink(Uri.parse("openid://request/" + REQ)));
         for (String bad : new String[]{"https://request/" + REQ, "openid://other/" + REQ, "openid://request/" + REQ + "?x=1",
-                "openid://request/" + REQ.substring(1), "openid://user@request/" + REQ})
+                "openid://request/" + REQ.substring(1), "openid://user@request/" + REQ, "openid://request/%62"+REQ.substring(1),
+                "openid://request/"+REQ+"#x", "openid://request/"+REQ+"/"})
             assertNull(bad, Holder.requestLink(Uri.parse(bad)));
     }
 }

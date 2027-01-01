@@ -7,7 +7,8 @@ import org.json.JSONObject;
 
 /** Session bindings shared by the UI and the protocol tests. */
 final class Enrollment {
-    private enum Stage { NEW, PROOF, CHOICE, DOCUMENT, RELAY, CAPTURE, FINISHED }
+    private enum Stage { NEW, PROOF, CHOICE, DOCUMENT, RELAY, CAPTURE, FAILED, FINISHED }
+    private boolean manual;
     private Stage stage = Stage.NEW;
     private String id, nonce, chipToken, publicKey, credentialId;
     private final Set<String> seen = new HashSet<>();
@@ -51,6 +52,10 @@ final class Enrollment {
     byte[] choice(JSONObject response,String receipt,JSONObject acceptance) throws Exception {
         bound(Stage.PROOF,response);
         require(publicKey != null && receipt.matches("[0-9a-f]{64}"));
+        manual = Boolean.TRUE.equals(acceptance.opt("manualReview"));
+        require(Boolean.TRUE.equals(acceptance.opt("termsAccepted")));
+        if (manual) require(Boolean.FALSE.equals(acceptance.opt("biometricsAccepted")));
+        else require(!acceptance.has("manualReview") && Boolean.TRUE.equals(acceptance.opt("biometricsAccepted")));
         nonce = fresh(response,"nonce");
         stage = Stage.CHOICE;
         return bytes(new JSONObject().put("id",id).put("nonce",nonce).put("receipt",receipt)
@@ -72,9 +77,13 @@ final class Enrollment {
         stage = Stage.DOCUMENT;
     }
 
-    byte[] document(JSONObject data) throws Exception {
+    byte[] document(JSONObject data) throws Exception { return document(data, false); }
+
+    byte[] document(JSONObject data, boolean sharePortrait) throws Exception {
         require(stage == Stage.DOCUMENT);
         JSONObject body = new JSONObject().put("id",id).put("nonce",nonce).put("devicePublicKey",publicKey);
+        require(!sharePortrait || !manual);
+        if (sharePortrait) body.put("meetingPortrait", true);
         for (String field : new String[]{"sod","dg1","dg2","dg14"}) {
             Object value = data.get(field);
             require(value instanceof String && !((String)value).isEmpty());
@@ -93,7 +102,7 @@ final class Enrollment {
     }
 
     JSONObject cancel() {
-        if (chipToken == null || stage == Stage.FINISHED) return null;
+        if (chipToken == null || stage == Stage.FINISHED || stage == Stage.FAILED) return null;
         try { return new JSONObject().put("id",id).put("chipToken",chipToken); }
         catch (Exception invalid) { return null; }
     }
@@ -102,6 +111,7 @@ final class Enrollment {
         bound(Stage.RELAY,response);
         require("verified".equals(response.get("type")) && Integer.valueOf(3).equals(response.get("frameCount")));
         JSONArray poses = response.getJSONArray("poses");
+        require(manual ? Boolean.TRUE.equals(response.opt("manualReview")) : !response.has("manualReview"));
         require(poses.length() == 3);
         List<String> order = Arrays.asList(poses.getString(0),poses.getString(1),poses.getString(2));
         require(order.containsAll(Arrays.asList("front","left","right")));
@@ -125,15 +135,29 @@ final class Enrollment {
         return credentialId;
     }
 
-    void finish(JSONObject response) throws Exception {
+    boolean finish(JSONObject response) throws Exception {
+        return finish(response, Api.publicService(), System.currentTimeMillis() / 1000);
+    }
+
+    boolean finish(JSONObject response, boolean production, long now) throws Exception {
         require(stage == Stage.CAPTURE);
-        stage = Stage.FINISHED;
+        stage = Stage.FAILED;
         for (String field : new String[]{"checksPassed","androidKeyAttestation","passiveAuthentication"})
             require(Boolean.TRUE.equals(response.get(field)));
-        require(Boolean.FALSE.equals(response.get("issuanceEnabled")) &&
-            "SERVER_VERIFIED_CA".equals(response.get("chipAuthentication")) &&
-            "PASSED".equals(response.get("poseCheck")));
+        boolean active = production && !manual;
+        require(Boolean.valueOf(active).equals(response.get("issuanceEnabled"))
+                && "SERVER_VERIFIED_CA".equals(response.get("chipAuthentication")));
+        if (manual) require(Boolean.TRUE.equals(response.opt("manualReview"))
+                && "NOT_PERFORMED".equals(response.get("poseCheck")));
+        else require(!response.has("manualReview") && "PASSED".equals(response.get("poseCheck")));
         JSONObject credential = response.getJSONObject("credential");
-        require(credentialId.equals(credential.get("id")) && "PENDING_REVIEW".equals(credential.get("state")));
+        require(credentialId.equals(credential.get("id")));
+        if (active) {
+            require("ACTIVE".equals(credential.get("state")) && Holder.timestamp(credential, "expiresAt") > now);
+        } else {
+            require("PENDING_REVIEW".equals(credential.get("state")));
+        }
+        stage = Stage.FINISHED;
+        return active;
     }
 }

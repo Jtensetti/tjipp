@@ -1,33 +1,44 @@
 # Tjipp för Android
 
-En app, `se.folkidentitet.tjipp`, utan Google-tjänster. Samma bygge går till
-F-Droid, Obtainium och senare Play.
+Android-appen har paketnamnet `se.folkidentitet.tjipp` och kräver inga Google Play-tjänster.
+Bygg APK för F-Droid och Obtainium och AAB för Google Play från samma källkod.
 
-- **Registrering:** samtycke, telefonens hårdvarunyckel med attestering, två
-  NFC-läsningar av svenskt pass eller nationellt id-kort från Polisen och tre
-  ansiktsbilder. Slutar i `PENDING_REVIEW`. ID:t aktiveras manuellt som på iPhone.
-- **Mitt ID:** status, namn och aktivitet. Passprofiler visar även passfoto.
-  Id-kortets porträtt används bara för identitetskontrollen.
-- **Legitimera och skriv under:** öppnas via `openid://request/<id>` (QR-kod med
-  telefonens kamera eller länk). Kontrollkod, text att skriva under och vid behov
-  säkerhetskod. Varje godkännande kräver biometri.
-- **Inställningar:** kopplingskod, säkerhetskod, samtycken, spärr, ta bort spärrad
-  nyckel och kontroll av telefonen.
+- **Registrering.** Läs två gånger med NFC från svenskt pass eller nationellt id-kort.
+  Båda vägarna kräver en hårdvaruskyddad nyckel, en signerad överenskommelse och tre bilder.
+  Automatisk analys kan ge ett aktivt ID när samtliga kontroller har godkänts.
+  Vid manuellt val tar en människa ställning till samma bilder. Ingen ansiktsanalys
+  körs på telefonen. Ett väntande ärende kan avbrytas under Dina samtycken.
+- **Mitt ID.** Personligt tilltalsnamn, giltighet till sista dokumentdagen i
+  svensk tid och foto för passprofiler. Originalbild för ID på plats är ett separat,
+  frivilligt val när tjänsten stöder det. Kortprofiler saknar porträtt.
+- **Legitimera.** Skanna en QR-kod med den bakre kameran, klistra in en Tjipp-länk
+  eller öppna den i appen. Bara `openid://request/<id>` accepteras. Den första
+  bekräftelsen hämtar ärendet. Varje beslut kräver separat bekräftelse.
+- **Aktivitet och Inställningar.** Händelser, säkerhetskod, samtycken, spärr och
+  radering av spärrad nyckel. Åtta färger, fyra mönster och ljust eller mörkt systemtema.
 
-Inte ännu: ID på plats och åldersbevis.
+### Skillnader att kontrollera före distribution
+
+Android har manuell inmatning av dokumentnummer och datum. Automatisk avläsning av
+kodrader med kameran, direkt byte av hemskärmens appikon och exakt visuell
+överensstämmelse med iPhone återstår att verifiera eller färdigställa.
+Kontrollera alltid NFC, nyckelattestering, båda registreringsvägarna, QR och spärr
+på fysiska enheter mot rätt tjänst innan en release lämnas in.
 
 ## Bygga
 
-Java 17 (21 för Robolectric), Android SDK 35, Gradle 8.11.1.
+Använd Android SDK 36, Build Tools 35.0.0, Gradle 8.11.1 och JDK 21 för testerna.
 
 ```sh
-gradle assembleDebug testDebugUnitTest lintDebug
+gradle assembleDebug testDebugUnitTest lintDebug assembleRelease bundleRelease
 ```
 
-Utan `release.properties` byggs en okopplad app som inte kontaktar någon server.
-Servern och dess TLS-pinnar anges i `release.properties` (mall:
-`release.properties.example`) eller med `-Ptjipp.origin=... -Ptjipp.serverSpki=...
--Ptjipp.serverBackupSpki=...`. Bygget vägrar en adress utan två olika pinnar.
+`release.properties` anger tjänsten och TLS-pinnarna för appen.
+På `https://api.folkidentitet.se` används ingen kopplingskod. En annan
+adress kräver en egen konfiguration och en kod. Ange `-Ptjipp.origin=`
+för ett helt okopplat bygge. Ett explicit `-Ptjipp.origin=https://…` kräver
+egna `-Ptjipp.serverSpki=…` och `-Ptjipp.serverBackupSpki=…`. Samma regel
+gäller separat spärrtjänst. Bygget vägrar en adress utan två olika pinnar.
 
 En pinne är base64 av SHA-256 över serverns publika nyckel (SPKI):
 
@@ -58,6 +69,11 @@ Publicera alltid en reservnyckel i appen innan servern byter nyckel.
    gh release upload android-vX.Y.Z tjipp-X.Y.Z.apk --repo Jtensetti/tjipp
    ```
    Publicera sedan utkastet.
+
+**Google Play** använder den signerade appbundlen från
+`build/outputs/bundle/release/Tjipp-release.aab`. Håll isär uppladdningsnyckeln och
+appens signeringsnyckel. Använd appens verkliga signeringscertifikat när du
+konfigurerar serverns attestering för enheter som installerar via Play.
 
 **Obtainium:** lägg till `https://github.com/Jtensetti/tjipp` och filtrera på
 taggar som börjar med `android-v`. Android vägrar uppdateringar med annan nyckel.
@@ -107,6 +123,7 @@ Appen är EUPL-1.2. I APK:n ingår [JMRTD 0.8.11](https://repo.maven.apache.org/
 [SCUBA 0.1.2](https://repo.maven.apache.org/maven2/net/sf/scuba/) och
 [cert-cvc 1.4.13](https://repo.maven.apache.org/maven2/org/ejbca/cvc/cert-cvc/1.4.13/)
 (LGPL; källkoden finns i länkarna och appen kan byggas om med ändrade bibliotek),
-samt [Bouncy Castle 1.87](https://repo.maven.apache.org/maven2/org/bouncycastle/) (MIT).
+[Bouncy Castle 1.87](https://repo.maven.apache.org/maven2/org/bouncycastle/) (MIT)
+samt [ZXing Core 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3/core) (Apache-2.0).
 Testerna använder JUnit 4.13.2 (EPL-1.0), Robolectric 4.16.1 (MIT) och
 JSON-java 20250517; de följer inte med i appen.

@@ -24,6 +24,39 @@ struct ChipRelayCommand {
     }
 }
 
+/// Keep the server's post-chip instruction bound to the review selected and
+/// signed on this device. Both paths require exactly three fresh photographs.
+struct ChipCapturePlan {
+    let id: String
+    let nonce: String
+    let poses: [CapturePose]
+
+    init(_ response: [String: Any], expectedID: String, review: EnrollmentReview) throws {
+        struct Instruction: Decodable {
+            let type: String
+            let id: String
+            let nonce: String
+            let frameCount: Int
+            let poses: [String]
+            let manualReview: Bool?
+        }
+        let value = try JSONDecoder().decode(Instruction.self, from: JSONSerialization.data(withJSONObject: response))
+        guard value.type == "verified", value.id == expectedID, value.nonce.count == 43 else { throw WalletError.rejected }
+        id = value.id
+        nonce = value.nonce
+        guard (value.manualReview == true) == (review == .manual), value.frameCount == 3,
+              let sequence = CapturePose.sequence(server: value.poses) else { throw WalletError.rejected }
+        poses = sequence
+    }
+
+    func finishBytes(frames: [Data]) throws -> Data {
+        guard frames.count == poses.count, frames.allSatisfy({ !$0.isEmpty }) else { throw WalletError.rejected }
+        return try JSONSerialization.data(withJSONObject: [
+            "id": id, "nonce": nonce, "frames": frames.map { $0.base64EncodedString() }
+        ] as [String: Any], options: [.sortedKeys])
+    }
+}
+
 @MainActor final class PassportChipRelay: NSObject, NFCTagReaderSessionDelegate {
     private var session: NFCTagReaderSession?
     private var continuation: CheckedContinuation<[String: Any], Error>?

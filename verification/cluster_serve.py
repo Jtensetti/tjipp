@@ -8,7 +8,7 @@ import re
 import ssl
 import sys
 from runtime import Runtime, validate_origin
-from serve import private_file, bounded_worker, close_worker, reject_duplicate_headers, score_frames, proofing_commands
+from serve import validate_issuance, PUBLIC_ORIGIN, private_file, bounded_worker, close_worker, reject_duplicate_headers, score_frames, proofing_commands
 from bounded_process import image_worker_environment
 
 
@@ -18,7 +18,9 @@ def config_file(path):
         'tlsCert','tlsKey','pairingFile','metricsFile'}
     proofing={'team','bundle','developmentAttestation','csca','jar'}
     if config.get('role')=='proofing': fields |= proofing
-    optional={'cscaCrl','newRegistrationsEnabled','enrollmentPolicyFile'} if config.get('role')=='proofing' else set()
+    optional = {'publicEnrollment'}
+    if config.get('role')=='proofing':
+        optional |= {'cscaCrl','newRegistrationsEnabled','enrollmentPolicyFile','documentIssuance','androidPolicyFile'}
     if not fields <= set(config) or set(config)-fields-optional or config['role'] not in ('wallet','proofing'): raise ValueError('configuration fields')
     if type(config.get('newRegistrationsEnabled', False)) is not bool: raise ValueError('new registration flag')
     if config.get('newRegistrationsEnabled', False) and 'enrollmentPolicyFile' not in config:
@@ -30,6 +32,12 @@ def config_file(path):
             from enrollment_policy import read_policy
             read_policy(config['enrollmentPolicyFile'])
     validate_origin(config['origin'])
+    validate_issuance(config)
+    if config.get('publicEnrollment') and (config['origin'] != PUBLIC_ORIGIN or config.get('developmentAttestation',False) is not False):
+        raise ValueError('public access requires production attestation and canonical origin')
+    if 'androidPolicyFile' in config and (not config.get('documentIssuance') or
+            not isinstance(config['androidPolicyFile'],str) or not Path(config['androidPolicyFile']).is_absolute()):
+        raise ValueError('Android requires document issuance and absolute policy path')
     address=ipaddress.ip_address(config['bind'])
     if address.is_unspecified or address.is_multicast or not address.is_private: raise ValueError('explicit private bind required')
     if type(config['port']) is not int or not 1024<=config['port']<=65535: raise ValueError('port')
@@ -65,11 +73,22 @@ def create_app(config, *, local_test=False):
             command,chip_command=proofing_commands(config)
             from enrollment_policy import read_policy
             policy=read_policy(config['enrollmentPolicyFile']) if config.get('newRegistrationsEnabled',False) else None
+            android=None
+            if policy is not None and 'androidPolicyFile' in config:
+                from android_enrollment import PolicyFile
+                android=PolicyFile(config['androidPolicyFile'])
+                android.current()
+            if policy is not None and config.get('documentIssuance'):
+                with wallet.transaction() as db:
+                    if not db.execute("SELECT has_function_privilege('openid.issue_document(text,text)','EXECUTE')").fetchone()[0]:
+                        raise ValueError('document issuance permission required')
             native=NativeSessions(AppAttest(config['team'],config['bundle'],config['developmentAttestation']),
                 lambda data:verify_document(command,data),None,None,wallet=wallet,
-                chip_factory=lambda data:ChipProcess(chip_command,data),biometrics=score_frames,enrollment_policy=policy)
+                chip_factory=lambda data:ChipProcess(chip_command,data),biometrics=score_frames,enrollment_policy=policy,
+                android=android,document_issuance=policy is not None and config.get('documentIssuance',False))
         app=Runtime(native,wallet,config['origin'],private_file(config['pairingFile']).decode().strip(),
             metrics_token=private_file(config['metricsFile']).decode().strip(),role=config['role'],
+            public_enrollment=config.get('publicEnrollment',False),
             new_registrations_enabled=config.get('newRegistrationsEnabled', False))
         app.crypto=crypto
         return app

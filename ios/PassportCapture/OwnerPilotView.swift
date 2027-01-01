@@ -1,39 +1,5 @@
 import SwiftUI
 
-struct OwnerPilotActivation: View {
-    @EnvironmentObject private var model: WalletModel
-    @State private var review = false
-
-    var body: some View {
-        PrimaryButton(title: "Aktivera visningskort", symbol: "person.crop.rectangle") { review = true }
-            .accessibilityIdentifier("pilot.start")
-            .sheet(isPresented: $review) {
-                NavigationStack {
-                    TjippPage(title: "Visningskort") {
-                        Text("Använd din tidigare passkontroll för att visa ditt ID på den här telefonen.")
-                        TjippSection("ID på plats") {
-                            Text("Ditt namn och din profilbild sparas i telefonens skyddade nyckelring. Den som skannar ser bara att ditt ID är aktivt och kan jämföra en kontrollkod.")
-                            Text("Det här privata ID:t gäller tills du spärrar det. Det kan inte användas som godkänd e-legitimation, för inloggning eller för underskrift.")
-                        }
-                        Text("Tjipp sparar en nyckelreferens, status, tidpunkter och kortlivade koder i AWS. Din tidigare registrering ligger kvar.")
-                            .font(.footnote).foregroundStyle(Palette.muted)
-                    }
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { review = false } }
-                    }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        BottomActionBar {
-                            PrimaryButton(title: "Aktivera på den här telefonen", symbol: "faceid") {
-                                review = false
-                                model.startOwnerPilot()
-                            }.disabled(!model.canStartOwnerPilot).accessibilityIdentifier("pilot.confirm")
-                        }
-                    }
-                }
-            }
-    }
-}
-
 struct OwnerPilotSettings: View {
     @EnvironmentObject private var model: WalletModel
 
@@ -42,8 +8,8 @@ struct OwnerPilotSettings: View {
             if model.ownerPilotEnrolled {
                 if model.ownerPilotBlocked {
                     Text("Visningskortet är dolt. Spärren behöver bekräftas.").font(.subheadline)
-                } else if model.ownerPilotInactive {
-                    Text("Visningskortet har ersatts av ditt ordinarie ID. Spärra visningskortet om du vill ta bort namn och foto från telefonen.").font(.subheadline)
+                } else {
+                    Text("Spärra det tidigare visningskortet för att ta bort namn och foto från telefonen.").font(.subheadline)
                 }
                 OwnerPilotRevoke()
             } else {
@@ -60,7 +26,7 @@ private struct OwnerPilotRevoke: View {
     var body: some View {
         Button(model.ownerPilotBlocked ? "Slutför spärren" : "Spärra visningskortet", role: .destructive) {
             confirm = true
-        }.disabled(model.busy).accessibilityIdentifier("pilot.revoke")
+        }.disabled(model.busy).accessibilityIdentifier("card.revoke")
             .confirmationDialog("Spärra visningskortet permanent?", isPresented: $confirm, titleVisibility: .visible) {
                 Button("Spärra visningskortet", role: .destructive) { model.revokeOwnerPilot() }
             } message: {

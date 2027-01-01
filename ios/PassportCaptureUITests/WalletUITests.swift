@@ -98,28 +98,26 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(app.images["meeting.qr"].exists)
         XCTAssertFalse(app.buttons["meeting.share"].exists)
     }
-    func testSeparateEnvironmentSelectionLocksAndSurvivesRelaunch() {
-        let app = makeApp(); app.launch()
+    func testPublicAppHasNoDeveloperConnectionOrDisplayCardControls() {
+        let app = makeApp(); app.launchArguments = ["--recovery-preview", "--ACTIVE"]; app.launch()
+        XCTAssertTrue(app.staticTexts["card.validThrough"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["card.validThrough"].label.hasPrefix("Giltigt till och med "))
         app.buttons["Inställningar"].tap()
-        func change(_ action: String) {
-            let button = app.buttons["settings.switchEnvironment"]
-            for _ in 0..<6 { if button.isHittable { break }; app.swipeUp() }
-            XCTAssertTrue(button.isEnabled); button.tap()
-            let confirm = app.sheets.buttons[action]
-            XCTAssertTrue(confirm.waitForExistence(timeout: 3)); confirm.tap()
-        }
-        if app.buttons["settings.switchEnvironment"].label == "Öppna tidigare anslutning" {
-            change("Öppna tidigare anslutning")
-        }
-        change("Anslut till nya Tjipp")
-        XCTAssertTrue(app.staticTexts["Tjipp på folkidentitet.se"].waitForExistence(timeout: 3))
-        app.terminate(); app.launch(); app.buttons["Inställningar"].tap()
-        XCTAssertTrue(app.buttons["Lås upp Tjipp"].exists)
-        XCTAssertTrue(app.staticTexts["Tjipp på folkidentitet.se"].exists)
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Tjipp-ny-anslutning"; screenshot.lifetime = .keepAlways; add(screenshot)
-        change("Öppna tidigare anslutning")
-        XCTAssertTrue(app.staticTexts["Tidigare anslutning"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["settings.refresh"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["settings.switchEnvironment"].exists)
+        XCTAssertFalse(app.buttons["Anslutning"].exists)
+        XCTAssertFalse(app.buttons["pilot.start"].exists)
+        XCTAssertFalse(app.buttons["Prova ansiktskameran"].exists)
+    }
+
+    func testWaitingForHumanReviewHasNoIDCardScannerOrApproval() {
+        let app = makeApp(); app.launchArguments = ["--recovery-preview", "--PENDING_REVIEW"]; app.launch()
+        XCTAssertTrue(app.staticTexts["Väntar på granskning"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["card.name"].exists)
+        XCTAssertFalse(app.buttons["meeting.open"].exists)
+        app.buttons["Legitimera"].tap()
+        XCTAssertFalse(app.buttons["requests.scan"].exists)
+        XCTAssertFalse(app.buttons["approval.approve"].exists)
     }
     func testWaitingStatusKeepsRegistrationVisibleAndCanBeCancelled() {
         let app = makeApp(); app.launchArguments = ["--recovery-preview", "--waiting-status"]; app.launch()
@@ -386,6 +384,25 @@ final class WalletUITests: XCTestCase {
         XCTAssertEqual(biometrics.value as? String, "1", app.debugDescription)
         return app
     }
+    func testManualChoiceRequiresAnExplicitOptInAndDisablesAutomatedAnalysis() {
+        let app = makeApp(); app.launchArguments = ["--usability-preview"]; app.launch()
+        app.buttons["Passformulär"].tap()
+        let terms = app.switches["enrollment.terms"]
+        for _ in 0..<6 { if terms.isHittable { break }; app.swipeUp() }
+        if terms.switches.count > 0 { terms.switches.firstMatch.tap() } else { terms.tap() }
+        let manual = app.buttons["enrollment.manual"]
+        for _ in 0..<6 { if manual.isHittable { break }; app.swipeUp() }
+        XCTAssertEqual(manual.value as? String, "Inte vald")
+        XCTAssertFalse(app.buttons["enrollment.read"].exists)
+        let automatic = app.switches["enrollment.biometrics"]
+        XCTAssertEqual(automatic.value as? String, "0")
+        manual.tap()
+        XCTAssertEqual(manual.value as? String, "Vald")
+        XCTAssertEqual(automatic.value as? String, "0")
+        XCTAssertTrue(app.buttons["enrollment.read"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.switches["enrollment.meetingPortrait"].exists)
+    }
+
     func testNationalIDChoiceShowsCardBackInstructionsAndUsesCardNumber() {
         let app = openDocumentForm()
         let choice = app.segmentedControls["enrollment.documentType"].buttons["Nationellt id-kort"]
@@ -422,23 +439,7 @@ final class WalletUITests: XCTestCase {
         let preparation = app.buttons["Förbered dig innan du börjar"]
         for _ in 0..<5 { if preparation.isHittable { break }; app.swipeDown() }
         preparation.tap()
-        let practice = app.buttons["enrollment.cameraPractice"]
-        for _ in 0..<5 { if practice.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(practice.isHittable)
-        // Expansion moves this button past the scanner button's old position.
-        // Wait for its actual frame to settle before generating a coordinate tap.
-        var previousFrame = CGRect.zero
-        var stableSince = Date()
-        let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            let frame = practice.frame
-            if frame != previousFrame { previousFrame = frame; stableSince = Date(); return false }
-            return Date().timeIntervalSince(stableSince) >= 0.5
-        }, object: practice)
-        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 15), .completed)
-        XCTAssertTrue(practice.isHittable)
-        practice.tap()
-        XCTAssertTrue(app.buttons["Stäng kameraprovet"].waitForExistence(timeout: 3))
-        app.buttons["Stäng kameraprovet"].tap()
+        XCTAssertFalse(app.buttons["enrollment.cameraPractice"].exists)
         XCTAssertEqual(number.value as? String, "ABC123")
         XCTAssertFalse(app.descendants(matching: .any)["enrollment.inputIssue"].firstMatch.exists)
         let read = app.buttons["enrollment.read"]
