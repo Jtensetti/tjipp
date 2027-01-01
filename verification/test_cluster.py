@@ -55,9 +55,10 @@ class ClusterTests(unittest.TestCase):
         else: raise AssertionError('OpenBao did not start')
         cls.bao_request('transit/keys/openid-profile', {'type':'aes256-gcm96', 'derived':True, 'exportable':False})
         cls.bao_request('transit/keys/openid-profile/config', {'auto_rotate_period':'720h'})
+        cls.bao_request('transit/keys/openid-review', {'type':'aes256-gcm96', 'derived':True, 'exportable':False})
         cls.bao_request('transit/keys/openid-index', {'type':'hmac', 'key_size':32, 'exportable':False})
         cls.token_files = {}
-        for role in ('enroller','wallet','maintenance'):
+        for role in ('enroller','wallet','maintenance','reviewer'):
             policy=(Path(__file__).parents[1]/'deployment/cluster'/(role+'.hcl')).read_text()
             cls.bao_request('sys/policies/acl/'+role, {'policy':policy})
             response=cls.bao_request('auth/token/create', {'policies':[role], 'no_default_policy':True, 'ttl':'1h'})
@@ -123,8 +124,11 @@ class ClusterTests(unittest.TestCase):
         return signed_wallet_command(c, self.keys[key]['privateKey'], **codes)
 
     def test_document_issuance_with_opt_out(self):
-        import manual_review
-        from postgres import RegistryUnavailable
+        import manual_review, review_cli
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from transit import TransitVault, VaultUnavailable
+        reviewer = TransitVault(self.address,self.token_files['reviewer'],local_test=True)
         with self.psycopg.connect(DSN, autocommit=True) as db:
             db.execute((Path(__file__).parents[1]/'deployment/cluster/document-issuance.sql').read_text(),prepare=False)
             db.execute('GRANT EXECUTE ON FUNCTION openid.issue_document(text,text) TO test_enroller')
@@ -151,9 +155,15 @@ class ClusterTests(unittest.TestCase):
                 with self.assertRaises(self.psycopg.Error):
                     self.sql('wallet','SELECT * FROM open_review(%s)',(ident,))
                 version,sealed=self.sql('alice','SELECT * FROM open_review(%s)',(ident,))[0]
-                self.assertEqual(dict(review),manual_review.unseal(self.a.vault,ident,version,sealed))
+                self.assertEqual(dict(review),manual_review.unseal(reviewer,ident,version,sealed))
+                for other in (self.a.vault,self.enroller.vault):
+                    with self.assertRaises(VaultUnavailable): manual_review.unseal(other,ident,version,sealed)
                 if key==3:
-                    self.activate(ident)
+                    with self.psycopg.connect(self.dsns['alice'],autocommit=True,options='-c search_path=openid,pg_catalog') as db:
+                        with patch('review_cli.display',return_value=True) as display, patch('builtins.print') as proposal:
+                            review_cli.cluster(db, SimpleNamespace(command='review',credential=ident), reviewer)
+                        display.assert_called_once_with(dict(review),proposal=True)
+                        self.sql('bob','SELECT approve_activation(%s)',(proposal.call_args.args[0],))
                     state=self.b.execute(self.signed(key=key))
                     self.assertTrue(state['tjippIssued'])
                     self.assertEqual(status['expiresAt'],state['expiresAt'])

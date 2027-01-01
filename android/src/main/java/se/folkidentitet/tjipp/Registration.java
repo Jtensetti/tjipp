@@ -156,7 +156,7 @@ public final class Registration extends Page {
 
         void notice() {
             waitFor("Hämtar villkoren","");
-            async(()->ConsentNotice.parse(api.post(NOTICE,new JSONObject())),value->{
+            async(()->ConsentNotice.forRegistration(api.post(NOTICE,new JSONObject()),Api.publicService()),value->{
                 notice=value;
                 if (getIntent().getBooleanExtra(INFORMATION,false)) {
                     screen("Användarvillkor och personuppgifter",notice.text());
@@ -170,7 +170,7 @@ public final class Registration extends Page {
                     () -> begin(terms.isChecked(),true));
                 if (notice.manualAvailable) label("Du kan i stället låta en person jämföra de tre bilderna med id-handlingens foto. Du får då vänta på beslutet.",15);
                 Button alternative=notice.manualAvailable
-                    ? action("Fortsätt utan ansiktsanalys",false,() -> begin(terms.isChecked(),false)) : null;
+                    ? action("Fortsätt utan automatisk ansiktsanalys",false,() -> begin(terms.isChecked(),false)) : null;
                 CompoundButton.OnCheckedChangeListener update=(v,on)->{
                     for (Button choice : new Button[]{go, alternative}) if (choice != null) {
                         choice.setEnabled(on);
@@ -184,7 +184,7 @@ public final class Registration extends Page {
         }
 
         void begin(boolean terms,boolean biometric) {
-            if (!terms || (!biometric && !notice.manualAvailable)) return;
+            if (!terms || (!notice.manualAvailable && (Api.publicService() || !biometric))) return;
             manual = !biometric;
             try {
                 NfcAdapter adapter=NfcAdapter.getDefaultAdapter(Registration.this);

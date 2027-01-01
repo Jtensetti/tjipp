@@ -115,20 +115,30 @@ final class DocumentScan {
         }
         int length=type==DocumentType.PASSPORT ? 44 : 30;
         List<String> candidates=new ArrayList<>();
+        List<String> narrowZeros=new ArrayList<>();
         for (List<Glyph> line:lines) {
             if (line.size()!=length) continue;
             int span=line.get(length-1).left-line.get(0).left;
             if (span<width*.52) continue;
             double pitch=span/(double)(length-1);
-            StringBuilder text=new StringBuilder();
+            StringBuilder text=new StringBuilder(), alternate=new StringBuilder();
             for (int i=0;i<length;i++) {
                 Glyph g=line.get(i);
                 if (Math.abs(g.left-line.get(0).left-i*pitch)>pitch*.58) break;
-                text.append(identify(binary,width,g));
+                char c=identify(binary,width,g);
+                text.append(c);
+                // A zero in OCR-B is narrower than a capital O. At low resolution their
+                // normalised outlines can coincide. Keep the primary reading intact.
+                alternate.append(c=='O' && 3*(g.right-g.left+1)<=2*g.height() ? '0' : c);
             }
-            if (text.length()==length) candidates.add(text.toString());
+            if (text.length()==length) {
+                candidates.add(text.toString());
+                narrowZeros.add(alternate.toString());
+            }
         }
-        return parse(type,candidates);
+        Fields value=parse(type,candidates);
+        if (value==null && !narrowZeros.equals(candidates)) value=parse(type,narrowZeros);
+        return value;
     }
 
     private static List<Glyph> components(byte[] data,int w,int h,int[] queue) {

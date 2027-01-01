@@ -19,6 +19,12 @@ final class ConsentNotice {
     private final String encoded, display;
     private final long notBefore, notAfter;
 
+    static ConsentNotice forRegistration(JSONObject envelope, boolean publicService) throws Exception {
+        ConsentNotice notice = parse(envelope);
+        if (publicService && !notice.manualAvailable) throw new IllegalArgumentException();
+        return notice;
+    }
+
     static ConsentNotice parse(JSONObject envelope) throws Exception {
         boolean meeting = Boolean.TRUE.equals(envelope.opt("meetingPortraitAvailable"));
         boolean manual = Boolean.TRUE.equals(envelope.opt("manualReviewAvailable"));

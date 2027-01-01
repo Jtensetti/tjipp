@@ -131,6 +131,13 @@ class IssuanceTests(unittest.TestCase):
         self.wallet.revoke(ident)
         self.assert_empty()
 
+    def test_idle_maintenance_expires_without_any_holder_action(self):
+        ident = self.enroll(True)['credential']['id']
+        self.now += 86400
+        self.native.expire_reviews()
+        self.assert_empty()
+        self.assertEqual('REVOKED', self.status(ident)['state'])
+
     def test_expired_review(self):
         ident=self.enroll(True)['credential']['id']
         self.now+=86400

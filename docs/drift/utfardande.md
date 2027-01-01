@@ -166,7 +166,8 @@ tidigaste av handlingens utgång och 24 timmar efter att det köades.
 - Beslut, verkställd spärr och bekräftad återkallelse av väntande ärende
   tar bort bildraden i registret. **Tidsgränsen stoppar åtkomst men raderar
   inte raden av sig själv.** Kör regelbunden rensning och bevaka förseningar.
-  SQLite använder `manual_review.expire` i en skrivtransaktion. I PostgreSQL
+  En aktiv SQLite-utfärdare kör även automatisk rensning ungefär en gång
+  per minut. Den separata driftrutinen behövs vid pausad registrering. I PostgreSQL
   kör `openid_maintenance` funktionen `SELECT openid.expire_manual_reviews()`.
   Varje körning hanterar högst 100 ärenden. Upprepa vid full omgång.
 - Registerprofil, beslut och kvitton har egen livscykel. En liten
@@ -200,6 +201,20 @@ behörigheter om granskaren endast ska ha tillgång till granskningskön.
 python review_cli.py --sqlite "$REGISTRY" list
 python review_cli.py --sqlite "$REGISTRY" review "$CREDENTIAL"
 python review_cli.py --sqlite "$REGISTRY" expire
+```
+
+På PostgreSQL ska en separat OpenBao-nyckel finnas innan utfärdandet öppnas.
+Skapa den en gång i rätt Transit-motor. Använd
+[enroller.hcl](../../deployment/cluster/enroller.hcl) för utfärdaren och
+[reviewer.hcl](../../deployment/cluster/reviewer.hcl) för en tidsbegränsad,
+personlig granskarsession. Endast granskaren får dekryptera granskningsbilderna.
+Granskartoken får ingen tillgång till profilnyckeln.
+
+```sh
+bao write transit/keys/openid-review type=aes256-gcm96 derived=true exportable=false
+bao write transit/keys/openid-review/config auto_rotate_period=720h
+bao policy write openid-reviewer deployment/cluster/reviewer.hcl
+bao policy write openid-enroller deployment/cluster/enroller.hcl
 ```
 
 På PostgreSQL använder granskaren sin personliga anslutningsfil med rollen

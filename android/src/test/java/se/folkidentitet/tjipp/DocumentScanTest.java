@@ -1,6 +1,9 @@
 package se.folkidentitet.tjipp;
 
 import java.util.List;
+import java.util.Base64;
+import java.util.BitSet;
+import java.util.zip.InflaterInputStream;
 import org.jmrtd.lds.icao.MRZInfo;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -32,6 +35,21 @@ public class DocumentScanTest {
         assertNull(DocumentScan.parse(PASSPORT,List.of(row.replace("SWE","NOR"))));
         assertNull(DocumentScan.parse(PASSPORT,List.of(row.substring(0,42)+"1"+row.charAt(43))));
         assertNull(DocumentScan.parse(PASSPORT,List.of(row,row)));
+    }
+
+    @Test public void localReaderRecognisesBothDocumentFormats() throws Exception {
+        // Synthetic OCR-B specimens at 32 pt, thresholded and packed one bit per pixel.
+        for (DocumentType type:values()) {
+            int width=type==PASSPORT ? 1126 : 768;
+            int[] frame=new int[width*400];
+            try (var source=getClass().getResourceAsStream("/"+type.name()+".txt");
+                 var stream=new InflaterInputStream(Base64.getMimeDecoder().wrap(source))) {
+                BitSet ink=BitSet.valueOf(stream.readAllBytes());
+                for (int i=0;i<frame.length;i++) frame[i]=ink.get(i) ? 0xff000000 : 0xffffffff;
+            }
+            assertEquals(new DocumentScan.Fields("XA0000002","820821",type==PASSPORT ? "300101" : "270101"),
+                DocumentScan.read(type,frame,width,400));
+        }
     }
 
     @Test public void blankOrSmallFramesNeverProduceValues() {

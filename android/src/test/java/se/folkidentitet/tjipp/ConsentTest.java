@@ -50,6 +50,20 @@ public class ConsentTest {
         assertEquals(Boolean.TRUE, acceptance.get("biometricsAccepted"));
     }
 
+    @Test public void publicRegistrationRequiresExplicitManualReviewAvailability() throws Exception {
+        JSONObject old = envelope(TEXT);
+        assertThrows(IllegalArgumentException.class, () -> ConsentNotice.forRegistration(old,true));
+        assertFalse(ConsentNotice.forRegistration(old,false).manualAvailable);
+        assertTrue(ConsentNotice.archived(old).text().contains("Villkor"));
+        for (Object invalid : new Object[] {false, "true", 1, JSONObject.NULL}) {
+            JSONObject source = envelope(TEXT).put("manualReviewAvailable",invalid);
+            assertThrows(IllegalArgumentException.class, () -> ConsentNotice.forRegistration(source,true));
+        }
+        var notice = ConsentNotice.forRegistration(envelope(TEXT).put("manualReviewAvailable",true),true);
+        assertTrue(notice.acceptance(true,false).getBoolean("manualReview"));
+        assertTrue(notice.acceptance(true,true).getBoolean("biometricsAccepted"));
+    }
+
     @Test public void manualChoiceIsExplicitAndSurvivesRestart() throws Exception {
         var notice=ConsentNotice.parse(envelope(TEXT).put("manualReviewAvailable",true).put("meetingPortraitAvailable",true));
         var accepted=notice.acceptance(true,false);

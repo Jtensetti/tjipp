@@ -15,14 +15,14 @@ Bygg APK för F-Droid och Obtainium och AAB för Google Play från samma källko
   eller öppna den i appen. Bara `openid://request/<id>` accepteras. Den första
   bekräftelsen hämtar ärendet. Varje beslut kräver separat bekräftelse.
 - **Aktivitet och Inställningar.** Händelser, säkerhetskod, samtycken, spärr och
-  radering av spärrad nyckel. Åtta färger, fyra mönster och ljust eller mörkt systemtema.
+  radering av spärrad nyckel. Åtta färger med matchande appikoner, fyra mönster och ljust eller mörkt systemtema.
 
 ### Skillnader att kontrollera före distribution
 
-Android har manuell inmatning av dokumentnummer och datum. Automatisk avläsning av
-kodrader med kameran, direkt byte av hemskärmens appikon och exakt visuell
-överensstämmelse med iPhone återstår att verifiera eller färdigställa.
-Kontrollera alltid NFC, nyckelattestering, båda registreringsvägarna, QR och spärr
+Kontrollera den lokala avläsningen av dokumentets kodrader i olika ljus och vinklar.
+Jämför skärmarna med iPhone och kontrollera att hemskärmen uppdaterar ikonen
+när användaren byter färg. Androids startskärm kan behöva tid att uppdateras.
+Prova NFC, nyckelattestering, båda registreringsvägarna, QR och spärr
 på fysiska enheter mot rätt tjänst innan en release lämnas in.
 
 ## Bygga
@@ -61,14 +61,16 @@ Publicera alltid en reservnyckel i appen innan servern byter nyckel.
 2. **Version.** Höj `versionCode` och `versionName` i `build.gradle`, uppdatera
    `release.properties`, committa och tagga `android-vX.Y.Z`.
 3. **Bygge.** Workflowen *Android release* bygger två gånger på olika
-   Ubuntuversioner, kräver identiska APK:er och lägger den osignerade i ett
-   release-utkast.
+   Ubuntuversioner och kräver identiska APK:er. Hämta osignerad APK och AAB
+   samt `SHA256SUMS` från GitHub Actions. Releaseutkastet har inga bilagor.
 4. **Signering lokalt.**
    ```sh
    ./release.sh tjipp-X.Y.Z-unsigned.apk tjipp-release.p12 tjipp <certifikatets SHA-256>
    gh release upload android-vX.Y.Z tjipp-X.Y.Z.apk --repo Jtensetti/tjipp
    ```
-   Publicera sedan utkastet.
+   Alternativt kan du signera båda filerna med `deployment/mobile/android.py sign`
+   enligt [distributionsguiden](../deployment/mobile/README.md).
+   Lägg bara den signerade APK-filen i utkastet innan du publicerar det.
 
 **Google Play** använder den signerade appbundlen från
 `build/outputs/bundle/release/Tjipp-release.aab`. Håll isär uppladdningsnyckeln och
@@ -98,8 +100,11 @@ NFC, Keystore, biometri och kamera måste provas på en riktig telefon.
 
 ## Chipläsning
 
-Välj pass (TD3) eller nationellt id-kort (TD1) och skriv in handlingens nummer,
-födelsedatum och sista giltighetsdag. Kortnumret har åtta eller nio tecken.
+Välj pass (TD3) eller nationellt id-kort (TD1). Skanna kodraderna med kameran
+eller skriv in handlingens nummer, födelsedatum och sista giltighetsdag.
+Skanningen sker på telefonen. Appen fyller i fälten först efter två lika
+avläsningar med giltiga kontrollsiffror. Kontrollera fälten före chipläsning.
+Kortnumret har åtta eller nio tecken.
 Appen behöver varken personnumret eller CAN-koden för att öppna chipet.
 
 JMRTD använder uppgifterna för PACE (ECDH-GM, AES, parametrar 12–18) utan
@@ -116,6 +121,18 @@ fortfarande visar foto och att kortprofilen fungerar utan porträtt även efter
 aktivering. Testerna i `DocumentTypeTest` täcker DG1 med data från svenska
 provkort ([2021](https://www.consilium.europa.eu/prado/sv/SWE-BO-03002/index.html)
 och [2022](https://www.consilium.europa.eu/prado/sv/SWE-BO-04001/index.html)).
+
+### Källor för teckenigenkänningen
+
+`DocumentScan` använder binära mallar av bokstäver, siffror och utfyllnadstecknet i
+[OCR-B av Norbert Schwarz](https://ctan.org/tex-archive/fonts/ocr-b), som får
+användas fritt. Matthew Skalas [konvertering till TrueType](https://github.com/GravityPDF/mpdf-core-fonts/blob/master/ocrbinfo.txt)
+är public domain. [ocrb10.ttf](https://github.com/GravityPDF/mpdf-core-fonts/blob/master/ocrb10.ttf)
+har SHA-256 `d8eaa9c03541879df82d8fea466278dcc82eaed1881b67a4efb4ff13e946582e`.
+Typsnittsfilen följer inte med appen. Mallarna skapades med Java2D i 96 punkter
+utan kantutjämning. Varje tecken beskars till sin kontur och samplades i mitten
+av 12 × 16 rutor i radordning. Varje rad börjar till vänster och den första
+rutan motsvarar den minst signifikanta biten i det första av tre 64-bitarstal.
 
 ## Licenser
 

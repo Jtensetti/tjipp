@@ -70,7 +70,9 @@ def sweep_sessions(reference,stopped,interval):
     while not stopped.wait(interval):
         sessions=reference()
         if sessions is None:return
-        try:sessions.expire()
+        try:
+            sessions.expire()
+            sessions.expire_reviews()
         except Exception:
             logging.getLogger(__name__).error('Registration session cleanup failed')
         finally:del sessions
@@ -101,6 +103,7 @@ class NativeSessions:
         self.pending={}
         self.session_lock=threading.RLock()
         self.stopped=threading.Event()
+        self.next_review_sweep = 0
         self.sweeper=threading.Thread(target=sweep_sessions,args=(weakref.ref(self),self.stopped,cleanup_interval),
             name='openid-registration-cleanup',daemon=True)
         self.sweeper.start()
@@ -128,6 +131,16 @@ class NativeSessions:
                 if value['expires']<=now or (value['phase']=='chip' and value['chipExpires']<=now):
                     try:self.discard(ident)
                     except Exception:logging.getLogger(__name__).error('Registration session cleanup failed')
+    def expire_reviews(self):
+        # The cluster runs its own maintenance role. No operator rights in the API.
+        if not self.document_issuance or self.clock() < self.next_review_sweep: return
+        from wallet import Wallet
+        if type(self.wallet) is not Wallet: return
+        import manual_review
+        with self.wallet.transaction() as db:
+            removed = manual_review.expire(db, int(self.wallet.clock()))
+        self.next_review_sweep = self.clock() + (0 if removed == 100 else 60)
+
     def keep(self,ident,pending):
         if self.stopped.is_set() or pending['expires']<=self.clock():
             chip=pending.pop('chip',None);pending.clear()
