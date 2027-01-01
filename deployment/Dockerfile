@@ -26,7 +26,7 @@ ADD --checksum=sha256:da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6
 ADD --checksum=sha256:4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587 https://files.pythonhosted.org/packages/19/1f/3eefd5c84c35cae44549ce1c7f7e58f7945b34f5a6bce07a135438522073/pyasn1-0.6.5-py3-none-any.whl /wheels/pyasn1-0.6.5-py3-none-any.whl
 ADD --checksum=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl /wheels/pycparser-3.12-py3-none-any.whl
 
-FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build-tools
+FROM python:3.12.16-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS build-tools
 
 FROM build-tools AS python-base
 ENV LOCALDOMAIN="" LANG=C.UTF-8 LC_ALL=C.UTF-8 LANGUAGE=""
@@ -80,7 +80,7 @@ COPY prototype/dependencies.lock.json /check/dependencies.lock.json
 COPY prototype/scripts/dependencies.py /check/scripts/dependencies.py
 RUN python /check/scripts/dependencies.py
 
-FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS node-build
+FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS node-build
 WORKDIR /app/verification
 COPY verification/package.json verification/package-lock.json ./
 RUN npm ci --ignore-scripts --omit=dev
