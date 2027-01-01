@@ -141,3 +141,43 @@ Fysisk iPhone, faktisk serverkonfiguration, information till deltagare och
 ansvarigs beslut återstår före användning med verkliga uppgifter.
 
 Beslutad radering och aktuell beslutsförteckning vid återställning beskrivs i [radering i rättighetsärende](radering-rattighetsarende.md). Skyddsreferenser och externa kopior kräver separat prövning.
+
+## Gemensam svensk text för båda apparna
+
+Använd följande stycken i registreringsinformationen efter kontroll mot den
+valda driftmiljön och den beslutade gallringsrutinen. Beslut, kontaktväg,
+fullständiga användarvillkor och information om övrig behandling ingår i
+samma versionsbundna fil.
+
+### Biometrisk identitetskontroll
+
+Du tar tre bilder av ditt ansikte. Om du samtycker till automatisk
+ansiktsanalys jämför Tjipp bilderna med fotot i din id-handling. Tjipp
+kontrollerar också dina huvudrörelser och letar efter tecken på att
+kameran visar en bild eller en inspelning. När alla kontroller godkänts
+aktiveras ditt ID direkt. Om kontrollen misslyckas skickas bilderna
+inte vidare till en granskare.
+
+Du kan välja ”Fortsätt utan automatisk ansiktsanalys”. Du tar då
+samma tre bilder med kameraknappen. En behörig handläggare jämför dem
+med fotot från chipet. Ingen automatisk ansiktsanalys görs. Du får
+vänta på beslutet innan ditt ID kan aktiveras.
+
+Granskningsbilderna sparas krypterade. Handläggaren kan öppna ärendet
+i högst 24 timmar och bara medan din id-handling är giltig. Bilderna
+tas bort från granskningskön när ärendet avgörs eller avbryts. När
+tiden löper ut stängs ärendet och bilderna tas bort vid nästa rensning.
+Om du fortfarande vill skaffa ett ID behöver du då registrera dig igen.
+För pass sparar Tjipp också en liten, separat profilbild. Den ingår
+inte i granskningskön.
+
+### Återkallelse
+
+Under ”Dina samtycken” i Inställningar kan du återkalla ditt samtycke
+till automatisk analys eller avbryta en väntande manuell granskning.
+Kontrollera att du får en bekräftelse. Redan utförd behandling kan
+inte göras ogjord. Ett ID som har aktiverats fortsätter att gälla
+till och med id-handlingens sista giltighetsdag om du inte spärrar
+det tidigare. Välj ”Spärra mitt ID” i Inställningar om du vill
+sluta använda det. Om du har förlorat telefonen, använd kontaktvägen
+som står i registreringsinformationen.
